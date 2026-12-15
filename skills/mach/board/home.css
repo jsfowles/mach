@@ -1,27 +1,59 @@
 /* The home page: every board on this machine, grouped by project. */
 
 body.home {
+  display: block;
   overflow: auto;
 }
 
+@media (max-width: 600px) {
+  .home .bar {
+    display: block;
+  }
+
+  .home .bar-text {
+    flex-wrap: wrap;
+  }
+
+  .home .accent {
+    margin-left: auto;
+  }
+
+  .home #count {
+    order: 1;
+    width: 100%;
+  }
+
+  .home #count:empty {
+    display: none;
+  }
+}
+
 .shelf {
-  padding: 8px clamp(12px, 3vw, 24px) 48px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 8px clamp(12px, 2vw, 28px) 48px;
   max-width: 1480px;
+}
+
+.shelf h2,
+.tile .task,
+.tile .facts {
+  font-family: var(--mono);
 }
 
 .shelf h2 {
   margin: 28px 0 12px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--accent);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
+  gap: 1px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -32,7 +64,14 @@ body.home {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 4px;
+  gap: 8px;
+  padding: 18px;
+  box-shadow: 0 0 0 1px var(--line);
+  background: var(--surface);
+}
+
+.tile:hover {
+  background: var(--fill);
 }
 
 .tile .thumb {
@@ -45,7 +84,7 @@ body.home {
 
 .tile .task {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -56,7 +95,10 @@ body.home {
 
 .tile h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
@@ -70,7 +112,6 @@ body.home {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 16px;
 }
 
 .tile:hover .thumb {
@@ -92,6 +133,7 @@ body.home {
 }
 
 .tile .about {
+  font-size: 14px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -99,7 +141,8 @@ body.home {
 }
 
 .tile .facts {
-  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+  font-size: 11px;
 }
 
 .none {

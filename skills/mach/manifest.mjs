@@ -12,6 +12,7 @@ export const files = [
     .map((file) => `reference/${file}.md`),
   ...sample.map((file) => `example/${file}`),
   ...[
+    'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
     'home.js', 'index.html', 'mock.mjs', 'playwright.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
     'shape.mjs', 'stills.mjs', 'store.mjs',

@@ -223,6 +223,16 @@ const hub = flow(async (engine, w, name, ok) => {
   w.cli('keep', w.wheel, '01');
   await page.goto(`${w.hub}/`);
   await page.waitForSelector('.tile >> nth=2');
+  const checkTheme = async (surface) => {
+    for (const [colorScheme, background] of [['dark', 'rgb(0, 0, 0)'], ['light', 'rgb(244, 242, 238)']]) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForFunction((color) => getComputedStyle(document.body).backgroundColor === color, background, { timeout: 3000 });
+      const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+      ok(surface + ' follows ' + colorScheme + ' appearance', scheme === colorScheme, scheme);
+    }
+  };
+  await checkTheme('home');
+  await page.selectOption('.accent select', 'Blue');
   // A thumbnail shows the hub's still picture of the page, or the page itself
   // where there is no still.
   const pictures = () => page.waitForFunction(() => document.querySelectorAll('.thumb :is(.still, iframe)').length === 2);
@@ -264,6 +274,7 @@ const hub = flow(async (engine, w, name, ok) => {
     frames: document.querySelectorAll('.frame').length,
   }));
   ok('a tile opens its board; the title is the switch button and says other boards changed', st.path === '/b/navigation/' && st.title === 'Hair salon hero' && st.dot && /Switch board, 2 changed/.test(st.label) && !st.open && st.frames === 8, JSON.stringify(st));
+  await checkTheme('board');
   // Up close, a frame's page runs, loaded from the board's own path.
   await page.evaluate(() => document.querySelector('.row[data-id="01"] .link').click());
   await page.waitForSelector('.row[data-id="01"] .frame iframe', { state: 'attached' });
@@ -282,6 +293,11 @@ const hub = flow(async (engine, w, name, ok) => {
   await page.click('#switch');
   await page.waitForSelector('#menu a >> nth=3');
   st = await items();
+  ok('the board restores the home accent', await page.inputValue('.accent select') === 'Blue');
+  await page.selectOption('.accent select', 'Teal');
+  const kept = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keep'));
+  ok('Keep follows the new accent', kept.includes('#006d62'), kept);
+  await page.focus('#menu [aria-current]');
   ok('the menu lists every board, this repo first, with pictures and the current one marked and focused', st.open && st.heads.join() === 'site,other' && st.rows.join() === 'Hair salon hero*,Feature wheel!,Pricing page!,All boards' && st.thumbs === 2 && st.focus === 'Hair salon hero' && st.box, JSON.stringify(st));
   ok('each row says New, the worktree and the counts', /^New · wheel-task · 1 option · 1 kept/.test(st.more[1]) && /^nav-task · 3 options/.test(st.more[0]), JSON.stringify(st.more));
   await page.keyboard.press('ArrowDown');

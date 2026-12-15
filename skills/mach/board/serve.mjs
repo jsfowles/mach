@@ -269,7 +269,10 @@ const change = async (req, res, dir, apply, shared = false) => {
   sendJson(res, 200, shared ? preview(board) : board);
 };
 
-const shellFiles = ['board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js'];
+const shellFiles = [
+  'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2',
+  'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
+];
 
 const still = async (req, res, id, dir, rel) => {
   if (!(await found(dir, rel))) return send(res, 404, 'Not found');

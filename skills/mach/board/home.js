@@ -1,9 +1,10 @@
 // The home page: every board the shared server holds, grouped by project.
-import { byProject, drawThumb, facts, fetchBoards, isFresh, plural, seen } from './boards.js';
+import { accentPicker, byProject, drawThumb, facts, fetchBoards, isFresh, plural, seen } from './boards.js';
 import { el } from './dom.js';
 
 const shelf = document.getElementById('shelf');
 const count = document.getElementById('count');
+document.querySelector('.bar-text').append(accentPicker());
 const tiles = new Map();
 
 const make = (b) => {

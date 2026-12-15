@@ -1,6 +1,11 @@
-# Mach 1.0
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/mach-dark.svg">
+    <img src="skills/mach/board/mach.svg" width="220" alt="Mach">
+  </picture>
+</h1>
 
-Compare live HTML mockups side by side. Keep a version, leave a comment and ask for the next round. Phone, tablet and desktop share one local board.
+Compare live HTML mockups on one local board. Try each design on phone, tablet and desktop, then tell your coding agent what to change.
 
 ## Install and try it
 
@@ -14,13 +19,25 @@ Choose your agent and installation scope when prompted. Start a new chat and ask
 
 > Use Mach to open the example board.
 
-Open the **Board** link. Click the first preview, then **Reserve a seat** and **Release seat**. Press Esc to leave the preview. Keep a round and add a comment. In a new agent chat, ask
+Open the **Board** link to try Listening Room, a sample event page. Click a preview, then **Reserve a seat** and **Release seat**. Press Esc to return to the board.
+
+![Mach in light mode showing the second round of Listening Room marked Kept, with phone, tablet and desktop previews](docs/listening-room-board.png)
+
+## Make another round
+
+Choose **Keep** on the version you like. Open **Comment** on that round, describe one change and click **Add comment**.
+
+![Mach in dark mode with a comment on the kept round asking to put the venue address under the date](docs/listening-room-comment.png)
+
+In a new chat, ask your agent
 
 > Use Mach to open the example board. Read my feedback and make the next round of the option I kept.
 
-For your own project, try
+The new round appears beside the original. For your own project, try
 
 > Use Mach to show two ways to simplify our signup page. Reuse our existing styles. Leave the app unchanged.
+
+Mach follows your system’s light or dark appearance. To change the accent color, click the board title and choose **Accent**. Your browser remembers the color across boards on that hub. The mockups keep their own colors.
 
 ## Use your own brand
 
@@ -59,11 +76,10 @@ To install for both Codex and Claude Code and start the demo in one step, run
 git clone https://github.com/jsfowles/mach.git && cd mach && node install.mjs --demo
 ```
 
-
-- **Local installer** — `node install.mjs` adds Mach for Codex and Claude Code. Add `--codex` or `--claude` to pick one. It copies the skill to `~/.agents/skills/mach` and/or `~/.claude/skills/mach`, respecting `CLAUDE_CONFIG_DIR`. It adds a `mock` shortcut only where that name is free. If you already use Mock, ask for **Mach** to use the new workflows.
-- **Skills CLI** — run `npx skills add jsfowles/mach --skill mach -g -a codex claude-code` to install only Mach. This installs globally for both apps.
-- **Another agent** — give it [SKILL.md](skills/mach/SKILL.md) or copy the whole `skills/mach` directory. It needs local files and Node. No additional design skills, API keys or browser downloads are required by Mach.
-- **Try without installing** — run `node cli/mach.mjs demo`. Use `node cli/mach.mjs help` for board commands or `node cli/mach.mjs doctor` for setup. The installer prints these paths for installed copies too.
+- **Local installer**. `node install.mjs` adds Mach for Codex and Claude Code. Add `--codex` or `--claude` to pick one. It copies the skill to `~/.agents/skills/mach` and/or `~/.claude/skills/mach`, respecting `CLAUDE_CONFIG_DIR`. It adds a `mock` shortcut only where that name is free. If you already use Mock, ask for **Mach** to use the new workflows.
+- **Skills CLI**. Run `npx skills add jsfowles/mach --skill mach -g -a codex claude-code` to install only Mach. This installs globally for both apps.
+- **Another agent**. Give it [SKILL.md](skills/mach/SKILL.md) or copy the whole `skills/mach` directory. It needs local files and Node. No additional design skills, API keys or browser downloads are required by Mach.
+- **Try without installing**. Run `node cli/mach.mjs demo`. Use `node cli/mach.mjs help` for board commands or `node cli/mach.mjs doctor` for setup. The installer prints these paths for installed copies too.
 
 Playwright with Chromium enables automatic screenshots. Otherwise inspect live frames in a browser. Ask the agent which checks it could verify. Impeccable and other installed skills can supplement your project rules.
 

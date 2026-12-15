@@ -656,7 +656,8 @@ const menu = byId('menu');
 // comments never mark it as new.
 let sawChange = () => {};
 const startSwitcher = async () => {
-  const { byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } = await import('./boards.js');
+  const { accentPicker, byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } = await import('./boards.js');
+  const accent = accentPicker();
   let list = [];
   let drawn = '';
 
@@ -683,6 +684,7 @@ const startSwitcher = async () => {
     menu.replaceChildren(
       ...groups.flatMap(([project, boards]) => [el('h2', { text: project }), ...boards.map((b) => item(b, was))]),
       el('a', { class: 'all', href: '/', text: 'All boards' }),
+      accent,
     );
   };
 
@@ -714,6 +716,7 @@ const startSwitcher = async () => {
     menu.querySelector('[aria-current]')?.focus();
   });
   menu.addEventListener('keydown', (e) => {
+    if (e.target.closest('select')) return;
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const links = [...menu.querySelectorAll('a')];

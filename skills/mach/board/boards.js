@@ -19,6 +19,25 @@ export const seen = () => JSON.parse(localStorage.getItem('mock-boards-seen') ??
 export const markSeen = (b) => localStorage.setItem('mock-boards-seen', JSON.stringify({ ...seen(), [b.id]: b.changed }));
 export const isFresh = (b, was = seen()) => b.changed > (was[b.id] ?? 0);
 
+export const accentPicker = () => {
+  const key = 'mach-accent';
+  const colors = ['Terracotta', 'Blue', 'Teal', 'Violet', 'Rose', 'Graphite'];
+  const select = el('select', {}, colors.map((text) => el('option', { text })));
+  const apply = (value) => {
+    select.value = colors.includes(value) ? value : colors[0];
+    document.documentElement.dataset.accent = select.value;
+  };
+  apply(localStorage.getItem(key));
+  select.addEventListener('change', () => {
+    apply(select.value);
+    localStorage.setItem(key, select.value);
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === key || event.key === null) apply(event.newValue);
+  });
+  return el('label', { class: 'accent' }, ['Accent', select]);
+};
+
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const clock = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
