@@ -19,7 +19,7 @@
   --ink: #0a0a0a;
   --muted: #6a6a6a;
   --line: #d8d4cb;
-  --rule: #c9c5bd;
+  --rule: #afa99f;
   --fill: #eeece6;
   --accent: #a84e35;
   --keep: var(--accent);
@@ -36,7 +36,7 @@
     --ink: #fff;
     --muted: #8a8a8a;
     --line: #2e2e2e;
-    --rule: #242424;
+    --rule: #525252;
     --fill: #1e1e1e;
     --accent: #e07a5f;
   }
