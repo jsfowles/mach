@@ -1,0 +1,223 @@
+// The canvas camera: pan, zoom, fitting the board and landing on one element.
+//
+// Labels and buttons on the canvas are sized in --u, one screen pixel in canvas
+// units, so they hold their size while frames zoom. That makes the layout depend
+// on the zoom, and the camera owns that loop: it sets --u as the zoom changes and
+// keeps the frame the reviewer aimed at where it was while the layout shifts around it.
+
+const unitFor = (k) => `${1 / Math.min(Math.max(k, 0.12), 1.5)}px`;
+
+// `press` says whether a pointer-down may start a drag. `tap` gets a click that
+// did not drag. `placed` runs after each redraw with the view.
+export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
+  const cam = {
+    view: { k: 1, x: 0, y: 0 },
+    // Fit keeps following the board as options arrive, until the reviewer moves the view.
+    auto: false,
+    moving: false,
+    dragging: false,
+  };
+
+  const setUnit = (k) => world.style.setProperty('--u', unitFor(k));
+  const transform = () => {
+    const { k, x, y } = cam.view;
+    world.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+  };
+
+  let aim = null;
+  stage.addEventListener('pointermove', (e) => {
+    aim = { x: e.clientX, y: e.clientY };
+  });
+
+  const nearest = () => {
+    const p = pane.getBoundingClientRect();
+    const at = aim ?? { x: p.left + p.width / 2, y: p.top + p.height / 2 };
+    let found = null;
+    let near = Infinity;
+    for (const box of world.querySelectorAll('.view')) {
+      const b = box.getBoundingClientRect();
+      if (b.width === 0) continue;
+      const d = Math.hypot(Math.max(b.left - at.x, 0, at.x - b.right), Math.max(b.top - at.y, 0, at.y - b.bottom));
+      if (d < near) [near, found] = [d, box];
+    }
+    return found;
+  };
+
+  // Resizes the labels for the current zoom and holds the frame nearest the
+  // pointer where it was on screen. This runs on every frame of a zoom, so the
+  // labels keep their size the whole way. One zoom keeps one held frame.
+  let held = null;
+  const reUnit = () => {
+    const anchor = held ?? nearest();
+    if (cam.moving) held = anchor;
+    const before = anchor?.getBoundingClientRect();
+    setUnit(cam.view.k);
+    if (!anchor) return;
+    const after = anchor.getBoundingClientRect();
+    cam.view = { ...cam.view, x: cam.view.x + before.left - after.left, y: cam.view.y + before.top - after.top };
+    transform();
+  };
+
+  let queued = false;
+  const place = () => {
+    queued = false;
+    transform();
+    const { k, x, y } = cam.view;
+    if (world.style.getPropertyValue('--u') !== unitFor(k)) reUnit();
+
+    // The dot grid is set on the pane alone, so moving it restyles nothing else.
+    let grid = 24 * k;
+    while (grid < 14) grid *= 2;
+    while (grid > 56) grid /= 2;
+    pane.style.backgroundSize = `${grid}px ${grid}px`;
+    pane.style.backgroundPosition = `${cam.view.x % grid}px ${cam.view.y % grid}px`;
+    placed(cam.view);
+  };
+  const draw = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(place);
+  };
+  cam.refresh = draw;
+
+  let still = 0;
+  // Marks the canvas as moving until it rests for a moment.
+  const moved = () => {
+    cam.auto = false;
+    if (!cam.moving) {
+      cam.moving = true;
+      stage.classList.add('moving');
+    }
+    clearTimeout(still);
+    still = setTimeout(() => {
+      cam.moving = false;
+      held = null;
+      stage.classList.remove('moving');
+      draw();
+    }, 160);
+  };
+
+  cam.zoomAt = (px, py, next) => {
+    cam.auto = false;
+    const { view } = cam;
+    const k = Math.min(Math.max(next, 0.05), 2);
+    cam.view = { k, x: px - ((px - view.x) / view.k) * k, y: py - ((py - view.y) / view.k) * k };
+    draw();
+  };
+
+  cam.zoomBy = (factor) => cam.zoomAt(pane.clientWidth / 2, pane.clientHeight / 2, cam.view.k * factor);
+
+  cam.panBy = (dx, dy) => {
+    cam.auto = false;
+    cam.view = { ...cam.view, x: cam.view.x + dx, y: cam.view.y + dy };
+    draw();
+  };
+
+  // Returns to a view saved earlier.
+  cam.restore = (view) => {
+    cam.auto = false;
+    cam.view = view;
+    setUnit(view.k);
+    draw();
+  };
+
+  // The space a fitted thing may fill. `right` is the room a side panel takes.
+  const room = (right) => ({ w: pane.clientWidth - 32 - right, h: pane.clientHeight - 48 - 32 });
+
+  // The zoom that fits a thing of this size, found in passes because the labels
+  // resize with the zoom and so change the size.
+  const settleOn = (size, space) => {
+    let k = cam.view.k;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const { w, h } = size();
+      if (w === 0 || h === 0) return null;
+      k = Math.min(Math.max(Math.min(space.w / w, space.h / h), 0.05), 1);
+      setUnit(k);
+    }
+    return { k, ...size() };
+  };
+
+  // Shows the whole board.
+  cam.fit = (right = 32) => {
+    cam.auto = true;
+    const space = room(right);
+    const at = settleOn(() => ({ w: world.offsetWidth, h: world.offsetHeight }), space);
+    if (!at) return;
+    cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: 48 + Math.max(0, (space.h - at.h * at.k) / 2) };
+    draw();
+  };
+
+  // Zooms to one element on the canvas, such as a round's panel.
+  cam.focus = (node, right = 32) => {
+    cam.auto = false;
+    transform();
+    const from = cam.view;
+    const p = pane.getBoundingClientRect();
+    const space = room(right);
+    const box = () => node.getBoundingClientRect();
+    const at = settleOn(() => ({ w: box().width / from.k, h: box().height / from.k }), space);
+    if (!at) return;
+    const wx = (box().left - p.left - from.x) / from.k;
+    const wy = (box().top - p.top - from.y) / from.k;
+    cam.view = { k: at.k, x: 32 + (space.w - at.w * at.k) / 2 - wx * at.k, y: 48 + (space.h - at.h * at.k) / 2 - wy * at.k };
+    draw();
+  };
+
+  stage.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      moved();
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const box = pane.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) cam.zoomAt(e.clientX - box.left, e.clientY - box.top, cam.view.k * Math.exp(-e.deltaY * unit * 0.01));
+      else cam.panBy(-e.deltaX * unit, -e.deltaY * unit);
+    },
+    { passive: false },
+  );
+
+  let pinch = 1;
+  stage.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    pinch = cam.view.k;
+  });
+  stage.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    moved();
+    const box = pane.getBoundingClientRect();
+    cam.zoomAt(e.clientX - box.left, e.clientY - box.top, pinch * e.scale);
+  });
+
+  let drag = null;
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !press(e.target)) return;
+    drag = { id: e.pointerId, from: e.target, sx: e.clientX, sy: e.clientY, x: cam.view.x, y: cam.view.y, moved: false };
+    cam.dragging = true;
+    stage.setPointerCapture(e.pointerId);
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dx = e.clientX - drag.sx;
+    const dy = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    moved();
+    stage.classList.add('panning');
+    cam.view = { ...cam.view, x: drag.x + dx, y: drag.y + dy };
+    draw();
+  });
+
+  const drop = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const { from, moved: went } = drag;
+    drag = null;
+    cam.dragging = false;
+    stage.classList.remove('panning');
+    if (!went && e.type !== 'pointercancel') tap(from);
+  };
+  stage.addEventListener('pointerup', drop);
+  stage.addEventListener('pointercancel', drop);
+
+  return cam;
+};

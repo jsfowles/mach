@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Mach 1.0</title>
+<link rel="stylesheet" href="/_shell/board.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-text">
+    <h1>
+      <button type="button" id="switch" popovertarget="menu" disabled>
+        <span id="title">Mach 1.0</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+      </button>
+    </h1>
+  </div>
+  <div class="tally" id="tally" hidden></div>
+  <button type="button" id="report" aria-label="Run details" title="Run details" aria-controls="behind" aria-expanded="false" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h3l2-5.5 3 11 2-5.5h3" stroke-linejoin="round"/></svg>
+  </button>
+  <button type="button" id="full" aria-pressed="false">Full pages</button>
+  <div class="zoom" role="group" aria-label="Zoom">
+    <button type="button" id="zoom-out" aria-label="Zoom out">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/></svg>
+    </button>
+    <output id="zoom-level" aria-live="off">100%</output>
+    <button type="button" id="zoom-in" aria-label="Zoom in">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg>
+    </button>
+    <button type="button" id="zoom-fit">Fit</button>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <div class="pane" id="pane" oai-annotation-container>
+    <div class="world" id="world"></div>
+  </div>
+  <p class="empty" id="empty" hidden></p>
+</main>
+<nav class="menu" id="menu" popover aria-label="Boards"></nav>
+<aside class="side" id="behind" aria-label="Run details" hidden></aside>
+<aside class="side" id="comments" aria-label="Comments" hidden></aside>
+<p class="notice" id="notice" role="status" hidden></p>
+<div class="toast" id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+<script type="module" src="/_shell/board.js"></script>
+</body>
+</html>

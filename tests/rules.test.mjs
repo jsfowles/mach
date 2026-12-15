@@ -1,0 +1,258 @@
+// The board's rules, checked without a browser: picks on rounds, what the
+// canvas shows, which frames run, and safe writes to board.json.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { files, source } from '../skills/mach/manifest.mjs';
+import { canvasView, edits, leadRound, optionStatus, problems, roundStatus } from '../skills/mach/board/shape.mjs';
+import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
+
+const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
+const board = (...options) => ({ title: 'Test', brief: 'A test board.', options, log: [] });
+const picks = (o) => o.rounds.map((_, i) => roundStatus(o, i)).join();
+const onCanvas = (view) => view.rows.filter((row) => row.shown).map((row) => `${row.option.id}:${row.rounds.filter((r) => r.shown).map((r) => r.n).join('')}`).join(' ');
+const yes = () => true;
+
+test('a pick on the option, from an older board, reads as picks on its rounds', () => {
+  const kept = option('01', 2, { status: 'kept' });
+  const cut = option('02', 2, { status: 'cut' });
+  assert.equal(picks(kept), 'open,kept');
+  assert.equal(picks(cut), 'cut,cut');
+  assert.deepEqual([optionStatus(kept), optionStatus(cut), optionStatus(option('03', 1))], ['kept', 'cut', 'open']);
+  assert.deepEqual([leadRound(kept), leadRound(cut)], [1, 1]);
+});
+
+test('a pick lands on one round, moves an old board onto its rounds, and is logged', () => {
+  const b = board(option('01', 3, { status: 'kept' }));
+  assert.equal(edits.pick(b, { id: '01', round: 1, status: 'cut' }), null);
+  assert.equal(picks(b.options[0]), 'cut,open,kept');
+  assert.equal(b.options[0].status, undefined);
+  assert.deepEqual(b.log.map((l) => [l.id, l.round, l.status]), [['01', 1, 'cut']]);
+  assert.equal(edits.pick(b, { id: '01', status: 'open' }), null);
+  assert.equal(picks(b.options[0]), 'cut,open,open');
+  assert.match(edits.pick(b, { id: '01', round: 9, status: 'cut' }), /no round 9/);
+  assert.match(edits.pick(b, { id: 'zz', status: 'cut' }), /No option/);
+  assert.match(edits.pick(b, { id: '01', status: 'maybe' }), /open, kept or cut/);
+});
+
+test('keep with no round marks the latest; cut and open mark every round', () => {
+  const b = board(option('01', 3));
+  edits.status(b, { id: '01', status: 'kept' });
+  assert.equal(picks(b.options[0]), 'open,open,kept');
+  edits.status(b, { id: '01', status: 'cut' });
+  assert.equal(picks(b.options[0]), 'cut,cut,cut');
+  edits.status(b, { id: '01', round: 2, status: 'open' });
+  assert.equal(picks(b.options[0]), 'cut,open,cut');
+  assert.equal(optionStatus(b.options[0]), 'open');
+  assert.equal(leadRound(b.options[0]), 1);
+});
+
+test('a new round arrives open and leaves earlier picks alone', () => {
+  const b = board(option('01', 2, { status: 'kept' }));
+  assert.equal(edits.round(b, { id: '01', src: 'new.html' }, yes), null);
+  assert.equal(picks(b.options[0]), 'open,kept,open');
+  assert.deepEqual(problems(b, yes), []);
+});
+
+test('an option cannot register the same local page twice or change its earlier picks', () => {
+  const b = board(option('01', 2, { status: 'kept' }));
+  const before = structuredClone(b);
+  const next = (src) => edits.round(b, { id: '01', src }, yes);
+  assert.match(next('01-2.html'), /round 2/);
+  assert.deepEqual(b, before);
+  assert.equal(next('01-2.html?variant=other'), null);
+  assert.equal(next('http://localhost:3000/'), null);
+  assert.equal(next('http://localhost:3000/'), null);
+  assert.deepEqual(problems(b, yes), []);
+  b.options[0].rounds.push({ src: '01-2.html' });
+  assert.match(problems(b, yes).join(), /round 6.*round 2/);
+});
+
+test('a small board shows every round that is not cut', () => {
+  const b = board(option('01', 2), option('02', 1), option('03', 1, { hidden: true }));
+  edits.pick(b, { id: '01', round: 1, status: 'cut' });
+  edits.pick(b, { id: '02', round: 1, status: 'cut' });
+  const view = canvasView(b);
+  assert.equal(onCanvas(view), '01:2');
+  assert.deepEqual(view.counts, { open: 1, kept: 0, cut: 2 });
+  assert.equal(onCanvas(canvasView(b, { showCut: true })), '01:12 02:1');
+});
+
+test('a big board folds each option to its kept rounds and its newest round', () => {
+  const b = board(option('01', 6), option('02', 6), option('03', 2));
+  edits.pick(b, { id: '01', round: 2, status: 'kept' });
+  edits.pick(b, { id: '02', round: 6, status: 'cut' });
+  const view = canvasView(b);
+  assert.equal(onCanvas(view), '01:26 02:5 03:2');
+  assert.deepEqual(view.rows.map((row) => row.early), [4, 4, 1]);
+  assert.equal(onCanvas(canvasView(b, { unfolded: new Set(['01']) })), '01:123456 02:5 03:2');
+  assert.equal(onCanvas(canvasView(b, { unfolded: new Set(['02']), showCut: true })), '01:26 02:123456 03:2');
+});
+
+test('cutting rounds until a board is small again unfolds it', () => {
+  const b = board(option('01', 7), option('02', 6));
+  assert.equal(onCanvas(canvasView(b)), '01:7 02:6');
+  edits.pick(b, { id: '01', round: 1, status: 'cut' });
+  assert.equal(onCanvas(canvasView(b)), '01:234567 02:123456');
+});
+
+// frames.js runs in a page, where it reads the page's address as it loads.
+globalThis.location ??= new URL('http://127.0.0.1/b/test/');
+const { plan } = await import('../skills/mach/board/frames.js');
+
+// A frame on screen, big enough to watch, with a still and no page yet.
+const spot = (more = {}) => ({ live: false, seen: true, wide: 400, d: 0, hidden: false, still: true, fixed: false, page: false, touched: false, gl: 0, idle: Infinity, ...more });
+const levels = (items, budget) => plan(items, budget).map(({ level, page }) => `${level}${page ? '+' : ''}`).join(' ');
+
+test('six frames run at most, the ones nearest the middle, and the rest show stills', () => {
+  const items = Array.from({ length: 9 }, (_, i) => spot({ d: 900 - i * 100 }));
+  assert.equal(levels(items), 'still still still awake+ awake+ awake+ awake+ awake+ awake+');
+  assert.equal(levels(items, { awake: 2 }), 'still still still still still still still awake+ awake+');
+});
+
+test('a frame too small, off screen or folded away shows its still and holds no page', () => {
+  assert.equal(levels([spot({ wide: 239 }), spot({ seen: false }), spot({ hidden: true, seen: false, page: true, idle: 0 })]), 'still still still');
+});
+
+test('while the hub is slow, a frame in view with no still yet shows its page meanwhile, the nearest first while there is room', () => {
+  const bare = [spot({ wide: 100, still: false }), spot({ wide: 100, still: false, seen: false }), spot({ still: false, seen: false, hidden: true })];
+  assert.equal(levels(bare, { slow: true }), 'asleep+ none none');
+  assert.equal(levels(bare), 'none none none');
+  const out = plan(Array.from({ length: 20 }, (_, i) => spot({ wide: 100, still: false, d: 20 - i })), { slow: true });
+  assert.deepEqual(out.map((o) => o.page), [...Array(4).fill(false), ...Array(16).fill(true)]);
+  assert.equal(levels([spot({ wide: 100, still: false, page: true, idle: 50 }), spot({ wide: 100, still: false, d: -1 })], { loaded: 1, slow: true }), 'asleep+ none');
+  assert.equal(levels([spot({ wide: 100, still: false, page: true, idle: 50 })]), 'asleep+');
+});
+
+test('WebGL pages share eight contexts, and pages without WebGL still run', () => {
+  const items = [...Array.from({ length: 5 }, (_, i) => spot({ d: i, gl: 2 })), spot({ d: 9 })];
+  assert.equal(levels(items), 'awake+ awake+ awake+ awake+ still awake+');
+  assert.equal(levels([spot({ d: 0, gl: null }), spot({ d: 1, gl: 8 })]), 'awake+ still');
+});
+
+test('a page that ran a moment ago stays loaded behind its still, and lets go after ten seconds', () => {
+  assert.equal(levels([spot({ wide: 100, page: true, idle: 3000 }), spot({ wide: 100, page: true, idle: 12000 })]), 'still+ still');
+});
+
+test('a page the reviewer used keeps showing, and the live one runs whatever its cost', () => {
+  assert.equal(levels([spot({ seen: false, page: true, touched: true, idle: 60000 }), spot({ live: true, seen: false, gl: 20 })]), 'asleep+ live+');
+});
+
+test('at most sixteen pages stay loaded, the ones used last first', () => {
+  const out = plan(Array.from({ length: 20 }, (_, i) => spot({ seen: false, page: true, still: false, idle: i })));
+  assert.deepEqual(out.map((o) => o.page), [...Array(16).fill(true), ...Array(4).fill(false)]);
+});
+
+test('with no still to be had, a page stays loaded unless folded away, and the ones in view run', () => {
+  assert.equal(levels([spot({ fixed: true, still: false }), spot({ fixed: true, still: false, wide: 100 }), spot({ fixed: true, still: false, seen: false }), spot({ fixed: true, still: false, seen: false, hidden: true, page: true })]), 'awake+ asleep+ asleep+ none');
+});
+
+test('pages with no still count toward the WebGL contexts, one each until known', () => {
+  const items = [...Array.from({ length: 8 }, (_, i) => spot({ d: 10 + i, seen: false, fixed: true, still: false, gl: null })), spot({ d: 0, gl: 1 }), spot({ d: 1 })];
+  assert.equal(levels(items), [...Array(8).fill('asleep+'), 'still', 'awake+'].join(' '));
+});
+
+test('the store saves a change whole, refuses a bad one, and loses none sent together', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mock-store-test-'));
+  try {
+    await writeBoard(dir, board(option('01', 1)));
+    const done = await changeBoard(dir, (b) => edits.note(b, { id: '01', text: 'first' }));
+    assert.equal(done.board.options[0].note, 'first');
+    const refused = await changeBoard(dir, (b, exists) => edits.round(b, { id: '01', src: 'missing.html' }, exists));
+    assert.ok(refused.why);
+    assert.equal((await readBoard(dir)).options[0].rounds.length, 1);
+    await Promise.all(Array.from({ length: 25 }, (_, i) => changeBoard(dir, (b) => edits.comment(b, { id: '01', text: `c${i}` }))));
+    assert.equal((await readBoard(dir)).options[0].rounds[0].said.length, 25);
+    writeFileSync(join(dir, 'board.json'), '{ not json');
+    assert.equal((await changeBoard(dir, () => null)).broken, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a standalone install works without other skills, preserves edits and checks both destinations first', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mock profile '));
+  const env = { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, 'custom claude') };
+  const codex = join(home, '.agents/skills/mach');
+  const claude = join(env.CLAUDE_CONFIG_DIR, 'skills/mach');
+  const run = (...args) => execFileSync(process.execPath, args, { env, encoding: 'utf8', stdio: 'pipe' });
+  const install = (...args) => run(join(source, '../../install.mjs'), ...args);
+  try {
+    const link = join(home, 'linked source');
+    symlinkSync(join(source, '../..'), link, 'junction');
+    const linked = join(link, 'install.mjs');
+    assert.match(run(linked, '--help'), /Usage: node install/);
+    assert.match(run(linked, '--claude'), /Installed/);
+    assert.ok(!existsSync(codex));
+    const doc = join(claude, 'SKILL.md');
+    writeFileSync(doc, 'My custom instructions');
+    assert.throws(() => install(), /Existing skill/);
+    assert.equal(readFileSync(doc, 'utf8'), 'My custom instructions');
+    assert.ok(!existsSync(codex));
+    install('--codex');
+    for (const file of files) assert.deepEqual(readFileSync(join(codex, file)), readFileSync(join(source, file)));
+    assert.ok(!existsSync(join(codex, 'board/test')));
+    assert.match(install('--codex'), /Already installed/);
+    const cli = join(codex, 'board/mock.mjs');
+    const status = run(cli, 'doctor');
+    assert.match(status, /Core ready/);
+    assert.match(status, /Review live frames/);
+    assert.ok(!existsSync(join(home, '.mocks')));
+    rmSync(join(codex, 'example/02.html'));
+    assert.throws(() => run(cli, 'doctor'), /example\/02.html/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('both apps can share a previously empty skills directory', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mock shared '));
+  const shared = join(home, '.agents/skills');
+  const claude = join(home, '.claude');
+  try {
+    mkdirSync(shared, { recursive: true });
+    mkdirSync(claude);
+    symlinkSync(shared, join(claude, 'skills'), 'junction');
+    const env = { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude };
+    const install = () => execFileSync(process.execPath, [join(source, '../../install.mjs')], { env, encoding: 'utf8', stdio: 'pipe' });
+    assert.match(install(), /Installed/);
+    assert.ok(existsSync(join(claude, 'skills/mach/SKILL.md')));
+    assert.match(install(), /Already installed/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a run times exactly the named rounds and keeps one record even across options', () => {
+  const b = board(option('01', 1), option('02', 1));
+  const start = Date.now() - 4000;
+  b.options[0].rounds[0].addedAt = start + 2000;
+  b.options[1].rounds[0].addedAt = start + 1000;
+  const input = { refs: ['01/1', '02/1'], start, data: { skills: ['Mock'], agents: ['Design reviewer'], tools: ['Browser'], guides: ['Impeccable · onboard'], passed: ['Phone'], input: 20, cached: 18, output: 2 } };
+  const before = structuredClone(b);
+  for (const bad of [{ refs: ['01/1', '02/2'] }, { refs: ['01/1', '01/1'] }, { start: start + 1800 },
+    { data: { tools: ['Mock'], cached: 2, input: 1 } }, { data: { tools: ['Mock'], costUsd: -1 } },
+    { data: { tools: ['Browser'], skills: 'Mock' } }, { data: { tools: ['Browser'], agents: [{}] } },
+    { data: { tools: ['Mock'], raw: 'Private' } }, { data: { tools: [{}] } }]) {
+    assert.ok(edits.report(b, { ...input, ...bad }, yes));
+    assert.deepEqual(b, before);
+  }
+  assert.equal(edits.report(b, input, yes), null);
+  assert.deepEqual(b.options.map((o) => o.rounds[0].run), [0, 0]);
+  assert.equal(b.runs.length, 1);
+  assert.deepEqual(b.runs[0].skills, ['Mock']);
+  assert.deepEqual(b.runs[0].agents, ['Design reviewer']);
+  assert.equal(b.runs[0].firstMs, 1000);
+  assert.equal(b.runs[0].allMs, 2000);
+  assert.ok(b.runs[0].totalMs >= 4000);
+  assert.equal(edits.round(b, { id: '02', src: 'later.html' }, yes), null);
+  assert.equal(b.options[1].rounds[1].run, undefined);
+  assert.equal(edits.pick(b, { id: '02', round: 1, status: 'kept' }), null);
+  b.runs[0].costUsd = 0.03;
+  assert.deepEqual(problems(b, yes), []);
+  assert.ok(edits.report(b, input, yes));
+  assert.equal(b.runs.length, 1);
+});

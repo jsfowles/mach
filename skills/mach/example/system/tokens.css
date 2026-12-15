@@ -1,0 +1,8 @@
+/* Original palette and system type for the fictional Listening Room. */
+:root {
+  --paper: #f9f4e7;
+  --ink: #161932;
+  --blue: #283eba;
+  --apricot: #ffab78;
+  --display: Georgia, 'Times New Roman', serif;
+}

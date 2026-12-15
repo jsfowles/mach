@@ -1,0 +1,14 @@
+{
+  "name": "mach-design-skill",
+  "private": true,
+  "version": "1.0.0",
+  "license": "MIT",
+  "description": "Compare and revise live HTML mockups with your own design skills.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "mach": "cli/mach.mjs" },
+  "files": ["cli", "skills", "install.mjs", "docs"],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

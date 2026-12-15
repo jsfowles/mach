@@ -1,0 +1,125 @@
+// The rows on the canvas: one per option, holding a panel per round with its
+// frames. This module owns a row's markup and the words and states on it.
+import { el, here, url } from './dom.js';
+
+// `frames` makes the box that shows the round's page.
+const buildFrame = (o, size, dims, round, i, frames) => {
+  const label = `${o.id} ${o.name}, ${size}, round ${i + 1}`;
+  const name = el('figcaption', {}, [
+    el('b', { text: size.charAt(0).toUpperCase() + size.slice(1) }),
+    el('strong', { class: 'hint', text: 'Active' }),
+    el('span', { class: 'hint', text: 'Esc to leave' }),
+  ]);
+  return el(
+    'figure',
+    {
+      class: 'frame',
+      'data-size': size,
+      'data-round': i + 1,
+      'oai-annotatable': label,
+      'oai-annotation-metadata': JSON.stringify({ option: o.id, round: i + 1, size, src: round.src }),
+    },
+    [name, frames.make({ file: round.src, size: dims, label })],
+  );
+};
+
+// A round is one panel: its label and buttons, what changed, and its frames.
+// `fill` puts the words and states on it.
+const buildRound = (o, sizes, round, i, frames) => {
+  const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
+  return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}` }, [
+    el('header', { class: 'head' }, [
+      el('strong', { text: `Round ${i + 1}` }),
+      el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page ↗' }),
+      el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
+      act('talk', 'talk'),
+      el('div', { class: 'seg' }, [act('keep', 'kept'), act('cut', 'cut', 'Cut')]),
+      act('back', 'open', 'Restore'),
+    ]),
+    el('p', { class: 'why' }),
+    el('div', { class: 'frames' }, sizes.map(([size, dims]) => buildFrame(o, size, dims, round, i, frames))),
+  ]);
+};
+
+const buildRow = (o, sig) =>
+  el('section', { class: 'row', 'data-id': o.id, 'data-sig': sig, 'aria-label': `${o.id} ${o.name}` }, [
+    el('header', { class: 'opt' }, [el('span', { class: 'id' }), el('h2'), el('button', { class: 'more', type: 'button', 'data-act': 'fold' }), el('p', { class: 'axis' })]),
+    el('div', { class: 'rounds' }),
+  ]);
+
+const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escape(id)}"]`);
+
+export const panelOf = (world, id, round) => rowOf(world, id)?.querySelector(`.round[data-round="${round}"]`);
+
+// Which option and round a click or tap inside a row belongs to.
+export const whereIs = (node) => ({ id: node.closest('.row').dataset.id, round: Number(node.closest('.round')?.dataset.round) });
+
+const put = (node, text) => {
+  node.textContent = text;
+  node.hidden = text === '';
+  node.title = text;
+};
+
+const fill = (row, { option: o, shown, early, unfolded, rounds }, { sel, target, talking, reviewOrigin }) => {
+  row.hidden = !shown;
+  row.querySelector('.opt .id').textContent = o.id;
+  row.querySelector('.opt h2').textContent = o.name;
+  put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
+  const more = row.querySelector('.more');
+  more.hidden = early === 0;
+  more.textContent = unfolded ? 'Hide earlier' : `+${early} earlier`;
+  more.setAttribute('aria-expanded', String(unfolded));
+  for (const { round, n, status, shown: on } of rounds) {
+    const panel = row.querySelector(`.round[data-round="${n}"]`);
+    const quotes = round.said ?? [];
+    const picked = sel === o.id && target === n;
+    panel.dataset.status = status;
+    panel.hidden = !on;
+    panel.classList.toggle('sel', picked);
+    panel.querySelector('.link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}/${n}`;
+    const talk = panel.querySelector('.talk');
+    talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
+    talk.title = quotes.map((words) => `“${words}”`).join('\n');
+    talk.setAttribute('aria-pressed', String(talking && picked));
+    const keep = panel.querySelector('.keep');
+    keep.textContent = status === 'kept' ? '✓ Kept' : 'Keep';
+    keep.setAttribute('aria-pressed', String(status === 'kept'));
+    put(panel.querySelector('.why'), round.note ?? '');
+  }
+};
+
+// Leave unchanged panels mounted so appending a round keeps the reviewer's
+// scroll, focus and input in the previous round.
+const syncRounds = (row, o, sizes, frames) => {
+  const panels = row.querySelector('.rounds');
+  while (panels.childElementCount > o.rounds.length) panels.lastElementChild.remove();
+  o.rounds.forEach((round, i) => {
+    const panel = panels.children[i];
+    if (panel?.dataset.src === round.src) return;
+    const fresh = buildRound(o, sizes, round, i, frames);
+    if (panel) panel.replaceWith(fresh);
+    else panels.append(fresh);
+  });
+};
+
+export const drawRows = (world, view, sizes, state, frames) => {
+  const old = new Map([...world.children].map((row) => [row.dataset.id, row]));
+  const rows = view.rows.map((item) => {
+    const o = item.option;
+    const sig = JSON.stringify([sizes, o.name]);
+    let row = old.get(o.id);
+    if (row?.dataset.sig !== sig) {
+      const fresh = buildRow(o, sig);
+      if (row) row.replaceWith(fresh);
+      else world.append(fresh);
+      row = fresh;
+    }
+    old.delete(o.id);
+    syncRounds(row, o, sizes, frames);
+    fill(row, item, state);
+    return row;
+  });
+  for (const stale of old.values()) stale.remove();
+  // Moving a frame reloads its page, so rows move only when their order changed.
+  if (rows.some((row, i) => world.children[i] !== row)) world.append(...rows);
+};

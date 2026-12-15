@@ -1,0 +1,731 @@
+import { createCamera } from './camera.js';
+import { el } from './dom.js';
+import { createFrames } from './frames.js';
+import { drawRows, panelOf, whereIs } from './rows.js';
+import { canvasView, commentMax, flaw, roundStatus, sizesDefault } from './shape.mjs';
+
+const byId = (id) => document.getElementById(id);
+const stage = byId('stage');
+const pane = byId('pane');
+const world = byId('world');
+// The local hub speaks HTTP. Only the review tunnel uses HTTPS.
+const shared = location.protocol === 'https:';
+world.toggleAttribute('data-shared', shared);
+let reviewOrigin = null;
+const notes = byId('comments');
+const behind = byId('behind');
+const reportButton = byId('report');
+const notice = byId('notice');
+const toast = byId('toast');
+const tally = byId('tally');
+const fullButton = byId('full');
+const empty = byId('empty');
+const level = byId('zoom-level');
+
+let board = null;
+let sel = null;
+let target = null;
+let side = null;
+let showCut = false;
+const unfolded = new Set();
+let full = localStorage.getItem('mock-board-full') === 'yes';
+let offline = false;
+let placed = false;
+const drafts = new Map();
+
+const viewKey = () => `mock-board-view ${location.pathname} ${board.title}`;
+const shown = () => board.options.filter((o) => !o.hidden);
+
+const say = (text) => {
+  notice.textContent = text;
+  notice.hidden = text === '';
+};
+
+const option = (id) => shown().find((o) => o.id === id);
+// Leave space for the open panel on a wide canvas.
+const right = () => (side && pane.clientWidth > 600 ? (side === 'behind' ? 378 : 300) : 32);
+
+const cam = createCamera({
+  stage,
+  pane,
+  world,
+  press: (from) => {
+    if (from.closest('.head, .more, .frame a')) return false;
+    frames.leave(from);
+    return true;
+  },
+  tap: (from) => frames.tap(from) || select(null),
+  placed: ({ k }) => {
+    const zoom = `${Math.round(k * 100)}%`;
+    if (level.value !== zoom) level.value = zoom;
+    if (!cam.moving && board && shown().length > 0) {
+      if (cam.auto) sessionStorage.removeItem(viewKey());
+      else sessionStorage.setItem(viewKey(), JSON.stringify({ ...cam.view, width: innerWidth, height: innerHeight }));
+    }
+    frames.placed(cam.moving);
+  },
+});
+
+// A link ending in #05/2 opens the board on option 05, round 2.
+const linkTo = (id, round) => `#${encodeURIComponent(id)}/${round}`;
+
+const focus = (id, round) => {
+  const o = option(id);
+  if (!o?.rounds[round - 1]) return;
+  if (roundStatus(o, round - 1) === 'cut') showCut = true;
+  unfolded.add(id);
+  sel = id;
+  target = round;
+  draw();
+  drawSide();
+  cam.focus(panelOf(world, id, round), right());
+};
+
+const followLink = () => {
+  const [id, round, panel] = location.hash.slice(1).split('/');
+  if (location.hash === '#behind' && board?.runs?.length) {
+    sel = target = null;
+    side = 'behind';
+    draw();
+    drawSide();
+    return;
+  }
+  const key = decodeURIComponent(id);
+  const item = board && option(key)?.rounds[round - 1];
+  if (!item) {
+    if (side === 'behind') select(null);
+    return;
+  }
+  if (side === 'behind') side = null;
+  if (panel === 'behind' && board.runs?.length) side = 'behind';
+  focus(key, Number(round));
+};
+window.addEventListener('hashchange', followLink);
+
+const fit = () => cam.fit(right());
+
+// Tabbing to a frame off screen brings it into view.
+const reveal = (box) => {
+  if (cam.dragging) return;
+  const p = pane.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  const seen = b.right > p.left + 48 && b.left < p.right - 48 && b.bottom > p.top + 48 && b.top < p.bottom - 48;
+  if (!seen) cam.panBy(p.left + 32 - b.left, p.top + 48 - b.top);
+};
+
+// Frames grew or rows came and went, so a fitted view fits again.
+let refit = 0;
+const stretched = () => {
+  clearTimeout(refit);
+  refit = setTimeout(() => cam.auto && fit(), 60);
+};
+
+// A tap on a frame too small to use brings its round up close first.
+const frames = createFrames({
+  pane,
+  entered: (box, { small }) => {
+    const { id, round } = whereIs(box);
+    select(id, round);
+    if (small) cam.focus(pane.clientWidth <= 600 ? box : panelOf(world, id, round), right());
+  },
+  focused: reveal,
+  grew: stretched,
+});
+
+const post = async (path, data) => {
+  const before = board;
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  const saved = await res.json();
+  // An event or another save may already have delivered a newer board.
+  if (before === board) applyBoard(saved);
+  else await load();
+};
+
+let toastTimer = 0;
+const hideToast = () => {
+  clearTimeout(toastTimer);
+  toast.hidden = true;
+};
+
+const tell = (text) => {
+  toast.firstElementChild.textContent = text;
+  toast.lastElementChild.hidden = true;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 2500);
+};
+
+const stillCut = (o, round) => o?.rounds[round - 1] && roundStatus(o, round - 1) === 'cut';
+
+// A cut round leaves the canvas at once, so Undo stays up for a few seconds.
+const offerUndo = (o, round, previous) => {
+  toast.firstElementChild.textContent = `Cut ${o.id} ${o.name}, round ${round}`;
+  toast.lastElementChild.hidden = false;
+  toast.lastElementChild.onclick = () => {
+    hideToast();
+    const current = option(o.id);
+    if (stillCut(current, round)) pick(current, round, previous);
+  };
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6000);
+};
+
+// Pressing a round's current pick again clears it.
+const pick = async (o, round, status) => {
+  const previous = roundStatus(o, round - 1);
+  const next = previous === status ? 'open' : status;
+  try {
+    await post('api/pick', { id: o.id, round, status: next });
+    if (next === 'cut' && !showCut && stillCut(option(o.id), round)) offerUndo(o, round, previous);
+    else hideToast();
+  } catch (err) {
+    say(`That pick did not save. ${err.message}`);
+  }
+};
+
+// Copies text, falling back to the older way where a browser pane refuses or
+// never answers the clipboard request.
+const copy = async (text) => {
+  try {
+    await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(no, 600))]);
+    return true;
+  } catch {
+    const was = document.activeElement;
+    const box = el('textarea', { style: 'position: fixed; opacity: 0' });
+    box.value = text;
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand('copy');
+    box.remove();
+    was?.focus({ preventScroll: true });
+    return done;
+  }
+};
+
+const select = (id, round = null) => {
+  sel = id;
+  target = round;
+  if (id === null) side = null;
+  const suffix = side === 'behind' ? '/behind' : '';
+  history.replaceState(null, '', id !== null && round ? linkTo(id, round) + suffix : location.pathname);
+  draw();
+  drawSide();
+};
+
+const closeSide = () => {
+  if (side === 'behind') {
+    history.replaceState(null, '', sel ? linkTo(sel, target) : location.pathname);
+    const panel = sel && panelOf(world, sel, target);
+    if (panel && !panel.hidden && pane.clientWidth > 600) cam.focus(panel);
+    reportButton.focus({ preventScroll: true });
+  }
+  side = null;
+  draw();
+  drawSide();
+};
+
+const talk = (id, round) => {
+  if (side === 'comments' && sel === id && target === round) return closeSide();
+  side = 'comments';
+  select(id, round);
+  notes.querySelector('textarea')?.focus();
+};
+
+reportButton.addEventListener('click', () => {
+  if (side === 'behind') return closeSide();
+  const panel = sel && panelOf(world, sel, target);
+  if (!panel || panel.hidden) sel = target = null;
+  side = 'behind';
+  history.replaceState(null, '', sel ? linkTo(sel, target) + '/behind' : '#behind');
+  draw();
+  drawSide();
+  if (sel && pane.clientWidth > 600) cam.focus(panel, right());
+  behind.querySelector('button')?.focus({ preventScroll: true });
+});
+
+world.addEventListener('click', (e) => {
+  const hit = e.target.closest('[data-act]');
+  if (!hit) return;
+  const { id, round } = whereIs(hit);
+  if (hit.dataset.act === 'link') {
+    e.preventDefault();
+    if (side === 'behind') side = null;
+    focus(id, round);
+    history.replaceState(null, '', linkTo(id, round));
+    const link = hit.href;
+    const message = shared || reviewOrigin ? 'Review link copied' : 'Link copied';
+    copy(link).then((done) => tell(done ? message : link));
+    return;
+  }
+  if (hit.dataset.act === 'fold') {
+    if (!unfolded.delete(id)) unfolded.add(id);
+    draw();
+    return stretched();
+  }
+  if (hit.dataset.act === 'talk') talk(id, round);
+  else pick(option(id), round, hit.dataset.act);
+});
+
+// The bar's count of kept, open and cut rounds. The cut count is a button that
+// puts cut rounds back on the canvas.
+const drawTally = (counts) => {
+  if (counts.cut === 0) showCut = false;
+  const cuts = el('button', { type: 'button', 'aria-pressed': String(showCut), text: `${counts.cut} cut` });
+  cuts.setAttribute('aria-label', `${counts.cut} cut. ${showCut ? 'Hide them' : 'Show them'}`);
+  cuts.addEventListener('click', () => {
+    showCut = !showCut;
+    hideToast();
+    draw();
+    stretched();
+    tally.querySelector('button')?.focus();
+  });
+  tally.hidden = shown().length === 0;
+  const dot = () => el('span', { 'aria-hidden': 'true', text: '·' });
+  tally.replaceChildren(el('b', { text: `${counts.kept} kept` }), dot(), el('span', { text: `${counts.open} open` }), ...(counts.cut ? [dot(), cuts] : []));
+};
+
+// Draws the board as it stands: which rounds are on the canvas, the words and
+// picks on them, and the counts in the bar.
+const draw = () => {
+  if (!board) return;
+  const view = canvasView(board, { showCut, unfolded });
+  drawRows(world, view, Object.entries(board.sizes ?? sizesDefault), { sel, target, talking: side === 'comments', reviewOrigin }, frames);
+  reportButton.hidden = !board.runs?.length;
+  reportButton.setAttribute('aria-expanded', String(side === 'behind'));
+  drawTally(view.counts);
+};
+
+const setFull = (on) => {
+  full = on;
+  localStorage.setItem('mock-board-full', on ? 'yes' : 'no');
+  fullButton.setAttribute('aria-pressed', String(on));
+  frames.full(on);
+};
+fullButton.setAttribute('aria-pressed', String(full));
+frames.full(full);
+fullButton.addEventListener('click', () => setFull(!full));
+
+const closer = (act) => {
+  const node = el('button', { type: 'button', text: 'Close' });
+  node.addEventListener('click', act);
+  return node;
+};
+
+const duration = (ms) => {
+  if (ms < 1000) return `${ms} ms`;
+  const seconds = Math.round(ms / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};
+
+const pair = (title, value) => el('div', {}, [el('dt', { text: title }), el('dd', { text: value })]);
+const list = (items) => el('ul', { role: 'list' }, items.map((text) => el('li', { text })));
+// Keep the recorded workflow names intact in the manifest.
+const reportText = (text) => text.replace(/\bimpeccable\b/gi, 'Design');
+const nameOf = (item, key) => {
+  const name = item.split(' · ')[0].trim();
+  return key !== 'agents' && /^impeccable\b/i.test(name) ? '' : reportText(name);
+};
+const activity = [['Skills invoked', 'skills'], ['Agents', 'agents'], ['Tools run', 'tools']];
+
+// Compare individual workflows across runs, then group them for display.
+const activityText = (key, names) => {
+  if (key !== 'skills') return names.join(', ');
+  const groups = new Map();
+  for (const name of names) {
+    const [skill, ...parts] = name.split(' / ');
+    if (!groups.has(skill)) groups.set(skill, []);
+    if (parts.length) groups.get(skill).push(parts.join(' / '));
+  }
+  return [...groups].map(([skill, steps]) => steps.length ? `${skill} (${steps.join(', ')})` : skill).join(', ');
+};
+
+const runDetails = (run, index, previews, changes, showIssues) => {
+  const { count, firstMs, allMs, totalMs, input, output, cached, buildTokens } = run;
+  const num = (n) => n.toLocaleString('en-US');
+  const total = input + output;
+  const showTokens = Number.isFinite(total);
+  const stageRow = (title, ms, tokens) => el('tr', {}, [
+    el('th', { scope: 'row', text: title }),
+    el('td', { text: duration(ms) }),
+    ...(showTokens ? [el('td', { text: Number.isFinite(tokens) ? num(tokens) : '—' })] : []),
+  ]);
+  const headings = showTokens ? ['Stage', 'Time', 'Tokens'] : ['Stage', 'Time'];
+  const parts = [
+    el('section', {}, [
+      el('h3', { text: `Run ${index + 1}${run.historical ? ' (reconstructed)' : ''}` }),
+      list(previews),
+      ...(changes.length ? [el('p', { text: 'Also used in this run' }), el('dl', { class: 'activity' }, changes)] : []),
+      el('table', { 'aria-label': `Run ${index + 1} breakdown` }, [
+        el('thead', {}, [el('tr', {}, headings.map((text) => el('th', { scope: 'col', text })))]),
+        el('tbody', {}, [
+          stageRow('Build previews', allMs, buildTokens),
+          stageRow(run.passed?.length || run.failed?.length ? 'Checks & fixes' : 'After previews', totalMs - allMs, total - buildTokens),
+        ]),
+        el('tfoot', {}, [stageRow(count > 1 ? 'Batch total' : 'Handoff', totalMs, total)]),
+      ]),
+      ...(count > 1 ? [el('p', { text: `First preview in ${duration(firstMs)}` })] : []),
+    ]),
+  ];
+  for (const [title, items] of [
+    ['Checks passed', run.passed], ['Issues', showIssues && run.failed], ['Unchecked', run.skipped],
+  ]) {
+    if (!items?.length) continue;
+    parts.push(el('section', {}, [
+      el('h3', { text: title }),
+      list(items.map(reportText)),
+    ]));
+  }
+  const usage = [pair('Main model', run.model ?? 'Unavailable')];
+  for (const agent of run.agents ?? []) {
+    const [name, ...details] = reportText(agent).split(' · ');
+    if (details.length) usage.push(pair(run.agents.length === 1 ? 'Agent' : name, details.join(' · ')));
+  }
+  if (input !== undefined) usage.push(cached === undefined ? pair('Input', num(input)) : pair('New input', num(input - cached)));
+  if (cached !== undefined) usage.push(pair('Reused input', num(cached)));
+  if (output !== undefined) usage.push(pair('Output', num(output)));
+  if (input === undefined && output === undefined) usage.push(pair('Tokens', 'Unavailable'));
+  parts.push(el('section', {}, [
+    el('h3', { text: 'Run usage' }),
+    el('dl', {}, usage),
+    ...(cached && showTokens ? [el('p', { text: 'Reused input comes from earlier requests. It counts once in the total.' })] : []),
+  ]));
+  return parts;
+};
+
+// Sum the saved runs once. Multiple previews can point at the same run.
+const reportContent = (runs, previews) => {
+  const total = runs.reduce((sum, run) => sum + run.totalMs, 0);
+  const scope = runs.length === 1 ? '1 run' : `${runs.length} runs`;
+  const count = runs.reduce((sum, run) => sum + run.count, 0);
+  const label = count === 1 ? '1 preview' : `${count} previews`;
+  const timing = runs.some((run) => run.historical) ? ' (reconstructed)' : '';
+  const parts = [
+    el('p', { class: 'byline', text: `${duration(total)} total · ${scope} · ${label}${timing}` }),
+  ];
+  const rows = [];
+  const changes = runs.map(() => []);
+  for (const [title, key] of activity) {
+    const names = runs.map((run) => new Set((run[key] ?? []).map((item) => nameOf(item, key)).filter(Boolean)));
+    const all = [...new Set(names.flatMap((set) => [...set]))];
+    if (all.length) rows.push(pair(title, activityText(key, all)));
+    else if (key === 'agents' && runs.every((run) => run.agents)) rows.push(pair(title, 'None'));
+    // Leave out activity shared by every run. Older reports may lack a category.
+    if (runs.length > 1) {
+      const varying = all.filter((name) => names.some((set, i) => runs[i][key] && !set.has(name)));
+      names.forEach((set, i) => {
+        const extra = varying.filter((name) => set.has(name));
+        if (extra.length) changes[i].push(pair(title, activityText(key, extra)));
+      });
+    }
+  }
+  if (rows.length) parts.push(el('section', {}, [el('dl', { class: 'activity' }, rows)]));
+  const issues = [...new Set(runs.flatMap((run) => run.failed ?? []))];
+  if (issues.length) parts.push(el('section', {}, [
+    el('h3', { text: 'Issues reported' }),
+    el('div', { text: issues.length === 1 ? reportText(issues[0]) : `${issues.length} issues across recorded runs` }),
+  ]));
+  const order = runs.map((_, i) => i).reverse();
+  parts.push(el('details', {}, [
+    el('summary', { text: 'Details' }),
+    ...order.flatMap((i) => runDetails(runs[i], i, previews[i], changes[i], issues.length > 1)),
+  ]));
+  return parts;
+};
+
+const drawSide = () => {
+  const runs = board.runs ?? [];
+  behind.hidden = side !== 'behind' || !runs.length;
+  if (!behind.hidden) {
+    const previews = runs.map(() => []);
+    for (const o of board.options) {
+      o.rounds.forEach((round, i) => {
+        if (Number.isInteger(round.run)) previews[round.run]?.push(`${o.id} ${o.name} · Round ${i + 1}`);
+      });
+    }
+    const sig = JSON.stringify([runs, previews]);
+    if (behind.dataset.sig !== sig) {
+      behind.dataset.sig = sig;
+      const expanded = behind.querySelector('details')?.open;
+      behind.replaceChildren(
+        el('header', {}, [el('h2', { text: 'Run details' }), closer(closeSide)]),
+        ...reportContent(runs, previews),
+      );
+      if (expanded) behind.querySelector('details').open = true;
+    }
+  } else if (behind.dataset.sig) {
+    delete behind.dataset.sig;
+    behind.replaceChildren();
+    behind.scrollTop = 0;
+  }
+  const o = side === 'comments' && sel !== null ? option(sel) : undefined;
+  notes.hidden = !o;
+  if (!o) {
+    delete notes.dataset.sig;
+    return notes.replaceChildren();
+  }
+  const last = o.rounds.length;
+  const round = target >= 1 && target <= last ? target : last;
+  const quotes = o.rounds[round - 1].said ?? [];
+  const sig = JSON.stringify([o.id, round, last, quotes]);
+  if (notes.dataset.sig === sig) return;
+  notes.dataset.sig = sig;
+
+  const key = linkTo(o.id, round);
+  const field = el('textarea', { id: 'comment-text', rows: 3, maxlength: commentMax, placeholder: 'What should change?' });
+  field.value = drafts.get(key) ?? '';
+  field.addEventListener('input', () => {
+    drafts.set(key, field.value);
+  });
+  field.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  const which =
+    last > 1 &&
+    el('select', { id: 'comment-round', 'aria-label': 'Round' }, o.rounds.map((_, i) => el('option', { value: i + 1, selected: i + 1 === round, text: `Round ${i + 1}${i + 1 === last ? ', latest' : ''}` })));
+  if (which) {
+    which.addEventListener('change', () => {
+      select(o.id, Number(which.value));
+      notes.querySelector('textarea')?.focus();
+    });
+  }
+  const form = el('form', { class: 'say' }, [
+    el('label', { for: 'comment-text', text: last > 1 ? 'Your feedback on' : 'Your feedback' }),
+    which,
+    field,
+    el('div', { class: 'send' }, [el('span', { class: 'hint', text: '⌘ Return to add' }), el('button', { type: 'submit', text: 'Add comment' })]),
+  ].filter(Boolean));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const sent = field.value;
+    const text = sent.trim();
+    if (!text) return field.focus();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await post('api/comment', { id: o.id, round, text });
+      if (drafts.get(key) === sent) drafts.delete(key);
+      if (sel === o.id && target === round && side === 'comments') {
+        const current = notes.querySelector('textarea');
+        if (current?.value === sent) current.value = '';
+        current?.focus();
+      }
+    } catch (err) {
+      say(`That comment did not save. ${err.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  // The agent can write board.json while the reviewer types; keep their cursor in the box.
+  const old = notes.querySelector('textarea');
+  const typing = old !== null && document.activeElement === old && old.value === field.value;
+  notes.replaceChildren(
+    el('header', {}, [el('h2', { text: `${o.id} ${o.name}` }), closer(closeSide)]),
+    form,
+    quotes.length
+      ? el('ol', { class: 'quotes' }, quotes.map((words) => el('li', { text: words })))
+      : el('p', { class: 'none', text: `No comments on round ${round} yet.` }),
+  );
+  if (typing) {
+    field.focus();
+    field.setSelectionRange(old.selectionStart, old.selectionEnd);
+  }
+};
+
+const render = () => {
+  byId('title').textContent = board.title ?? 'Mach 1.0';
+  document.title = board.title ? `${board.title} · Mach 1.0` : 'Mach 1.0';
+  const options = shown();
+  empty.hidden = options.length > 0;
+  empty.textContent = empty.hidden ? '' : 'Waiting for the first option. Options appear here as they are built.';
+  if (sel !== null && !option(sel)) sel = null;
+  draw();
+  const opening = !placed;
+  if (opening && options.length > 0) {
+    placed = true;
+    const stored = JSON.parse(sessionStorage.getItem(viewKey()) ?? 'null');
+    if (stored?.width === innerWidth && stored.height === innerHeight) cam.restore(stored);
+    else fit();
+  } else if (cam.auto) fit();
+  // The board report can open even when every option is hidden.
+  if (opening && location.hash) followLink();
+  drawSide();
+};
+
+const applyBoard = (next) => {
+  const last = board;
+  try {
+    const why = flaw(next);
+    if (why) throw new Error(why);
+    board = next;
+    render();
+    say('');
+  } catch (err) {
+    board = last;
+    if (last) render();
+    say(`board.json has an error${last ? ', so this is the last good version' : ''}. ${err.message}`);
+  }
+};
+
+let reading = 0;
+const load = async () => {
+  const id = ++reading;
+  const before = board;
+  try {
+    const res = await fetch('api/board');
+    const next = await res.json();
+    if (id !== reading) return;
+    if (before !== board) return load();
+    if (!board) reviewOrigin = res.headers.get('x-mock-share');
+    if (JSON.stringify(next) !== JSON.stringify(board)) applyBoard(next);
+    else say('');
+  } catch (err) {
+    if (id === reading) say(`Cannot read board.json. ${err.message}`);
+  }
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (menu.matches(':popover-open') || frames.leave()) return;
+    if (side) return closeSide();
+    return select(null);
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, select, textarea, [contenteditable], #menu')) return;
+  if (e.key === '0') fit();
+  else if (e.key === '1') cam.zoomAt(pane.clientWidth / 2, pane.clientHeight / 2, 1);
+  else if (e.key === '=' || e.key === '+') cam.zoomBy(1.25);
+  else if (e.key === '-') cam.zoomBy(0.8);
+});
+
+byId('zoom-in').addEventListener('click', () => cam.zoomBy(1.25));
+byId('zoom-out').addEventListener('click', () => cam.zoomBy(0.8));
+byId('zoom-fit').addEventListener('click', fit);
+window.addEventListener('resize', () => cam.auto ? fit() : cam.refresh());
+
+// A hidden tab lets go of its stream, as the browser allows six connections to
+// one server, and on its return asks for what changed since the last message.
+let feed = null;
+let heard = '';
+const quiet = () => {
+  feed?.close();
+  feed = null;
+};
+const listen = () => {
+  if (shared) return;
+  feed = new EventSource(heard ? `api/events?since=${encodeURIComponent(heard)}` : 'api/events');
+  feed.addEventListener('message', (e) => {
+    heard = e.lastEventId;
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'board') {
+      load();
+      sawChange();
+    } else if (msg.type === 'files') frames.reload(msg.paths);
+    if (document.hidden) quiet();
+  });
+  feed.addEventListener('error', () => {
+    offline = true;
+    say('The board server stopped. Picks and comments will not save until it is back.');
+  });
+  feed.addEventListener('open', () => {
+    if (!offline) return;
+    offline = false;
+    load();
+  });
+};
+listen();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) quiet();
+  else if (!feed) listen();
+});
+
+// The switcher: the board's title opens a menu of every board on the shared
+// server. A dot marks a board that changed since the reviewer last had it open.
+const me = location.pathname.match(/^\/b\/([^/]+)\//)?.[1];
+const switcher = byId('switch');
+const menu = byId('menu');
+// Called when this board changes while the reviewer has it open, so their own picks and
+// comments never mark it as new.
+let sawChange = () => {};
+const startSwitcher = async () => {
+  const { byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } = await import('./boards.js');
+  let list = [];
+  let drawn = '';
+
+  const item = (b, was) => {
+    const fresh = b.id !== me && isFresh(b, was);
+    const thumb = el('span', { class: 'thumb' });
+    drawThumb(thumb, b);
+    return el('a', { href: `/b/${b.id}/`, class: fresh && 'fresh', 'aria-current': b.id === me && 'page' }, [
+      thumb,
+      el('span', { class: 'name', text: b.title }),
+      el('span', { class: 'more', text: [fresh && 'New', b.tree, facts(b)].filter(Boolean).join(' · ') }),
+    ]);
+  };
+
+  // The menu's pictures are built only once it is open.
+  const drawMenu = () => {
+    const was = seen();
+    const sig = JSON.stringify(list.map((b) => [b.id, b.title, b.cover, b.changed, isFresh(b, was)]));
+    if (sig === drawn) return;
+    drawn = sig;
+    const groups = byProject(list);
+    const mine = list.find((b) => b.id === me)?.project;
+    groups.sort(([a], [b]) => (b === mine) - (a === mine));
+    menu.replaceChildren(
+      ...groups.flatMap(([project, boards]) => [el('h2', { text: project }), ...boards.map((b) => item(b, was))]),
+      el('a', { class: 'all', href: '/', text: 'All boards' }),
+    );
+  };
+
+  const refresh = async () => {
+    const next = await fetchBoards((origin) => {
+      if (reviewOrigin === origin) return;
+      reviewOrigin = origin;
+      draw();
+    });
+    const mine = next?.find((b) => b.id === me);
+    if (!mine) return;
+    // Tunnel visitors have no local event stream. Reuse the switcher's check.
+    const previous = list.find((b) => b.id === me);
+    if (shared && previous && previous.changed !== mine.changed) load();
+    list = next;
+    if (!document.hidden) markSeen(mine);
+    const was = seen();
+    const news = list.filter((b) => b.id !== me && isFresh(b, was)).length;
+    switcher.classList.toggle('fresh', news > 0);
+    switcher.setAttribute('aria-label', news > 0 ? `${mine.title}. Switch board, ${news} changed since you last looked` : `${mine.title}. Switch board`);
+    switcher.disabled = false;
+    if (menu.matches(':popover-open')) drawMenu();
+  };
+
+  menu.addEventListener('toggle', (e) => {
+    // Safari leaves focus on the page when the menu closes, so hand it back.
+    if (e.newState !== 'open') return (document.activeElement === document.body || menu.contains(document.activeElement)) && switcher.focus();
+    drawMenu();
+    menu.querySelector('[aria-current]')?.focus();
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const links = [...menu.querySelectorAll('a')];
+    const at = links.indexOf(document.activeElement);
+    links[(at + (e.key === 'ArrowDown' ? 1 : links.length - 1)) % links.length].focus();
+  });
+
+  sawChange = refresh;
+  refresh();
+  setInterval(() => document.hidden || refresh(), 4000);
+  document.addEventListener('visibilitychange', () => document.hidden || refresh());
+};
+if (me) startSwitcher();
+
+load();
