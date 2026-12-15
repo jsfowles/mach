@@ -5,7 +5,8 @@
 // on the zoom, and the camera owns that loop: it sets --u as the zoom changes and
 // keeps the frame the reviewer aimed at where it was while the layout shifts around it.
 
-const unitFor = (k) => `${1 / Math.min(Math.max(k, 0.12), 1.5)}px`;
+const labelFloor = 0.12;
+const unitFor = (k) => `${1 / Math.min(Math.max(k, labelFloor), 1.5)}px`;
 
 // `press` says whether a pointer-down may start a drag. `tap` gets a click that
 // did not drag. `placed` runs after each redraw with the view.
@@ -124,17 +125,34 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
   // The space a fitted thing may fill. `right` is the room a side panel takes.
   const room = (right) => ({ w: pane.clientWidth - 32 - right, h: pane.clientHeight - 48 - 32 });
 
-  // The zoom that fits a thing of this size, found in passes because the labels
-  // resize with the zoom and so change the size.
+  // Between 12% and 100%, previews scale while labels hold their screen
+  // size. Measure both ends and interpolate each axis. Below 12%, even
+  // labels scale, so the smaller measurement alone is enough.
   const settleOn = (size, space) => {
-    let k = cam.view.k;
-    for (let pass = 0; pass < 3; pass += 1) {
-      const { w, h } = size();
-      if (w === 0 || h === 0) return null;
-      k = Math.min(Math.max(Math.min(space.w / w, space.h / h), 0.05), 1);
-      setUnit(k);
+    // A direct link often opens a round that already fits at natural size.
+    const natural = !world.style.getPropertyValue('--u') ? size() : null;
+    if (natural?.w && natural.h && natural.w <= space.w && natural.h <= space.h) {
+      setUnit(1);
+      return { k: 1, ...natural };
     }
-    return { k, ...size() };
+    const measure = (k) => {
+      setUnit(k);
+      return size();
+    };
+    const small = measure(labelFloor);
+    if (!small.w || !small.h) return null;
+    const limit = Math.min(space.w / small.w, space.h / small.h);
+    if (limit <= labelFloor) return { k: Math.max(0.05, limit), ...small };
+
+    const large = natural ?? measure(1);
+    if (large.w <= space.w && large.h <= space.h) return { k: 1, ...large };
+    const scale = (min, max, room) => {
+      if (max <= room) return 1;
+      const start = min * labelFloor;
+      return labelFloor + (1 - labelFloor) * (room - start) / (max - start);
+    };
+    const k = Math.min(scale(small.w, large.w, space.w), scale(small.h, large.h, space.h));
+    return { k, ...measure(k) };
   };
 
   // Shows the whole board.
@@ -155,10 +173,14 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     const p = pane.getBoundingClientRect();
     const space = room(right);
     const box = () => node.getBoundingClientRect();
-    const at = settleOn(() => ({ w: box().width / from.k, h: box().height / from.k }), space);
+    const at = settleOn(() => {
+      const rect = box();
+      return { w: rect.width / from.k, h: rect.height / from.k };
+    }, space);
     if (!at) return;
-    const wx = (box().left - p.left - from.x) / from.k;
-    const wy = (box().top - p.top - from.y) / from.k;
+    const rect = box();
+    const wx = (rect.left - p.left - from.x) / from.k;
+    const wy = (rect.top - p.top - from.y) / from.k;
     cam.view = { k: at.k, x: 32 + (space.w - at.w * at.k) / 2 - wx * at.k, y: 48 + (space.h - at.h * at.k) / 2 - wy * at.k };
     draw();
   };

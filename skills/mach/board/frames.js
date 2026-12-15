@@ -46,7 +46,7 @@ const pump = () => {
 // wait on it for theirs.
 // Levels: live; awake, page running; asleep, page paused; still, picture shown;
 // none, nothing yet. `page` says whether the page stays loaded.
-export const plan = (items, { awake = 6, gl = 8, loaded = 16, slow = false } = {}) => {
+export const plan = (items, { gl = 8, loaded = 16, slow = false } = {}) => {
   const out = items.map(() => ({ level: 'none', page: false }));
   const all = items.map((_, i) => i);
   let pages = 0;
@@ -64,15 +64,17 @@ export const plan = (items, { awake = 6, gl = 8, loaded = 16, slow = false } = {
   for (const i of all) if (items[i].live) keep(i, 'live');
   for (const i of all) if (items[i].fixed && !items[i].live && !items[i].hidden) keep(i, 'asleep');
 
-  // The frames nearest the middle that are big enough to watch run.
-  const near = all.filter((i) => !items[i].live && items[i].seen && items[i].wide >= watchable).sort((a, b) => items[a].d - items[b].d || items[b].wide - items[a].wide);
-  let running = 0;
-  for (const i of near) {
-    if (running === awake) break;
-    if (items[i].fixed) out[i].level = 'awake';
-    else if (fits(i)) keep(i, 'awake');
-    else continue;
-    running += 1;
+  // Explicit interaction owns playback. Otherwise autoplay just the closest
+  // watchable preview, preferring the wider frame when distances tie.
+  if (!items.some((item) => item.live)) {
+    const near = all
+      .filter((i) => items[i].seen && items[i].wide >= watchable && (items[i].fixed || fits(i)))
+      .sort((a, b) => items[a].d - items[b].d || items[b].wide - items[a].wide);
+    const first = near[0];
+    if (first !== undefined) {
+      if (items[first].fixed) out[first].level = 'awake';
+      else keep(first, 'awake');
+    }
   }
 
   // The rest show their still. A page the reviewer used, one with no still yet, or one
@@ -157,7 +159,11 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
   // then makes the browser build one for nothing.
   const pause = (rec) => {
     rec.asleep = true;
-    if (!rec.ready) return;
+    if (!rec.ready) {
+      // A page can already animate before load, when we can't pause it yet.
+      if (rec.still && (!rec.touched || rec.opening)) pageOff(rec);
+      return;
+    }
     const runs = (rec.frame.contentDocument?.getAnimations() ?? []).filter((run) => run.playState === 'running');
     for (const run of runs) run.pause();
     rec.runs.push(...runs);
@@ -210,18 +216,18 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
         if (rec.asleep) pause(rec);
       });
       hold(rec, frame.contentWindow);
-      // A page taking over from its still starts where the still left off,
-      // and so does one loaded to sleep, which would otherwise stop part way
-      // in. A page reloaded in place while it runs plays from the start.
-      if (rec.asleep || (!rec.shown && rec.still)) settle(doc);
+      // Autoplay includes entrance animations. A click on a still keeps
+      // its final pose so the target doesn't move under the pointer.
+      if (rec.asleep || (rec === live && !rec.shown && rec.still)) settle(doc);
     }
-    // A page loaded to sleep runs a moment first, so its scripts draw, then
-    // sleeps unless it should run by then.
     if (rec.asleep) {
-      rec.asleep = false;
-      setTimeout(() => {
-        if (rec.frame === frame && (moving ? rec !== live : rec.level !== 'awake' && rec.level !== 'live')) pause(rec);
-      }, 300);
+      if (rec.thumb) {
+        // Give a fallback thumbnail time to draw its canvas.
+        rec.asleep = false;
+        setTimeout(() => {
+          if (rec.frame === frame) pause(rec);
+        }, 300);
+      } else pause(rec);
     }
     if (fullOf(rec)) {
       stretch(rec);
@@ -357,6 +363,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     const blob = res?.status === 200 ? await res.blob().catch(() => null) : null;
     if (!res || (res.status === 200 && !blob)) return false;
     if (res.status === 204) stillsOff = true;
+    if (blob && rec.hidden && !rec.thumb) return true;
     const img = blob && el('img', { class: 'still', alt: '', src: URL.createObjectURL(blob) });
     const ok = img && (await img.decode().then(() => true, () => false));
     if (!ok) {
@@ -373,7 +380,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
       return true;
     }
     const had = rec.got;
-    if (!recs.has(rec.box) || ask.full !== fullOf(rec) || ask.c !== scheme() || (had && ask.v < had.v)) {
+    if (!recs.has(rec.box) || (rec.hidden && !rec.thumb) || ask.full !== fullOf(rec) || ask.c !== scheme() || (had && ask.v < had.v)) {
       URL.revokeObjectURL(img.src);
       return true;
     }
@@ -449,15 +456,23 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
       }
       if (rec.thumb) continue;
       const b = rec.box.getBoundingClientRect();
+      if (rec === live && b.width < watchable && b.width < rec.wide) leave();
       rec.wide = b.width;
       // A frame just shown from a folded or cut panel waits for its still,
       // which comes soon, instead of loading its page meanwhile.
       if (rec.hidden && b.width > 0 && !rec.got && !rec.fixed) rec.fresh = true;
       rec.hidden = b.width === 0;
+      // Folded and cut rounds can fetch their still again from the hub.
+      // Keep offscreen rounds ready for panning.
+      if (rec.hidden && rec.still) {
+        drop(rec);
+        rec.miss = null;
+      }
       rec.seen = !rec.hidden && b.left < p.right && b.right > p.left && b.top < p.bottom && b.bottom > p.top;
       rec.d = rec.hidden ? Infinity : Math.hypot(Math.max(b.left - cx, 0, cx - b.right), Math.max(b.top - cy, 0, cy - b.bottom));
       list.push(rec);
     }
+    if (live && !live.seen) leave();
     if (list.length > 0) looked = true;
     const levels = plan(
       list.map((rec) => ({ live: rec === live, seen: rec.seen, wide: rec.wide, d: rec.d, hidden: rec.hidden, still: Boolean(rec.got) || rec.fresh, fixed: rec.fixed, page: Boolean(rec.frame), touched: rec.touched, gl: rec.gl, idle: now - rec.since })),
@@ -489,6 +504,13 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     if (live === rec) return;
     entered(rec.box, { small: rec.box.getBoundingClientRect().width < watchable });
     leave();
+    // A tap can switch pages before the next camera sweep.
+    for (const other of recs.values()) {
+      if (other === rec || other.level !== 'awake') continue;
+      pause(other);
+      other.level = other.still && !other.touched ? 'still' : 'asleep';
+      other.box.dataset.level = other.level;
+    }
     live = rec;
     rec.touched = true;
     rec.level = 'live';
@@ -510,8 +532,9 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     const rec = live;
     live = null;
     rec.frame.inert = true;
-    rec.level = 'awake';
-    rec.box.dataset.level = 'awake';
+    pause(rec);
+    rec.level = rec.frame ? 'asleep' : 'still';
+    rec.box.dataset.level = rec.level;
     leaving = true;
     rec.box.querySelector('.veil').focus({ preventScroll: true });
     leaving = false;
@@ -553,15 +576,14 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     },
 
     // The camera redrew; `now` says whether it is still moving. Moving pauses
-    // every page but the live one, and stills stand in for them. The first
-    // look at a board comes at once, so it opens with no wait.
-    placed: (now) => {
+    // every page but the live one, and stills stand in for them. On Fit,
+    // switch small previews to stills before painting the overview.
+    placed: (now, fitted) => {
       if (!now) {
         moving = false;
-        if (!looked) return sweep();
         clearTimeout(timer);
         timer = 0;
-        return soon();
+        return !looked || fitted ? sweep() : soon();
       }
       if (moving) return;
       moving = true;

@@ -14,14 +14,13 @@
 
 :root {
   color-scheme: light;
-  --canvas: #f4f2ee;
-  --surface: #faf9f6;
-  --ink: #0a0a0a;
-  --muted: #6a6a6a;
-  --line: #d8d4cb;
-  --rule: #afa99f;
-  --fill: #eeece6;
-  --accent: #a84e35;
+  --canvas: light-dark(#f4f2ee, #000);
+  --surface: light-dark(#faf9f6, #000);
+  --ink: light-dark(#0a0a0a, #fff);
+  --muted: light-dark(#6a6a6a, #8a8a8a);
+  --line: light-dark(#d8d4cb, #2e2e2e);
+  --rule: light-dark(#afa99f, #525252);
+  --fill: light-dark(#eeece6, #1e1e1e);
   --keep: var(--accent);
   --mono: "Geist Mono", ui-monospace, monospace;
   accent-color: var(--accent);
@@ -31,17 +30,13 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #000;
-    --surface: #000;
-    --ink: #fff;
-    --muted: #8a8a8a;
-    --line: #2e2e2e;
-    --rule: #525252;
-    --fill: #1e1e1e;
-    --accent: #e07a5f;
   }
 }
 
+:root[data-appearance="Light"] { color-scheme: light; }
+:root[data-appearance="Dark"] { color-scheme: dark; }
+
+:root, [data-accent="Terracotta"] { --accent: light-dark(#a84e35, #e07a5f); }
 [data-accent="Blue"] { --accent: light-dark(#305cc2, #86aaff); }
 [data-accent="Teal"] { --accent: light-dark(#006d62, #5acbb4); }
 [data-accent="Violet"] { --accent: light-dark(#7341b5, #bd99ff); }
@@ -145,40 +140,102 @@ button {
   color: var(--muted);
 }
 
-.accent {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
+#gear svg {
+  width: 18px;
+  height: 18px;
 }
 
-.accent::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  background: var(--accent);
-}
-
-.accent select {
-  min-height: 36px;
-  padding-inline: 6px;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
+#settings {
+  inset: 56px clamp(10px, 2vw, 28px) auto auto;
+  margin: 0;
+  width: min(304px, 100% - 20px);
+  max-height: calc(100dvh - 66px);
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  box-shadow: 0 8px 24px #0002;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+#settings fieldset {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+#settings legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+#settings label {
+  display: grid;
+  position: relative;
+  place-items: center;
+  min-height: 40px;
   cursor: pointer;
 }
 
-.menu .accent {
-  padding: 8px;
-  border-top: 1px solid var(--line);
+#settings input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
-.menu .accent select {
-  margin-left: auto;
+#settings label:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+#settings .appearance {
+  margin-bottom: 18px;
+  gap: 2px;
+}
+
+.appearance label {
+  background: var(--fill);
+}
+
+.appearance label:hover {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.appearance label:has(:checked) {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.accent label::before {
+  content: "";
+  width: 26px;
+  height: 26px;
+  background: var(--accent);
+  forced-color-adjust: none;
+}
+
+.accent label:hover::before {
+  outline: 1px solid var(--muted);
+  outline-offset: 2px;
+}
+
+.accent label:has(:checked)::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 11px;
+  border: solid var(--surface);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
 }
 
 #switch {
@@ -373,6 +430,7 @@ button {
 }
 
 .zoom button:has(svg),
+#gear,
 #report {
   width: 32px;
   padding: 0;
@@ -425,6 +483,7 @@ svg {
 }
 
 #full,
+#gear,
 #report {
   flex: none;
   height: 32px;
@@ -436,6 +495,7 @@ svg {
 }
 
 #full:hover,
+#gear:hover,
 #report:enabled:hover {
   background: color-mix(in oklch, var(--ink) 7%, var(--surface));
 }
@@ -447,6 +507,7 @@ svg {
 }
 
 #full[aria-pressed="true"],
+#gear:has(+ :popover-open),
 #report[aria-expanded="true"] {
   border-color: transparent;
   background: var(--fill);
@@ -1110,6 +1171,22 @@ svg {
 }
 
 @media (max-width: 760px) {
+  .bar:has(#report:not([hidden])) #gear {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: end;
+  }
+
+  .bar:has(#report:not([hidden])) .tally {
+    grid-row: 1;
+    grid-column: -2;
+    justify-self: end;
+    margin-right: 44px;
+  }
+
+  .bar:has(#report:not([hidden])) .bar-text {
+    grid-row: 1;
+  }
+
   .bar-text {
     gap: 9px;
   }
@@ -1148,6 +1225,29 @@ svg {
     padding: 7px 10px;
   }
 
+  .bar:not(:has(#report:not([hidden]))) #gear {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: end;
+  }
+
+  .bar .bar-text {
+    grid-area: 1 / 1;
+  }
+
+  .bar .tally {
+    grid-area: 1 / 2;
+  }
+
+  .bar .tally,
+  .bar:has(#report:not([hidden])) .tally {
+    margin-right: 52px;
+  }
+
+  .home .bar-text {
+    grid-column: 1 / -1;
+    margin-right: 52px;
+  }
+
   .bar h1 {
     padding-left: 9px;
   }
@@ -1162,12 +1262,14 @@ svg {
   }
 
   .zoom button,
+  #gear,
   #report,
   #full {
     height: 44px;
   }
 
   .zoom button:has(svg),
+  #gear,
   #report {
     width: 44px;
   }
@@ -1204,10 +1306,13 @@ svg {
 
   .bar:has(#report:not([hidden])) .bar-text {
     grid-column: 1 / -1;
+    margin-right: 52px;
   }
 
   .bar:has(#report:not([hidden])) .tally {
+    grid-row: 2;
     grid-column: span 2;
+    margin-right: 0;
     justify-self: start;
   }
 

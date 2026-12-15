@@ -37,7 +37,7 @@ The new round appears beside the original. For your own project, try
 
 > Use Mach to show two ways to simplify our signup page. Reuse our existing styles. Leave the app unchanged.
 
-Mach follows your system’s light or dark appearance. To change the accent color, click the board title and choose **Accent**. Your browser remembers the color across boards on that hub. The mockups keep their own colors.
+Mach follows your system’s light or dark appearance. Open **Settings** with the gear on the home page or any board to choose System, Light or Dark and an accent color. Your browser remembers both choices across boards on that hub. The mockups keep their own colors.
 
 ## Use your own brand
 

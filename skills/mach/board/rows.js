@@ -27,12 +27,14 @@ const buildFrame = (o, size, dims, round, i, frames) => {
 // `fill` puts the words and states on it.
 const buildRound = (o, sizes, round, i, frames) => {
   const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
+  const talk = act('talk', 'talk');
+  talk.setAttribute('aria-pressed', 'false');
   return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}` }, [
     el('header', { class: 'head' }, [
       el('strong', { text: `Round ${i + 1}` }),
       el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page ↗' }),
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
-      act('talk', 'talk'),
+      talk,
       el('div', { class: 'seg' }, [act('keep', 'kept'), act('cut', 'cut', 'Cut')]),
       act('back', 'open', 'Restore'),
     ]),
@@ -51,6 +53,20 @@ const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escap
 
 export const panelOf = (world, id, round) => rowOf(world, id)?.querySelector(`.round[data-round="${round}"]`);
 
+// Selection changes leave the other rounds and their previews alone.
+export const selectPanel = (world, id, round, talking) => {
+  const previous = world.querySelector('.round.sel');
+  const next = id && panelOf(world, id, round);
+  if (previous && previous !== next) {
+    previous.classList.remove('sel');
+    previous.querySelector('.talk').setAttribute('aria-pressed', 'false');
+  }
+  if (next) {
+    next.classList.add('sel');
+    next.querySelector('.talk').setAttribute('aria-pressed', String(talking));
+  }
+};
+
 // Which option and round a click or tap inside a row belongs to.
 export const whereIs = (node) => ({ id: node.closest('.row').dataset.id, round: Number(node.closest('.round')?.dataset.round) });
 
@@ -60,7 +76,7 @@ const put = (node, text) => {
   node.title = text;
 };
 
-const fill = (row, { option: o, shown, early, unfolded, rounds }, { sel, target, talking, reviewOrigin }) => {
+const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) => {
   row.hidden = !shown;
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
@@ -72,15 +88,12 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, { sel, target,
   for (const { round, n, status, shown: on } of rounds) {
     const panel = row.querySelector(`.round[data-round="${n}"]`);
     const quotes = round.said ?? [];
-    const picked = sel === o.id && target === n;
     panel.dataset.status = status;
     panel.hidden = !on;
-    panel.classList.toggle('sel', picked);
     panel.querySelector('.link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}/${n}`;
     const talk = panel.querySelector('.talk');
     talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
     talk.title = quotes.map((words) => `“${words}”`).join('\n');
-    talk.setAttribute('aria-pressed', String(talking && picked));
     const keep = panel.querySelector('.keep');
     keep.textContent = status === 'kept' ? '✓ Kept' : 'Keep';
     keep.setAttribute('aria-pressed', String(status === 'kept'));
@@ -102,7 +115,7 @@ const syncRounds = (row, o, sizes, frames) => {
   });
 };
 
-export const drawRows = (world, view, sizes, state, frames) => {
+export const drawRows = (world, view, sizes, reviewOrigin, frames) => {
   const old = new Map([...world.children].map((row) => [row.dataset.id, row]));
   const rows = view.rows.map((item) => {
     const o = item.option;
@@ -116,7 +129,7 @@ export const drawRows = (world, view, sizes, state, frames) => {
     }
     old.delete(o.id);
     syncRounds(row, o, sizes, frames);
-    fill(row, item, state);
+    fill(row, item, reviewOrigin);
     return row;
   });
   for (const stale of old.values()) stale.remove();

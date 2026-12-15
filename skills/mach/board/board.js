@@ -1,7 +1,8 @@
+import { addSettings, byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } from './boards.js';
 import { createCamera } from './camera.js';
 import { el } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawRows, panelOf, whereIs } from './rows.js';
+import { drawRows, panelOf, selectPanel, whereIs } from './rows.js';
 import { canvasView, commentMax, flaw, roundStatus, sizesDefault } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -62,7 +63,7 @@ const cam = createCamera({
       if (cam.auto) sessionStorage.removeItem(viewKey());
       else sessionStorage.setItem(viewKey(), JSON.stringify({ ...cam.view, width: innerWidth, height: innerHeight }));
     }
-    frames.placed(cam.moving);
+    frames.placed(cam.moving, cam.auto);
   },
 });
 
@@ -72,11 +73,15 @@ const linkTo = (id, round) => `#${encodeURIComponent(id)}/${round}`;
 const focus = (id, round) => {
   const o = option(id);
   if (!o?.rounds[round - 1]) return;
-  if (roundStatus(o, round - 1) === 'cut') showCut = true;
+  frames.leave();
+  const cut = roundStatus(o, round - 1) === 'cut';
+  const expand = !unfolded.has(id) || (cut && !showCut);
+  if (cut) showCut = true;
   unfolded.add(id);
   sel = id;
   target = round;
-  draw();
+  if (expand) draw();
+  else drawSelection();
   drawSide();
   cam.focus(panelOf(world, id, round), right());
 };
@@ -90,7 +95,12 @@ const followLink = () => {
     drawSide();
     return;
   }
-  const key = decodeURIComponent(id);
+  let key;
+  try {
+    key = decodeURIComponent(id);
+  } catch {
+    return;
+  }
   const item = board && option(key)?.rounds[round - 1];
   if (!item) {
     if (side === 'behind') select(null);
@@ -99,10 +109,15 @@ const followLink = () => {
   if (side === 'behind') side = null;
   if (panel === 'behind' && board.runs?.length) side = 'behind';
   focus(key, Number(round));
+  return true;
 };
 window.addEventListener('hashchange', followLink);
 
 const fit = () => cam.fit(right());
+const showAll = () => {
+  frames.leave();
+  fit();
+};
 
 // Tabbing to a frame off screen brings it into view.
 const reveal = (box) => {
@@ -214,7 +229,7 @@ const select = (id, round = null) => {
   if (id === null) side = null;
   const suffix = side === 'behind' ? '/behind' : '';
   history.replaceState(null, '', id !== null && round ? linkTo(id, round) + suffix : location.pathname);
-  draw();
+  drawSelection();
   drawSide();
 };
 
@@ -226,7 +241,7 @@ const closeSide = () => {
     reportButton.focus({ preventScroll: true });
   }
   side = null;
-  draw();
+  drawSelection();
   drawSide();
 };
 
@@ -243,7 +258,7 @@ reportButton.addEventListener('click', () => {
   if (!panel || panel.hidden) sel = target = null;
   side = 'behind';
   history.replaceState(null, '', sel ? linkTo(sel, target) + '/behind' : '#behind');
-  draw();
+  drawSelection();
   drawSide();
   if (sel && pane.clientWidth > 600) cam.focus(panel, right());
   behind.querySelector('button')?.focus({ preventScroll: true });
@@ -290,14 +305,19 @@ const drawTally = (counts) => {
   tally.replaceChildren(el('b', { text: `${counts.kept} kept` }), dot(), el('span', { text: `${counts.open} open` }), ...(counts.cut ? [dot(), cuts] : []));
 };
 
+const drawSelection = () => {
+  selectPanel(world, sel, target, side === 'comments');
+  reportButton.setAttribute('aria-expanded', String(side === 'behind'));
+};
+
 // Draws the board as it stands: which rounds are on the canvas, the words and
 // picks on them, and the counts in the bar.
 const draw = () => {
   if (!board) return;
   const view = canvasView(board, { showCut, unfolded });
-  drawRows(world, view, Object.entries(board.sizes ?? sizesDefault), { sel, target, talking: side === 'comments', reviewOrigin }, frames);
+  drawRows(world, view, Object.entries(board.sizes ?? sizesDefault), reviewOrigin, frames);
   reportButton.hidden = !board.runs?.length;
-  reportButton.setAttribute('aria-expanded', String(side === 'behind'));
+  drawSelection();
   drawTally(view.counts);
 };
 
@@ -548,16 +568,16 @@ const render = () => {
   empty.hidden = options.length > 0;
   empty.textContent = empty.hidden ? '' : 'Waiting for the first option. Options appear here as they are built.';
   if (sel !== null && !option(sel)) sel = null;
-  draw();
   const opening = !placed;
+  if (options.length > 0) placed = true;
+  // A round link draws and positions its own view. Skip the initial overview.
+  if (opening && location.hash && followLink()) return;
+  draw();
   if (opening && options.length > 0) {
-    placed = true;
     const stored = JSON.parse(sessionStorage.getItem(viewKey()) ?? 'null');
     if (stored?.width === innerWidth && stored.height === innerHeight) cam.restore(stored);
     else fit();
   } else if (cam.auto) fit();
-  // The board report can open even when every option is hidden.
-  if (opening && location.hash) followLink();
   drawSide();
 };
 
@@ -595,12 +615,12 @@ const load = async () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (menu.matches(':popover-open') || frames.leave()) return;
+    if (document.querySelector(':popover-open') || frames.leave()) return;
     if (side) return closeSide();
     return select(null);
   }
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, select, textarea, [contenteditable], #menu')) return;
-  if (e.key === '0') fit();
+  if (e.key === '0') showAll();
   else if (e.key === '1') cam.zoomAt(pane.clientWidth / 2, pane.clientHeight / 2, 1);
   else if (e.key === '=' || e.key === '+') cam.zoomBy(1.25);
   else if (e.key === '-') cam.zoomBy(0.8);
@@ -608,7 +628,7 @@ document.addEventListener('keydown', (e) => {
 
 byId('zoom-in').addEventListener('click', () => cam.zoomBy(1.25));
 byId('zoom-out').addEventListener('click', () => cam.zoomBy(0.8));
-byId('zoom-fit').addEventListener('click', fit);
+byId('zoom-fit').addEventListener('click', showAll);
 window.addEventListener('resize', () => cam.auto ? fit() : cam.refresh());
 
 // A hidden tab lets go of its stream, as the browser allows six connections to
@@ -655,9 +675,7 @@ const menu = byId('menu');
 // Called when this board changes while the reviewer has it open, so their own picks and
 // comments never mark it as new.
 let sawChange = () => {};
-const startSwitcher = async () => {
-  const { accentPicker, byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } = await import('./boards.js');
-  const accent = accentPicker();
+const startSwitcher = () => {
   let list = [];
   let drawn = '';
 
@@ -684,7 +702,6 @@ const startSwitcher = async () => {
     menu.replaceChildren(
       ...groups.flatMap(([project, boards]) => [el('h2', { text: project }), ...boards.map((b) => item(b, was))]),
       el('a', { class: 'all', href: '/', text: 'All boards' }),
-      accent,
     );
   };
 
@@ -716,7 +733,6 @@ const startSwitcher = async () => {
     menu.querySelector('[aria-current]')?.focus();
   });
   menu.addEventListener('keydown', (e) => {
-    if (e.target.closest('select')) return;
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const links = [...menu.querySelectorAll('a')];
@@ -729,6 +745,7 @@ const startSwitcher = async () => {
   setInterval(() => document.hidden || refresh(), 4000);
   document.addEventListener('visibilitychange', () => document.hidden || refresh());
 };
+addSettings();
 if (me) startSwitcher();
 
 load();

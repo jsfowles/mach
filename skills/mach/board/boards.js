@@ -19,23 +19,46 @@ export const seen = () => JSON.parse(localStorage.getItem('mock-boards-seen') ??
 export const markSeen = (b) => localStorage.setItem('mock-boards-seen', JSON.stringify({ ...seen(), [b.id]: b.changed }));
 export const isFresh = (b, was = seen()) => b.changed > (was[b.id] ?? 0);
 
-export const accentPicker = () => {
-  const key = 'mach-accent';
-  const colors = ['Terracotta', 'Blue', 'Teal', 'Violet', 'Rose', 'Graphite'];
-  const select = el('select', {}, colors.map((text) => el('option', { text })));
-  const apply = (value) => {
-    select.value = colors.includes(value) ? value : colors[0];
-    document.documentElement.dataset.accent = select.value;
+export const addSettings = () => {
+  const button = el('button', { id: 'gear', type: 'button', popovertarget: 'settings', 'aria-label': 'Settings', title: 'Settings' });
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">
+    <path stroke-linejoin="round" d="M10 2h4l.6 2.5 2 .9 2.3-1.2 2.8 2.9-1.1 2.2.8 2.1 2.6.6v4l-2.6.6-.8 2.1 1.1 2.2-2.8 2.9-2.3-1.2-2 .9L14 26h-4l-.6-2.5-2-.9-2.3 1.2-2.8-2.9 1.1-2.2-.8-2.1L0 16v-4l2.6-.6.8-2.1-1.1-2.2 2.8-2.9 2.3 1.2 2-.9Z" transform="translate(2 .33) scale(.8333)"/>
+    <circle cx="12" cy="12" r="3.5"/>
+  </svg>`;
+  const panel = el('div', { id: 'settings', popover: true, 'aria-label': 'Settings', role: 'group' });
+  const choices = (name, title, values) => {
+    const key = 'mach-' + name;
+    const legend = el('legend', { text: title });
+    const group = el('fieldset', { class: name }, [legend]);
+    const inputs = values.map((value) => {
+      const input = el('input', { type: 'radio', name, value, 'aria-label': value });
+      const label = el('label', { title: value }, [input]);
+      if (name === 'accent') label.dataset.accent = value;
+      else label.append(value);
+      group.append(label);
+      return input;
+    });
+    const apply = (saved) => {
+      const selected = inputs.find((input) => input.value === saved) ?? inputs[0];
+      selected.checked = true;
+      document.documentElement.dataset[name] = selected.value;
+      if (name === 'accent') legend.textContent = title + ' · ' + selected.value;
+    };
+    const restore = () => apply(localStorage.getItem(key));
+    restore();
+    group.addEventListener('change', (event) => {
+      apply(event.target.value);
+      localStorage.setItem(key, event.target.value);
+    });
+    window.addEventListener('storage', (event) => {
+      if (event.key === key || event.key === null) restore();
+    });
+    window.addEventListener('pageshow', restore);
+    panel.append(group);
   };
-  apply(localStorage.getItem(key));
-  select.addEventListener('change', () => {
-    apply(select.value);
-    localStorage.setItem(key, select.value);
-  });
-  window.addEventListener('storage', (event) => {
-    if (event.key === key || event.key === null) apply(event.newValue);
-  });
-  return el('label', { class: 'accent' }, ['Accent', select]);
+  choices('appearance', 'Appearance', ['System', 'Light', 'Dark']);
+  choices('accent', 'Accent', ['Terracotta', 'Blue', 'Teal', 'Violet', 'Rose', 'Graphite']);
+  document.querySelector('.bar').append(button, panel);
 };
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

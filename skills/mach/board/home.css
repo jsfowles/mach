@@ -5,29 +5,6 @@ body.home {
   overflow: auto;
 }
 
-@media (max-width: 600px) {
-  .home .bar {
-    display: block;
-  }
-
-  .home .bar-text {
-    flex-wrap: wrap;
-  }
-
-  .home .accent {
-    margin-left: auto;
-  }
-
-  .home #count {
-    order: 1;
-    width: 100%;
-  }
-
-  .home #count:empty {
-    display: none;
-  }
-}
-
 .shelf {
   width: 100%;
   margin-inline: auto;

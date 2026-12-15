@@ -118,7 +118,15 @@ const rounds = flow(async (engine, w, name, ok) => {
     await sleep(500);
     st = await page.evaluate(() => ({ value: document.getElementById('comment-text').value, focus: document.activeElement.id, axis: document.querySelector('.row[data-id="01"] .axis').textContent }));
     ok('an agent write while typing keeps the draft and shows on the canvas', st.value === 'Headline too big' && st.focus === 'comment-text' && st.axis.includes('agent wrote this'), st);
+    const untouched = await page.evaluateHandle(() => document.querySelector('.row[data-id="01"] .talk').firstChild);
     await page.selectOption('#comment-round', '2');
+    const switched = await page.evaluate((node) => ({
+      unchanged: node.isConnected,
+      selected: [...document.querySelectorAll('.round.sel')].map((el) => el.dataset.round),
+      pressed: [...document.querySelectorAll('.talk[aria-pressed="true"]')].map((el) => el.closest('.round').dataset.round),
+    }), untouched);
+    ok('switching comments updates only the selected rounds', switched.unchanged && switched.selected.join() === '2' && switched.pressed.join() === '2', switched);
+    await untouched.dispose();
     ok('switching comment rounds updates the address and leaves the draft behind', page.url().endsWith('#05/2') && await page.inputValue('#comment-text') === '');
     await page.selectOption('#comment-round', '1');
     ok('the draft returns on its own round', page.url().endsWith('#05/1') && await page.inputValue('#comment-text') === 'Headline too big');
@@ -232,7 +240,15 @@ const hub = flow(async (engine, w, name, ok) => {
     }
   };
   await checkTheme('home');
-  await page.selectOption('.accent select', 'Blue');
+  const choose = (value) => page.check('#settings input[value="' + value + '"]');
+  const selected = (value) => page.isChecked('#settings input[value="' + value + '"]');
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  await page.click('#gear');
+  ok('settings default to System and Terracotta', await selected('System') && await selected('Terracotta'));
+  await choose('Blue');
+  await choose('Dark');
+  ok('dark overrides a light system', await scheme() === 'dark');
+  await page.keyboard.press('Escape');
   // A thumbnail shows the hub's still picture of the page, or the page itself
   // where there is no still.
   const pictures = () => page.waitForFunction(() => document.querySelectorAll('.thumb :is(.still, iframe)').length === 2);
@@ -274,6 +290,17 @@ const hub = flow(async (engine, w, name, ok) => {
     frames: document.querySelectorAll('.frame').length,
   }));
   ok('a tile opens its board; the title is the switch button and says other boards changed', st.path === '/b/navigation/' && st.title === 'Hair salon hero' && st.dot && /Switch board, 2 changed/.test(st.label) && !st.open && st.frames === 8, JSON.stringify(st));
+  await page.click('#gear');
+  ok('the board restores home settings', await selected('Blue') && await selected('Dark') && await scheme() === 'dark');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await choose('Light');
+  ok('light overrides a dark system', await scheme() === 'light');
+  await choose('Teal');
+  const kept = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keep'));
+  ok('Keep follows the new accent', kept.includes('#006d62'), kept);
+  await choose('System');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#settings', { state: 'hidden' });
   await checkTheme('board');
   // Up close, a frame's page runs, loaded from the board's own path.
   await page.evaluate(() => document.querySelector('.row[data-id="01"] .link').click());
@@ -293,11 +320,6 @@ const hub = flow(async (engine, w, name, ok) => {
   await page.click('#switch');
   await page.waitForSelector('#menu a >> nth=3');
   st = await items();
-  ok('the board restores the home accent', await page.inputValue('.accent select') === 'Blue');
-  await page.selectOption('.accent select', 'Teal');
-  const kept = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keep'));
-  ok('Keep follows the new accent', kept.includes('#006d62'), kept);
-  await page.focus('#menu [aria-current]');
   ok('the menu lists every board, this repo first, with pictures and the current one marked and focused', st.open && st.heads.join() === 'site,other' && st.rows.join() === 'Hair salon hero*,Feature wheel!,Pricing page!,All boards' && st.thumbs === 2 && st.focus === 'Hair salon hero' && st.box, JSON.stringify(st));
   ok('each row says New, the worktree and the counts', /^New · wheel-task · 1 option · 1 kept/.test(st.more[1]) && /^nav-task · 3 options/.test(st.more[0]), JSON.stringify(st.more));
   await page.keyboard.press('ArrowDown');
@@ -393,12 +415,13 @@ const zoom = flow(async (engine, w, name, ok) => {
         return set.call(this, key, value);
       };
     });
-    await page.goto(`${w.hub}/b/navigation/`);
+    await page.goto(`${w.hub}/b/navigation/#25%/2`);
     await page.waitForSelector('.row >> nth=3');
     await sleep(600);
     const writes = () => page.evaluate(() => window.viewWrites);
     const box = (pick) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, pick);
     const inView = (b) => b.x >= 0 && b.x + b.w <= 1280 && b.y >= 60 && b.y + b.h <= 800;
+    ok('a malformed round link falls back to the overview', inView(await box('#world')));
     const frame = '.row[data-id="09"] .view';
     const a = await box(frame);
     const at = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
@@ -438,6 +461,10 @@ const zoom = flow(async (engine, w, name, ok) => {
     await sleep(600);
     const world = await box('#world');
     ok('0 fits the whole board again', inView(world), world);
+    await page.click('#zoom-fit');
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+    const repeated = await box('#world');
+    ok('Fit lands at the same scale from a round or an overview', Math.abs(world.w - repeated.w) < 1 && Math.abs(world.h - repeated.h) < 1, { world, repeated });
 
     // The desktop frame of 09, shown up close so its page runs.
     const desk = '.row[data-id="09"] .frame[data-size="desktop"] iframe';
@@ -516,9 +543,9 @@ const crowded = () => {
   for (const src of ['05.html', '09.html', '01.html']) board.options[0].rounds.push({ src, note: 'More' });
   return board;
 };
-const settled = (page) => page.waitForFunction(() => document.querySelectorAll('.view[data-level="awake"][data-page]').length === 6 && [...document.querySelectorAll('.view[data-level="still"][data-still]')].filter((v) => v.getBoundingClientRect().width > 0).length === 10, null, { timeout: 20000 }).catch(() => {});
+const settled = (page) => page.waitForFunction(() => document.querySelectorAll('.view[data-level="awake"][data-page]').length === 1 && [...document.querySelectorAll('.view[data-level="still"][data-still]')].filter((v) => v.getBoundingClientRect().width > 0).length === 15, null, { timeout: 20000 }).catch(() => {});
 
-// What each frame shows: its page when big enough to watch, six pages running
+// What each frame shows: its page when big enough to watch, one page running
 // at most, a still everywhere else and while the canvas moves, and for a cut
 // round no page and no still until it is shown.
 const levels = flow(async (engine, w, name, ok) => {
@@ -541,7 +568,7 @@ const levels = flow(async (engine, w, name, ok) => {
     let st = await views(page);
     const big = st.filter((v) => v.wide >= 240).length;
     const shown = st.every((v) => (v.level === 'awake' ? v.page === 'visible' : v.wide === 0 || (v.level === 'still' && v.page === null && v.still === 'visible')));
-    ok('six big frames run their pages; every other frame shows a still and loads no page', big === 8 && st.filter((v) => v.level === 'awake').length === 6 && shown, { big, st: st.map((v) => `${v.at}:${v.level}:${v.page}:${v.still}`).join(' ') });
+    ok('one big frame runs and every other visible frame shows a still', big === 8 && st.filter((v) => v.level === 'awake').length === 1 && shown, { big, st: st.map((v) => `${v.at}:${v.level}:${v.page}:${v.still}`).join(' ') });
     const gone = (u) => u.pathname.endsWith('/gone.html');
     await sleep(1500);
     ok('a cut round loads no page and asks for no still while it is hidden', !asked.some(gone) && st.filter((v) => v.at.startsWith('09/2/')).every((v) => v.page === null), asked.filter(gone).length);
@@ -592,16 +619,41 @@ const levels = flow(async (engine, w, name, ok) => {
     };
     const plain = await visit('', settled);
     ok('a board asks for its stills as soon as it is drawn', plain.early === true, plain);
-    ok('a board whose stills are ready loads only the pages that run', plain.longest < 60 && plain.pages === 6 && plain.spare === 0, plain);
+    ok('a board whose stills are ready loads only the pages that run', plain.longest < 60 && plain.pages === 1 && plain.spare === 0, plain);
     const linked = await visit('#01/4', async (back) => {
       await back.waitForSelector('.row[data-id="01"] .round[data-round="4"].sel', { timeout: 10000 }).catch(() => {});
       await sleep(1200);
     });
     ok('a board opened by a link to a round loads only the pages that run there', linked.longest < 60 && linked.pages > 0 && linked.spare === 0, linked);
 
+    // Notes what frames show the moment the canvas starts to move.
+    await page.evaluate(() => {
+      const stage = document.querySelector('.stage');
+      new MutationObserver(() => {
+        if (!stage.classList.contains('moving') || window.seen) return;
+        window.seen = {
+          pages: [...document.querySelectorAll('.view[data-still] iframe')].map((f) => getComputedStyle(f).visibility),
+          stills: [...document.querySelectorAll('.view[data-still] .still')].map((i) => getComputedStyle(i).visibility),
+        };
+      }).observe(stage, { attributes: true, attributeFilter: ['class'] });
+    });
+    await page.mouse.move(800, 250);
+    await page.mouse.down();
+    await page.mouse.move(840, 270, { steps: 4 });
+    await page.mouse.up();
+    st = await page.evaluate(() => window.seen);
+    ok('while the canvas moves, pages hide behind their stills', st?.pages.length >= 1 && st.pages.every((v) => v === 'hidden') && st.stills.every((v) => v === 'visible'), st);
+
+    await sleep(400);
     const desk = '.row[data-id="01"] .round[data-round="1"] .frame[data-size="desktop"] iframe';
     const other = '.row[data-id="05"] .round[data-round="1"] .frame[data-size="desktop"] iframe';
     const phone = '.row[data-id="01"] .round[data-round="1"] .frame[data-size="phone"] .still';
+    // Open both pages so reloads can be checked against a paused, used page.
+    for (const q of [other, desk]) {
+      await page.evaluate((q) => document.querySelector(q.replace('iframe', '.veil')).click(), q);
+      await page.waitForSelector(q.replace('iframe', '.view[data-level="live"][data-page]'));
+      ok('a tap immediately takes over playback', await page.locator('.view:is([data-level="live"], [data-level="awake"])').count() === 1);
+    }
     const before = await page.evaluate(([d, o, p]) => {
       document.querySelector(d).contentWindow.sameLoad = true;
       document.querySelector(o).contentWindow.sameLoad = true;
@@ -632,25 +684,6 @@ const levels = flow(async (engine, w, name, ok) => {
     st = await page.evaluate(([d, o]) => ({ desk: document.querySelector(d)?.contentWindow.sameLoad === true, other: document.querySelector(o)?.contentWindow.sameLoad === true }), [desk, other]);
     ok('a page saved through a temp file reloads alone', st.other === false && st.desk === true, st);
 
-    // Notes what frames show the moment the canvas starts to move.
-    await page.evaluate(() => {
-      const stage = document.querySelector('.stage');
-      new MutationObserver(() => {
-        if (!stage.classList.contains('moving') || window.seen) return;
-        window.seen = {
-          pages: [...document.querySelectorAll('.view[data-still] iframe')].map((f) => getComputedStyle(f).visibility),
-          stills: [...document.querySelectorAll('.view[data-still] .still')].map((i) => getComputedStyle(i).visibility),
-        };
-      }).observe(stage, { attributes: true, attributeFilter: ['class'] });
-    });
-    await page.mouse.move(800, 250);
-    await page.mouse.down();
-    await page.mouse.move(840, 270, { steps: 4 });
-    await page.mouse.up();
-    st = await page.evaluate(() => window.seen);
-    ok('while the canvas moves, pages hide behind their stills', st?.pages.length >= 6 && st.pages.every((v) => v === 'hidden') && st.stills.every((v) => v === 'visible'), st);
-
-    await sleep(400);
     await page.click('#tally button');
     const cutViews = '.row[data-id="09"] .round[data-round="2"] .view';
     await page.waitForFunction((q) => [...document.querySelectorAll(q)].every((v) => v.querySelector('.still') && (v.dataset.level === 'awake' || getComputedStyle(v.querySelector('.still')).visibility === 'visible')), cutViews, { timeout: 8000 }).catch(() => {});
@@ -659,6 +692,14 @@ const levels = flow(async (engine, w, name, ok) => {
       return { level: v.dataset.level, page: Boolean(v.querySelector('iframe')), shown: Boolean(img) && getComputedStyle(img).visibility === 'visible', fill: img ? img.getBoundingClientRect().height / v.getBoundingClientRect().height : 0 };
     }), cutViews);
     ok('a cut round shown again gets its stills then, each filling its frame, and loads no page unless it runs', st.length === 2 && st.every((v) => (v.level === 'awake' || (v.shown && !v.page)) && Math.abs(1 - v.fill) < 0.001) && asked.some(gone), st);
+    const cutImages = page.locator(cutViews + ' .still');
+    const previous = await cutImages.first().getAttribute('src');
+    await page.click('#tally button');
+    await cutImages.first().waitFor({ state: 'detached', timeout: 5000 });
+    ok('hiding a round releases both stills', await cutImages.count() === 0);
+    await page.click('#tally button');
+    await cutImages.nth(1).waitFor({ state: 'attached', timeout: 8000 });
+    ok('showing it again loads fresh images', await cutImages.first().getAttribute('src') !== previous);
     ok('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } finally {
     await browser.close();
@@ -937,7 +978,7 @@ const handover = flow(async (engine, w, name, ok) => {
   writeFileSync(join(w.nav, 'dark.html'), '<!doctype html><meta name="color-scheme" content="dark"><p style="color:white">Dark</p>');
   const board = salon();
   const one = (id, title, src) => ({ id, name: title, axis: title, note: '', rounds: [{ src, note: 'First pass' }] });
-  board.options = [one('F', 'Fades in', 'fade.html'), one('Q', 'Fades in with a query', 'fade.html?x=1'), one('D', 'Dark', 'dark.html')];
+  board.options = [one('F', 'Fades in', 'fade.html'), one('D', 'Dark', 'dark.html'), one('Q', 'Fades in with a query', 'fade.html?x=1')];
   w.save(w.nav, board);
   await sleep(300);
   const browser = await engine.launch({ headless: true });
@@ -992,6 +1033,14 @@ const handover = flow(async (engine, w, name, ok) => {
     const reloaded = await opacity(view('Q', 'phone'));
     ok('a page loaded to sleep that reloads in place shows its animations ended too', again && reloaded === 1, { again, reloaded });
 
+    await page.evaluate(() => document.querySelector('.row[data-id="F"] .link').click());
+    const playing = await page.waitForFunction((s) => {
+      const doc = document.querySelector(`${s}[data-level="awake"][data-page] iframe`)?.contentDocument;
+      return doc?.getAnimations().some((run) => run.playState === 'running');
+    }, view('F', 'desktop'), { timeout: 3000 }).then(() => true, () => false);
+    ok('zooming to a still autoplays the entrance animation', playing);
+    await page.click('#zoom-fit');
+    await page.waitForSelector(`${view('D', 'desktop')}[data-level="awake"]`);
     const f = await page.evaluate((s) => document.querySelector(s).getBoundingClientRect().toJSON(), view('F', 'phone'));
     await page.mouse.click(f.x + f.width / 2, f.y + f.height / 2);
     await page.waitForSelector(`${view('F', 'phone')}[data-level="live"][data-page]`, { timeout: 10000 }).catch(() => {});
@@ -1012,6 +1061,17 @@ const handover = flow(async (engine, w, name, ok) => {
     await sleep(300);
     const dusk = await pixel(view('D', 'desktop'), night);
     ok('in dark mode too, a page dark by its own color-scheme shows dark', up && dusk[0] + dusk[1] + dusk[2] < 150, dusk);
+
+    await night.click('#full');
+    await night.click('#zoom-fit');
+    const preview = night.locator(view('F', 'desktop'));
+    await preview.locator('.still').waitFor();
+    await preview.locator('.veil').click();
+    await preview.locator('iframe').waitFor({ state: 'attached' });
+    await sleep(500);
+    ok('an automatic Full pages refit keeps the opened preview interactive', await preview.evaluate((v) => v.dataset.level === 'live' && 'page' in v.dataset && !v.querySelector('iframe').inert));
+    await night.click('#zoom-fit');
+    ok('explicit Fit exits the opened preview', await night.locator('.view[data-level="live"]').count() === 0);
     ok('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } finally {
     await browser.close();

@@ -107,10 +107,11 @@ const { plan } = await import('../skills/mach/board/frames.js');
 const spot = (more = {}) => ({ live: false, seen: true, wide: 400, d: 0, hidden: false, still: true, fixed: false, page: false, touched: false, gl: 0, idle: Infinity, ...more });
 const levels = (items, budget) => plan(items, budget).map(({ level, page }) => `${level}${page ? '+' : ''}`).join(' ');
 
-test('six frames run at most, the ones nearest the middle, and the rest show stills', () => {
+test('only the nearest watchable frame runs unless a reviewer is using another', () => {
   const items = Array.from({ length: 9 }, (_, i) => spot({ d: 900 - i * 100 }));
-  assert.equal(levels(items), 'still still still awake+ awake+ awake+ awake+ awake+ awake+');
-  assert.equal(levels(items, { awake: 2 }), 'still still still still still still still awake+ awake+');
+  assert.equal(levels(items), 'still still still still still still still still awake+');
+  assert.equal(levels([spot(), spot({ live: true, wide: 120 }), spot({ fixed: true })]), 'still live+ asleep+');
+  assert.equal(levels([spot(), spot({ wide: 800 })]), 'still awake+');
 });
 
 test('a frame too small, off screen or folded away shows its still and holds no page', () => {
@@ -128,8 +129,8 @@ test('while the hub is slow, a frame in view with no still yet shows its page me
 });
 
 test('WebGL pages share eight contexts, and pages without WebGL still run', () => {
-  const items = [...Array.from({ length: 5 }, (_, i) => spot({ d: i, gl: 2 })), spot({ d: 9 })];
-  assert.equal(levels(items), 'awake+ awake+ awake+ awake+ still awake+');
+  const items = [...Array.from({ length: 5 }, (_, i) => spot({ d: i, gl: 2, page: true, idle: 0 })), spot({ d: 9 })];
+  assert.equal(levels(items), 'awake+ still+ still+ still+ still still');
   assert.equal(levels([spot({ d: 0, gl: null }), spot({ d: 1, gl: 8 })]), 'awake+ still');
 });
 
