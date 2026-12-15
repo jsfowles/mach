@@ -10,6 +10,8 @@ Keep live HTML options, picks and revisions on one local board. Each option has 
 
 Set M to this skill's absolute `board/mock.mjs` path. Run from the user's project. Use `node "$M" help` for CLI syntax. These are chat workflows, not shell subcommands. Follow the request in plain language or use its first verb. Load only the matching guide and its required steps.
 
+If the CLI reports a newer Mach version, pass the notice and update link to the user once at handoff. Never update without permission.
+
 | Intent | Guide |
 | --- | --- |
 | New mock or options (default) | [explore](reference/explore.md) |

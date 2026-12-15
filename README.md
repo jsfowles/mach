@@ -54,6 +54,8 @@ Follow the **Board** link. Click a preview to try it, then press <kbd>Esc</kbd> 
 
 ## Updating Mach
 
+Mach checks GitHub for a newer version at most once a day. It announces each new version once and reminds you weekly until you update. Set `MACH_NO_UPDATE_CHECK=1` to skip the check.
+
 Run this in the project where you installed Mach with `npx skills`.
 
 ```sh

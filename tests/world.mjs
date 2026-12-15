@@ -49,7 +49,7 @@ const freePort = () =>
 // extra adds to the environment the hub starts with.
 export const makeWorld = async ({ env: extra } = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'mock-board-test-'));
-  const env = { ...process.env, ...extra, MOCK_HOME: join(root, 'home') };
+  const env = { ...process.env, ...extra, MACH_NO_UPDATE_CHECK: '1', MOCK_HOME: join(root, 'home') };
   const cli = (...args) => execFileSync(process.execPath, [mock, ...args], { env, stdio: 'pipe' }).toString();
   const run = (...args) => promisify(execFile)(process.execPath, [mock, ...args], { env });
   const put = (dir, name, text) => {

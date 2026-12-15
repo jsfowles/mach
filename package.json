@@ -1,7 +1,7 @@
 {
   "name": "mach-design-skill",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "description": "Compare and revise live HTML mockups with your own design skills.",
   "type": "module",

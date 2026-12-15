@@ -24,6 +24,40 @@ const saveJson = (file, data) => {
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(tmp, file);
 };
+// Reserve the daily check before fetching so concurrent commands never wait on GitHub.
+export const checkUpdate = async () => {
+  if (process.env.MACH_NO_UPDATE_CHECK === '1' || process.env.CI) return;
+  const file = join(home, 'update.json');
+  const day = 86400000;
+  const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * day;
+  const cached = () => readJson(file, null) ?? {};
+  try {
+    if (recent(cached().checked, 1) || existsSync(`${file}.lock`)) return;
+    const reserved = await withLock(file, () => {
+      const { checked, notified, release } = cached();
+      if (recent(checked, 1)) return;
+      const state = { checked: Date.now(), notified, release };
+      saveJson(file, state);
+      return state;
+    });
+    if (!reserved) return;
+    const response = await fetch('https://raw.githubusercontent.com/jsfowles/mach/main/package.json', {
+      signal: AbortSignal.timeout(1200), redirect: 'error',
+    });
+    if (!response.ok) return;
+    const { version: latest } = await response.json();
+    if (typeof latest !== 'string' || !/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(latest)) return;
+    const { version } = await import('../manifest.mjs');
+    if (latest.localeCompare(version, 'en', { numeric: true }) > 0) {
+      if (reserved.release === latest && recent(reserved.notified, 7)) return;
+      saveJson(file, { checked: reserved.checked, release: latest, notified: reserved.checked });
+      console.warn(`Mach ${latest} is available (installed ${version}). https://github.com/jsfowles/mach#updating-mach`);
+    }
+  } catch {
+    // Offline and read-only installs must still work.
+  }
+};
+
 const save = (boards) => saveJson(listFile, { boards });
 
 // Boards whose folder still holds a board.json, as [{ id, dir }].

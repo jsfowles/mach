@@ -4,6 +4,7 @@ import { copyFileSync, lstatSync, mkdirSync, readFileSync, rmSync, constants } f
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export const version = '1.0.1';
 export const source = dirname(fileURLToPath(import.meta.url));
 export const sample = ['board.json', '01.html', '01-r2.html', '02.html', 'system/tokens.css', 'room.css', 'room.js'];
 export const files = [

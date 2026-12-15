@@ -1,12 +1,12 @@
 // The board's rules, checked without a browser: picks on rounds, what the
 // canvas shows, which frames run, and safe writes to board.json.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { files, source } from '../skills/mach/manifest.mjs';
+import { files, source, version } from '../skills/mach/manifest.mjs';
 import { canvasView, edits, leadRound, optionStatus, problems, roundStatus } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
@@ -256,4 +256,49 @@ test('a run times exactly the named rounds and keeps one record even across opti
   assert.deepEqual(problems(b, yes), []);
   assert.ok(edits.report(b, input, yes));
   assert.equal(b.runs.length, 1);
+});
+
+test('Mach checks once a day and keeps notices out of the start timestamp', (t) => {
+  assert.equal(version, JSON.parse(readFileSync(join(source, '../../package.json'))).version);
+  const home = mkdtempSync(join(tmpdir(), 'mach-update-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = join(home, 'update.json');
+  let day = 0;
+  const run = (latest, env = {}) => {
+    const stub = `Date.now = () => 1700000000000 + ${day} * 86400000;
+    globalThis.fetch = async (url, opts) => {
+      console.error('checked', url);
+      if (!opts.signal || !process.env.LATEST) throw Error('offline');
+      return Response.json({ version: process.env.LATEST });
+    }`;
+    const result = spawnSync(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(stub), join(source, 'board/mock.mjs'), 'start'], {
+      env: { ...process.env, MOCK_HOME: home, CI: '', MACH_NO_UPDATE_CHECK: '', LATEST: latest, ...env }, encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout.trim(), /^\d+$/);
+    return result.stderr;
+  };
+  const newer = '999.10.0';
+  assert.equal(run(newer, { MACH_NO_UPDATE_CHECK: '1' }), '');
+  assert.equal(run(newer, { CI: 'true' }), '');
+  assert.equal(existsSync(file), false);
+  const notice = run(newer);
+  assert.ok(notice.includes('checked https://raw.githubusercontent.com/jsfowles/mach/main/package.json'));
+  assert.ok(notice.includes(`Mach ${newer} is available (installed ${version})`));
+  assert.equal(run(newer), '');
+  day = 1;
+  assert.match(run(''), /^checked [^\n]+\n$/);
+  day = 6;
+  assert.match(run(newer), /^checked [^\n]+\n$/);
+  day = 7;
+  assert.equal(run(newer), notice);
+  day = 8;
+  assert.match(run('999.11.0'), /Mach 999\.11\.0 is available/);
+  day = 9;
+  assert.match(run('999.11.0'), /^checked [^\n]+\n$/);
+  for (const latest of [version, '0.9.9', '999.0.0-beta', '']) {
+    day++;
+    assert.match(run(latest), /^checked [^\n]+\n$/);
+    assert.equal(run(newer), '');
+  }
 });

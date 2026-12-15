@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { findPlaywright } from './playwright.mjs';
-import { boardLink, boards, home, hub, logFile, origin, register, setShare, stampFile, unregister, withLock } from './registry.mjs';
+import { boardLink, boards, checkUpdate, home, hub, logFile, origin, register, setShare, stampFile, unregister, withLock } from './registry.mjs';
 import { edits, latestRound, optionStatus, pageUrl, problems, roundStatus, sizesDefault } from './shape.mjs';
 import { captureLimit, preparePage, waitForPage } from './stills.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
@@ -61,6 +61,7 @@ if (command === 'brand') {
 }
 if (command === 'start') {
   if (args.length) fail('start takes no arguments', 2);
+  await checkUpdate();
   console.log(Date.now());
   process.exit(0);
 }
@@ -83,6 +84,8 @@ if (round !== undefined && (!/^[1-9]\d*$/.test(opts.round) || !Number.isSafeInte
 if (['keep', 'cut', 'open'].includes(command) && rest.length > 1) fail('Use --round N to select one round.', 2);
 if (['doctor', 'demo'].includes(command) && dirArg !== undefined) fail(usage, 2);
 if (!dirArg && !['list', 'stop', 'doctor', 'demo', 'unshare'].includes(command)) fail(usage, 2);
+
+if (['demo', 'serve', 'list', 'summary'].includes(command)) await checkUpdate();
 
 const root = command === 'demo' ? resolve(home, 'examples', 'listening-room') : resolve(dirArg ?? '.');
 const boardFile = join(root, 'board.json');

@@ -1559,7 +1559,7 @@ test('summary respects the scope and leaves forgotten boards unlisted', inWorld(
 test('a second installation recognizes the same hub and warns when versions differ', inWorld(async (w) => {
   const other = join(w.root, 'second install');
   copy(source, other, files);
-  const env = { HOME: w.root, USERPROFILE: w.root, MOCK_HOME: join(w.root, 'home') };
+  const env = { HOME: w.root, USERPROFILE: w.root, MACH_NO_UPDATE_CHECK: '1', MOCK_HOME: join(w.root, 'home') };
   const run = (...args) => {
     const result = spawnSync(process.execPath, [join(other, 'board/mock.mjs'), ...args], { env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);

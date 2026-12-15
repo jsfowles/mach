@@ -101,7 +101,7 @@ Click the activity icon (**Run details**) next to **Full pages** to see total ti
 
 A link ending in `#behind` opens the board report. A link ending in `#01/2/behind` also focuses option 01, round 2.
 
-1. Run `node "$M" start` before discovery for each new batch of work. Save its printed timestamp as T. It writes nothing.
+1. Run `node "$M" start` before discovery for each new batch of work. Save its printed timestamp as T. It leaves board files unchanged and may cache the daily update check in the Mach home directory.
 2. Register each working preview as soon as you can. `add` and `round` timestamp registration in `addedAt`. This measures when a preview is available on the board. Browser loading happens separately.
 3. After checking the work, run `report` once with the exact option/round pairs from this batch. Use the saved timestamp even if the shell has changed.
 
