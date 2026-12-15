@@ -52,6 +52,12 @@ Follow the **Board** link. Click a preview to try it, then press <kbd>Esc</kbd> 
 
 </details>
 
+## Make it yours
+
+Mach uses your [brand skill](docs/brands.md) first. Without one, it defaults to [Impeccable](https://impeccable.style/) if installed. Mach also works on its own.
+
+> Use Mach to create a design skill from this project’s components, styles, copy and motion. Show me which files shaped it.
+
 ---
 
 [Setup and updates](docs/setup.md) · [Board commands](skills/mach/reference/BOARD.md) · [Agent instructions](skills/mach/SKILL.md)

@@ -15,7 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const usage = `Usage: node mock.mjs <command> <board-dir> [args]
 
   brand [name]                  find the selected brand or look up one skill for this task
-  brand init <name>             create a starter brand skill and select it for this project
+  brand init <name> [files...]  select a starter citing project-relative source files
   brand use <name>              select an existing brand skill for this project
   start                         print a run start time before generating any options
   report <dir> 01/1,02/1 --start MS --data JSON   save one run for these exact rounds

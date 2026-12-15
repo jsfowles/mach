@@ -76,6 +76,31 @@ test('a starter selects a project skill, works in subfolders and preserves custo
   assert.match(run(child, cli, 'brand'), /^No project brand/);
 });
 
+test('brand init cites inspected example files once without copying content or claiming motion guidance', (t) => {
+  const { project, brand } = setup(t);
+  const paths = ['01.html', 'room.css', 'system/tokens.css', 'room.js'];
+  for (const path of paths) put(join(project, path), read(join(source, 'example', path)));
+  assert.match(brand(), /matching brand skill first, then Impeccable/);
+  brand('init', 'venue', ...paths, './room.css');
+  const guide = read(brand());
+  assert.deepEqual(guide.split('\n').filter((line) => line.startsWith('- `')), paths.map((path) => `- \`${path}\``));
+  assert.ok(!guide.includes(project));
+  assert.doesNotMatch(guide, /#f9f4e7|Seat reserved|Animate|\{\{sources\}\}/);
+});
+
+test('invalid project sources leave no partial skill and preserve the previous selection', (t) => {
+  const { project, home, brand, local, pin } = setup(t);
+  brand('init', 'saved');
+  const outside = put(join(home, 'outside.css'), 'private');
+  symlinkSync(home, join(project, 'linked'), 'dir');
+  symlinkSync(outside, join(project, 'shortcut.css'));
+  for (const file of ['missing.css', '../outside.css', outside, 'linked/outside.css', 'shortcut.css', '.agents']) {
+    assert.throws(() => brand('init', 'new-design', file), /project-relative source/);
+    assert.ok(!existsSync(join(local, 'new-design')));
+    assert.equal(read(pin), 'saved\n');
+  }
+});
+
 test('a one-off brand and a separate subproject cannot change the saved brand', (t) => {
   const { project, pin, local, run, cli, brand, env } = setup(t);
   const venue = put(join(local, 'listening-room-design/SKILL.md'), example);

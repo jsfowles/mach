@@ -6,7 +6,7 @@ Require `node "$M" check "$D"` to pass. It validates the manifest. For boards, o
 
 - **Both speeds** require inspecting every output image and investigating any warnings. Fix clipping, overlaps, unintended gaps and broken images. Recheck fixes.
 - **Sketch** with `node "$M" shots "$D" --sketch` for a sheet per size.
-- **Polish** with `node "$M" shots "$D"` for sheets and a full-page strip at the first size. Check system values, icons, 4.5:1 text contrast, 44px phone targets and Impeccable’s Refuse list when installed. Work from comments. If asked for critique or polishing without feedback, score the strongest kept option with Impeccable's `reference/critique-rubric.md` or DESIGN.md. Fix in-scope findings.
+- **Polish** with `node "$M" shots "$D"` for sheets and a full-page strip at the first size. Check system values, icons, 4.5:1 text contrast, 44px phone targets and the selected guide’s rules. Work from comments. For critique or polish without feedback, evaluate the strongest kept option against the brand’s criteria, using DESIGN.md for gaps. Only when Impeccable is the design guide, use its Refuse list and critique rubric. Fix in-scope findings.
 
 Append `--only 01,03` for isolated revisions. Shots default to the newest uncut round per visible option. Use `--only 01 --round 2` for an earlier uncut round. Check every affected round after shared edits. Without shots, inspect live frames per DESIGN.md. Without a browser, mark visual and interaction checks unverified.
 

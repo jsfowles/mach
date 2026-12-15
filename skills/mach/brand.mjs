@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const inspect = (path) => lstatSync(path, { throwIfNoEntry: false });
-const usage = 'Usage: brand [name | init <name> | use <name>]';
+const usage = 'Usage: brand [name | init <name> [files...] | use <name>]';
 const validName = (name) => {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64 ||
       ['mach', 'mock', 'init', 'use'].includes(name)) {
@@ -107,24 +107,44 @@ const ensureLocalDir = (root, ...parts) => {
   return dir;
 };
 
-const makeSkill = (root, name) => {
+// Store portable references only. Validate every segment before writing the skill or pin.
+const projectSources = (root, files) => {
+  if (!files.length) return 'Identify a representative page and trace its components and tokens before using this starter.';
+  const paths = new Set();
+  for (const file of files) {
+    const parts = file.replaceAll('\\', '/').replace(/^\.\//, '').split('/');
+    const invalid = new Error(`Expected a project-relative source file without links: ${file}`);
+    let path = root;
+    for (const [i, part] of parts.entries()) {
+      if (!part || part === '.' || part === '..' || /[:`\p{Cc}]/u.test(part)) throw invalid;
+      path = join(path, part);
+      const entry = inspect(path);
+      if (i === parts.length - 1 ? !entry?.isFile() : !entry?.isDirectory()) throw invalid;
+    }
+    paths.add(parts.join('/'));
+  }
+  return [...paths].map((path) => '- `' + path + '`').join('\n');
+};
+
+const makeSkill = (root, name, sources) => {
   const folder = join(ensureLocalDir(root, '.agents', 'skills'), name);
   const template = readFileSync(new URL('./brand-template.md', import.meta.url), 'utf8');
   mkdirSync(folder);
   const path = join(folder, 'SKILL.md');
-  writeFileSync(path, template.replaceAll('{{name}}', name), { flag: 'wx' });
+  writeFileSync(path, template.replaceAll('{{name}}', name).replace('{{sources}}', () => sources), { flag: 'wx' });
   return path;
 };
 
 export const brand = (args) => {
-  const [action, value] = args;
+  const [action, value, ...files] = args;
   const save = action === 'use' || action === 'init';
-  if (save ? args.length !== 2 : args.length > 1) throw new Error(usage);
+  if (save && !value) throw new Error(usage);
+  if (action !== 'init' && args.length > (save ? 2 : 1)) throw new Error(usage);
   const root = projectRoot();
   const pin = join(root, '.mach', 'brand');
   const entry = inspect(pin);
   if (entry && (!entry.isFile() || entry.nlink !== 1 || entry.size > 128)) throw new Error(`Invalid project selection: ${pin}`);
-  if (!action && !entry) return 'No project brand selected. Use a matching skill or project styles.';
+  if (!action && !entry) return 'No project brand selected. Use a matching brand skill first, then Impeccable if available, otherwise Mach’s design guide.';
   const name = validName(save ? value : action ?? readFileSync(pin, 'utf8').trim());
   if (!save) return find(root, name);
   if (root === homedir() || root === dirname(root)) throw new Error('Run brand setup inside a project.');
@@ -136,8 +156,9 @@ export const brand = (args) => {
   }
   const path = action === 'use' ? find(root, name) : undefined;
   if (entry) validName(readFileSync(pin, 'utf8').trim());
+  const sources = action === 'init' ? projectSources(root, files) : null;
   ensureLocalDir(root, '.mach');
-  const file = path ?? makeSkill(root, name);
+  const file = path ?? makeSkill(root, name, sources);
   writeFileSync(pin, name + '\n', { flag: entry ? 'w' : 'wx' });
   return `Selected ${name} in ${pin}\n${file}`;
 };
