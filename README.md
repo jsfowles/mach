@@ -52,6 +52,18 @@ Follow the **Board** link. Click a preview to try it, then press <kbd>Esc</kbd> 
 
 </details>
 
+## Updating Mach
+
+Run this in the project where you installed Mach with `npx skills`.
+
+```sh
+npx skills update mach
+```
+
+For a global install, run `npx skills update -g mach` instead. Start a new chat after updating.
+
+If you used `install.mjs`, follow the [local update instructions](docs/setup.md#update-or-remove-mach).
+
 ## Make it yours
 
 Mach uses your [brand skill](docs/brands.md) first. Without one, it defaults to [Impeccable](https://impeccable.style/) if installed. Mach also works on its own.
