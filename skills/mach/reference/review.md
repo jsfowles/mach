@@ -8,6 +8,10 @@ Require `node "$M" check "$D"` to pass. It validates the manifest. For boards, o
 - **Sketch** with `node "$M" shots "$D" --sketch` for a sheet per size.
 - **Polish** with `node "$M" shots "$D"` for sheets and a full-page strip at the first size. Check system values, icons, 4.5:1 text contrast, 44px phone targets and the selected guide’s rules. Work from comments. For critique or polish without feedback, evaluate the strongest kept option against the brand’s criteria, using DESIGN.md for gaps. Only when Impeccable is the design guide, use its Refuse list and critique rubric. Fix in-scope findings.
 
+Use the preflight result. With Chromium but no hub, append `--local` to shots for local HTML. Check the offline comparison too. File URLs can block modules, fetch and fonts. Report any missing coverage. With Chromium blocked, skip shots and use another available browser for the same checks. Reuse existing checks before writing task-specific tests. Do not recreate browser tooling.
+
+For a local mock with a safe interaction, add `--steps '[{"click":"button"},{"expect":"Done"}]'` to shots. Use a unique selector and exact visible result. Each size starts fresh after its screenshot. Keep checking the board itself and any motion.
+
 Append `--only 01,03` for isolated revisions. Shots default to the newest uncut round per visible option. Use `--only 01 --round 2` for an earlier uncut round. Check every affected round after shared edits. Without shots, inspect live frames per DESIGN.md. Without a browser, mark visual and interaction checks unverified.
 
 For newly authored rounds, save every unresolved fault on the reviewed frames, including inherited issues outside the edit scope. Use `node "$M" note "$D" 01 "Round 2, phone: …"` once per new finding. Confirm each is in `summary` and report which tools and sizes you checked.

@@ -1731,6 +1731,16 @@ test('system and feedback save together, and only files can be used as sources',
   assert.throws(() => w.cli('check', w.nav), /system.*file/);
 }));
 
+test('local shots exercise controls after capture and fail a missing result', { skip: !usable.chromium && 'no Chromium' }, inWorld(async (w) => {
+  writeFileSync(join(w.nav, '01.html'), `<button onclick="this.textContent='Done'">Go</button>`);
+  const check = (text) => w.cli('shots', w.nav, '--local', '--only', '01', '--sketch', '--steps',
+    JSON.stringify([{ click: 'button' }, { expect: text }]));
+  assert.throws(() => check('never'), /round 1.*step 2/);
+  assert.equal(check('Done').trim().split('\n').length, 2);
+  writeFileSync(join(w.nav, '01.html'), `<button onclick="location.href='09.html'">Go</button>`);
+  assert.throws(() => check('Done'), /navigation blocked/);
+}));
+
 test('shots checks only the requested latest uncut revision even with an older pick', { skip: !usable.chromium && 'no Playwright Chromium' }, inWorld(async (w) => {
   w.cli('keep', w.nav, '05', '--round', '1');
   w.cli('round', w.nav, '05', '--src', 'tall.html');
@@ -1747,6 +1757,8 @@ test('shots checks only the requested latest uncut revision even with an older p
   assert.throws(() => w.cli('shots', w.nav, '--only', '01,05', '--round', '1'), /--only/);
   assert.throws(() => w.cli('shots', w.nav, '--only', '05', '--round', '9'), /no round 9/);
   assert.throws(() => w.cli('shots', w.nav, '--only', '05', '--round', '4'), /cut/);
+  const local = w.cli('shots', w.nav, '--local', '--only', '05', '--sketch').trim().split('\n');
+  assert.equal(local.length, 2);
   const sketch = w.cli('shots', w.nav, '--only', '01,05', '--sketch').trim().split('\n');
   assert.deepEqual(sketch, files.slice(0, 2));
 }));

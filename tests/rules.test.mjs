@@ -201,6 +201,7 @@ test('a standalone install works without other skills, preserves edits and check
     const status = run(cli, 'doctor');
     assert.match(status, /Core ready/);
     assert.match(status, /Review live frames/);
+    assert.match(run(cli, 'doctor', '--preflight'), /Hub: available.*Chromium: unavailable/s);
     assert.ok(!existsSync(join(home, '.mocks')));
     rmSync(join(codex, 'example/02.html'));
     assert.throws(() => run(cli, 'doctor'), /example\/02.html/);
@@ -300,5 +301,54 @@ test('Mach checks once a day and keeps notices out of the start timestamp', (t) 
     day++;
     assert.match(run(latest), /^checked [^\n]+\n$/);
     assert.equal(run(newer), '');
+  }
+});
+
+test('preflight distinguishes blocked loopback from an unreachable existing hub', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mach blocked '));
+  const env = { HOME: dir, USERPROFILE: dir, MOCK_HOME: dir, MACH_NO_UPDATE_CHECK: '1' };
+  const blocked = join(dir, 'blocked.mjs');
+  const run = (...args) => execFileSync(process.execPath, ['--import', blocked, join(source, 'board/mock.mjs'), ...args],
+    { env, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    writeFileSync(blocked, `import { Server } from 'node:net';
+      const deny = () => { throw Object.assign(new Error('Denied'), { code: 'EPERM' }); };
+      Server.prototype.listen = deny;
+      globalThis.fetch = deny;`);
+    assert.match(run('doctor', '--preflight'), /Hub: unavailable.*offline/);
+    writeFileSync(join(dir, 'hub.json'), JSON.stringify({ port: 4310 }));
+    writeFileSync(join(dir, 'board.json'), JSON.stringify(board(option('A', 1))));
+    assert.match(run('doctor', '--preflight'), /Hub: unreachable.*read-only/);
+    assert.match(run('summary', dir, '--local'), /read-only[\s\S]*Option A/);
+    assert.throws(() => run('keep', dir, 'A'), /Cannot reach/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('offline comparison preserves local rounds and excludes hidden, cut and remote pages', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mach offline '));
+  const run = (...args) => execFileSync(process.execPath, [join(source, 'board/mock.mjs'), 'offline', dir, ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  try {
+    const a = option('A', 3, { name: '<unsafe>' });
+    a.rounds[0].src = 'a page.html?mode=1&x=2#top';
+    a.rounds[2].status = 'cut';
+    const b = option('B', 1, { hidden: true });
+    const c = option('C', 1);
+    c.rounds[0].src = 'https://example.com/';
+    const save = () => writeFileSync(join(dir, 'board.json'), JSON.stringify(board(a, b, c)));
+    save();
+    for (const page of ['a page.html', 'A-2.html', 'A-3.html', 'B-1.html']) writeFileSync(join(dir, page), 'ok');
+    assert.throws(() => run(), /local HTML/);
+    const html = readFileSync(run('--only', 'A'), 'utf8');
+    assert.equal(html.match(/<iframe/g).length, 6);
+    assert.match(html, /a%20page.html\?mode=1&amp;x=2#top/);
+    assert.match(html, /&lt;unsafe&gt;/);
+    assert.doesNotMatch(html, /A-3|B-1|<unsafe>/);
+    a.rounds[0].src = '../outside.html';
+    save();
+    assert.throws(() => run('--only', 'A'), /inside the board/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
