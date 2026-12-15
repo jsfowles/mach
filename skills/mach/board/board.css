@@ -99,10 +99,10 @@ button {
 
 .brand {
   flex: none;
-  width: 84px;
-  aspect-ratio: 350 / 108;
+  width: 27px;
+  aspect-ratio: 116 / 108;
   background: currentColor;
-  mask: url("mach.svg") center / contain no-repeat;
+  mask: url("mark.svg") center / contain no-repeat;
 }
 
 .bar-text {
@@ -1110,10 +1110,6 @@ svg {
 }
 
 @media (max-width: 760px) {
-  .brand {
-    width: 60px;
-  }
-
   .bar-text {
     gap: 9px;
   }
@@ -1150,12 +1146,6 @@ svg {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 8px;
     padding: 7px 10px;
-  }
-
-  body:not(.home) .brand {
-    width: 27px;
-    aspect-ratio: 116 / 108;
-    mask-image: url("mark.svg");
   }
 
   .bar h1 {
