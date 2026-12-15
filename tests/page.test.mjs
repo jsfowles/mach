@@ -1517,6 +1517,37 @@ const sharedReview = async (engine, w) => {
   }
 };
 
+const previewScroll = flow(async (engine, w, name, ok) => {
+  const board = salonTall();
+  board.options = board.options.slice(-1);
+  board.sizes = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
+  w.save(w.nav, board);
+  const browser = await engine.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1240, height: 800 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(`${w.hub}/b/navigation/#T/1`);
+    for (const size of ['desktop', 'phone']) {
+      const view = `.frame[data-size="${size}"] .view`;
+      if (size === 'desktop') await page.waitForSelector(view + '[data-level="awake"][data-page]');
+      else {
+        await page.waitForSelector(view + '[data-still]:not(:has(iframe))');
+        await page.route('**/f/tall.html', async (route) => {
+          await sleep(250);
+          await route.continue();
+        });
+      }
+      await page.locator(view + ' .veil').click();
+      await page.mouse.wheel(0, 300);
+      const scrolled = await page.waitForFunction((selector) => document.querySelector(selector + ' iframe')?.contentWindow.scrollY > 0, view, { timeout: 1500 }).catch(() => false);
+      ok(`${size} receives the first scroll after activation`, Boolean(scrolled));
+      await page.keyboard.press('Escape');
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 const usable = {};
 for (const name of ['chromium', 'webkit']) {
   const engine = pw?.[name];
@@ -1526,6 +1557,7 @@ for (const name of ['chromium', 'webkit']) {
   test(`${name}: the board report counts runs once, lists rounds and preserves draft feedback`, { skip }, inWorld((w) => runPanel(engine, w), { env: { MOCK_STILLS: 'off' } }));
   test(`${name}: shared review links, Keep and Comment`, { skip }, inWorld((w) => sharedReview(engine, w), { env: { MOCK_STILLS: 'off' } }));
   test(`${name}: round panels, picks, comments and Full pages`, { skip }, inWorld((w) => rounds(engine, w, name)));
+  test(`${name}: preview scroll after activation`, { skip }, inWorld((w) => previewScroll(engine, w, name)));
   test(`${name}: zoom and links to a round`, { skip }, inWorld((w) => zoom(engine, w, name)));
   test(`${name}: what each frame shows, and how many pages run`, { skip }, inWorld((w) => levels(engine, w, name)));
   test(`${name}: with stills off, frames show their pages`, { skip }, inWorld((w) => bare(engine, w, name), { env: { MOCK_STILLS: 'off' } }));

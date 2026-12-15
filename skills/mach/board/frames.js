@@ -102,6 +102,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
   const recs = new Map();
   const queue = new Set();
   let live = null;
+  let pendingY = 0;
   let leaving = false;
   let full = false;
   let moving = false;
@@ -238,6 +239,10 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
       if (rec.frame !== frame || !rec.ready || frame.contentDocument !== doc) return;
       rec.shown = true;
       rec.box.dataset.page = '';
+      if (rec === live && pendingY) {
+        if (!full) doc?.defaultView.scrollBy({ top: pendingY, behavior: 'instant' });
+        pendingY = 0;
+      }
       const at = document.activeElement;
       if (live === rec && rec.opening && (!at || at === document.body || rec.box.contains(at))) frame.focus({ preventScroll: true });
       rec.opening = false;
@@ -408,13 +413,31 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     return true;
   };
 
+  // A wheel gesture started on the still can keep targeting it after paint.
+  // Events inside the iframe already scroll natively and never bubble here.
+  const scrollPreview = (e) => {
+    if (full || e.ctrlKey || e.metaKey || !e.deltaY) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? live.h : 1;
+    const top = e.deltaY * unit;
+    if (!('page' in live.box.dataset)) pendingY += top;
+    else live.frame.contentDocument?.defaultView.scrollBy({ top, behavior: 'instant' });
+  };
+
+  const deactivate = () => {
+    live.box.removeEventListener('wheel', scrollPreview);
+    live = null;
+    pendingY = 0;
+  };
+
   const release = (rec) => {
     pageOff(rec);
     drop(rec);
     queue.delete(rec);
     sized.unobserve(rec.box);
     recs.delete(rec.box);
-    if (live === rec) live = null;
+    if (live === rec) deactivate();
   };
 
   // A frame shown, hidden, resized or removed makes the canvas look again. A
@@ -512,6 +535,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
       other.box.dataset.level = other.level;
     }
     live = rec;
+    rec.box.addEventListener('wheel', scrollPreview, { passive: false });
     rec.touched = true;
     rec.level = 'live';
     rec.box.dataset.level = 'live';
@@ -530,7 +554,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
   const leave = (node) => {
     if (!live || (node && live.box.contains(node))) return false;
     const rec = live;
-    live = null;
+    deactivate();
     rec.frame.inert = true;
     pause(rec);
     rec.level = rec.frame ? 'asleep' : 'still';
