@@ -4,17 +4,15 @@ Compare live HTML mockups side by side. Keep a version, leave a comment and ask 
 
 ## Install and try it
 
-With Git and Node.js 22 or newer, install Mach for Codex and Claude Code and start the demo.
+With Node.js 22 or newer and Git, run this from your project.
 
 ```sh
-git clone https://github.com/jsfowles/mach.git && cd mach && node install.mjs --demo
+npx skills add jsfowles/mach
 ```
 
-Already cloned the repo? From its root, run
+Choose your agent and installation scope when prompted. Start a new chat and ask
 
-```sh
-node install.mjs --demo
-```
+> Use Mach to open the example board.
 
 Open the **Board** link. Click the first preview, then **Reserve a seat** and **Release seat**. Press Esc to leave the preview. Keep a round and add a comment. In a new agent chat, ask
 
@@ -53,10 +51,17 @@ Ask in plain language, use `$mach` in Codex or `/mach` in Claude Code. These are
 
 Open **Run details** in the top bar for measured time, skills, agents, tools and issues. Expand **Details** for rounds, checks and recorded usage. Each batch counts once.
 
-## Install options
+## Other install options
+
+To install for both Codex and Claude Code and start the demo in one step, run
+
+```sh
+git clone https://github.com/jsfowles/mach.git && cd mach && node install.mjs --demo
+```
+
 
 - **Local installer** — `node install.mjs` adds Mach for Codex and Claude Code. Add `--codex` or `--claude` to pick one. It copies the skill to `~/.agents/skills/mach` and/or `~/.claude/skills/mach`, respecting `CLAUDE_CONFIG_DIR`. It adds a `mock` shortcut only where that name is free. If you already use Mock, ask for **Mach** to use the new workflows.
-- **Skills CLI** — run `npx skills add jsfowles/mach --skill mach -g -a codex claude-code` to install only Mach. Select the apps you use. This is an alternative to the local installer.
+- **Skills CLI** — run `npx skills add jsfowles/mach --skill mach -g -a codex claude-code` to install only Mach. This installs globally for both apps.
 - **Another agent** — give it [SKILL.md](skills/mach/SKILL.md) or copy the whole `skills/mach` directory. It needs local files and Node. No additional design skills, API keys or browser downloads are required by Mach.
 - **Try without installing** — run `node cli/mach.mjs demo`. Use `node cli/mach.mjs help` for board commands or `node cli/mach.mjs doctor` for setup. The installer prints these paths for installed copies too.
 
