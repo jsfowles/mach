@@ -59,9 +59,20 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     transform();
   };
 
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const clampZoom = (k) => Math.min(Math.max(k, 0.05), 2);
+  let wheel = null;
   let queued = false;
-  const place = () => {
+  const place = (time) => {
     queued = false;
+    if (wheel) {
+      const { x, y, from, target, start } = wheel;
+      const t = reduced.matches ? 1 : Math.min(1, Math.max(0, time - start) / 120);
+      scaleAt(x, y, target + (from - target) * (1 - t) ** 3);
+      wheel.last = time;
+      if (t < 1) draw();
+      else wheel = null;
+    }
     transform();
     const { k, x, y } = cam.view;
     if (world.style.getPropertyValue('--u') !== unitFor(k)) reUnit();
@@ -98,17 +109,22 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     }, 160);
   };
 
-  cam.zoomAt = (px, py, next) => {
-    cam.auto = false;
+  const scaleAt = (px, py, k) => {
     const { view } = cam;
-    const k = Math.min(Math.max(next, 0.05), 2);
     cam.view = { k, x: px - ((px - view.x) / view.k) * k, y: py - ((py - view.y) / view.k) * k };
+  };
+
+  cam.zoomAt = (px, py, next) => {
+    wheel = null;
+    cam.auto = false;
+    scaleAt(px, py, clampZoom(next));
     draw();
   };
 
   cam.zoomBy = (factor) => cam.zoomAt(pane.clientWidth / 2, pane.clientHeight / 2, cam.view.k * factor);
 
   cam.panBy = (dx, dy) => {
+    wheel = null;
     cam.auto = false;
     cam.view = { ...cam.view, x: cam.view.x + dx, y: cam.view.y + dy };
     draw();
@@ -116,6 +132,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
 
   // Returns to a view saved earlier.
   cam.restore = (view) => {
+    wheel = null;
     cam.auto = false;
     cam.view = view;
     setUnit(view.k);
@@ -157,6 +174,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
 
   // Shows the whole board.
   cam.fit = (right = 32) => {
+    wheel = null;
     cam.auto = true;
     const space = room(right);
     const at = settleOn(() => ({ w: world.offsetWidth, h: world.offsetHeight }), space);
@@ -167,6 +185,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
 
   // Zooms to one element on the canvas, such as a round's panel.
   cam.focus = (node, right = 32) => {
+    wheel = null;
     cam.auto = false;
     transform();
     const from = cam.view;
@@ -191,9 +210,16 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
       e.preventDefault();
       moved();
       const unit = e.deltaMode === 1 ? 16 : 1;
+      if (!e.ctrlKey && !e.metaKey) return cam.panBy(-e.deltaX * unit, -e.deltaY * unit);
       const box = pane.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) cam.zoomAt(e.clientX - box.left, e.clientY - box.top, cam.view.k * Math.exp(-e.deltaY * unit * 0.01));
-      else cam.panBy(-e.deltaX * unit, -e.deltaY * unit);
+      const delta = Math.max(-100, Math.min(100, e.deltaY * (e.deltaMode === 2 ? box.height : unit)));
+      const from = cam.view.k;
+      const base = wheel && (wheel.target - from) * delta <= 0 ? wheel.target : from;
+      const target = clampZoom(base * Math.exp(-delta * 0.0015));
+      // A stream of wheel events can arrive just before every paint.
+      const start = wheel?.last ?? wheel?.start ?? performance.now();
+      wheel = { x: e.clientX - box.left, y: e.clientY - box.top, from, target, start };
+      draw();
     },
     { passive: false },
   );
@@ -201,6 +227,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
   let pinch = 1;
   stage.addEventListener('gesturestart', (e) => {
     e.preventDefault();
+    wheel = null;
     pinch = cam.view.k;
   });
   stage.addEventListener('gesturechange', (e) => {
@@ -213,6 +240,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
   let drag = null;
   stage.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !press(e.target)) return;
+    wheel = null;
     drag = { id: e.pointerId, from: e.target, sx: e.clientX, sy: e.clientY, x: cam.view.x, y: cam.view.y, moved: false };
     cam.dragging = true;
     stage.setPointerCapture(e.pointerId);

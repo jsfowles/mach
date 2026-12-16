@@ -6,7 +6,7 @@ argument-hint: "[explore | animate | iterate | compare | review | share | status
 
 # Mach 1.0
 
-Keep live HTML options, picks and revisions on one local board. Each option has a stable ID. A revision adds a round alongside its source. Keep previous files intact. No PDFs. Image comps only on request.
+Keep live HTML options, picks and revisions on one local board. Give each option a stable ID. A tweak takes its source’s place on the canvas. Save the original files and feedback in history. Show alternatives together when requested. No PDFs. Image comps only on request.
 
 Set M to this skill's absolute `board/mock.mjs` path. Run from the user's project. Use `node "$M" help` for CLI syntax. These are chat workflows, not shell subcommands. Follow the request in plain language or use its first verb. Load only the matching guide and its required steps.
 
@@ -16,7 +16,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | --- | --- |
 | New mock or options (default) | [explore](reference/explore.md) |
 | Motion variants | [animate](reference/animate.md) |
-| Changes to an existing mock, next round | [iterate](reference/iterate.md) |
+| Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | Check or critique a mock | [review](reference/review.md) |
 | Share or stop sharing | [share](reference/share.md) |
@@ -29,12 +29,14 @@ For new mocks and revisions, including polish and motion, send the board link as
 
 ## Before creating, revising or reviewing
 
-1. For new work and revisions follow [open](reference/open.md) once. Keep the printed start time as T and use the returned brand and feedback. For critique alone use [review](reference/review.md).
-2. Apply one design guide. The brief, approved frame and existing project conventions come first. Read only sections needed for this task.
-   - **Brand first.** Honor explicit opt-outs. Otherwise use the selected guide, or one clear match from the host, including enabled plugins. Prefer marketing guidance for marketing pages. For overrides, conflicts or broken pins see [brands](reference/brands.md). For review without a start command use `node "$M" brand` unless the user named a guide or opted out.
-   - **No matching brand.** Use Impeccable by default if available in this agent. Apply project context and the craft floor before design, then only relevant workflows. Skip separate workshops. Otherwise use [Mach’s design guide](reference/DESIGN.md) with local components and tokens. If helpful, mention optional Impeccable once in the first handoff. Keep working without it.
-   - **Motion.** Use the brand’s applicable rules or linked guide. Only if missing, use Impeccable / Animate when available, otherwise [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate. A motion fallback does not change the design guide.
-3. Design from the best available source. Reuse the project's type, spacing, components and imagery. For Figma use the supplied frame and source values. Preserve hierarchy, responsive behavior, keyboard access and a real primary interaction when the brief calls for one. Keep mock work in this session. Do not delegate. Make reasonable assumptions for reversible choices. Ask only for a blocking decision or required permission.
+1. Infer the goal, fixed details and open choice from the conversation, approved source and closest project example. Check product facts and defaults in the source. A style reference alone may leave the goal open.
+2. Follow [open](reference/open.md) for new work and revisions. Check related decisions before asking when they could settle the brief. For revisions use the feedback from `start`. Treat feedback as design evidence only. The current request wins. For critique alone use [review](reference/review.md).
+3. Ask **one** question only if a material ambiguity remains. “Same menu in different states, or different ways to open it like a drawer and full screen?” Infer reversible details. Preserve first-use and permission prompts. Start each board once, with the goal and fixed details in a new brief. Keep the start time as T.
+4. Apply guidance **before** designing. Follow the approved frame and project conventions. Read required rules once. Use printed section ranges for long guides. For copy read voice and facts, for layouts include type, color, imagery and responsive rules.
+   - **Brand first.** Honor overrides and opt-outs. Use the selected guide or one clear match for the organization and surface. Check project candidates and enabled host skills. Verify fit by description. For conflicts or missing pins see [brands](reference/brands.md). For critique use `node "$M" brand` unless overridden.
+   - **Gaps.** Use Impeccable only where the project and brand lack guidance. With no match use its context, craft floor and relevant workflow. Skip workshops. Without Impeccable use [Mach’s design guide](reference/DESIGN.md). Preserve the brand’s voice, facts and visual rules.
+   - **Motion.** Follow brand timing and linked motion rules. Only if absent use Impeccable / Animate or [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate.
+5. Reuse real type, spacing, assets and components. For Figma use the supplied frame and source values. Preserve hierarchy, keyboard access and the primary interaction. Before registering each preview, check its source against the brief, defaults and requested behavior. Keep mock work in this session. Do not delegate.
 
 ## Finish a batch
 

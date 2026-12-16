@@ -15,6 +15,7 @@ const buildFrame = (o, size, dims, round, i, frames) => {
     {
       class: 'frame',
       'data-size': size,
+      'data-dims': dims.join('x'),
       'data-round': i + 1,
       'oai-annotatable': label,
       'oai-annotation-metadata': JSON.stringify({ option: o.id, round: i + 1, size, src: round.src }),
@@ -25,7 +26,7 @@ const buildFrame = (o, size, dims, round, i, frames) => {
 
 // A round is one panel: its label and buttons, what changed, and its frames.
 // `fill` puts the words and states on it.
-const buildRound = (o, sizes, round, i, frames) => {
+const buildRound = (o, round, i) => {
   const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
   const talk = act('talk', 'talk');
   talk.setAttribute('aria-pressed', 'false');
@@ -39,12 +40,12 @@ const buildRound = (o, sizes, round, i, frames) => {
       act('back', 'open', 'Restore'),
     ]),
     el('p', { class: 'why' }),
-    el('div', { class: 'frames' }, sizes.map(([size, dims]) => buildFrame(o, size, dims, round, i, frames))),
+    el('div', { class: 'frames' }),
   ]);
 };
 
-const buildRow = (o, sig) =>
-  el('section', { class: 'row', 'data-id': o.id, 'data-sig': sig, 'aria-label': `${o.id} ${o.name}` }, [
+const buildRow = (o) =>
+  el('section', { class: 'row', 'data-id': o.id, 'data-name': o.name, 'aria-label': `${o.id} ${o.name}` }, [
     el('header', { class: 'opt' }, [el('span', { class: 'id' }), el('h2'), el('button', { class: 'more', type: 'button', 'data-act': 'fold' }), el('p', { class: 'axis' })]),
     el('div', { class: 'rounds' }),
   ]);
@@ -86,10 +87,10 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
   more.textContent = unfolded ? 'Hide earlier' : `+${early} earlier`;
   more.setAttribute('aria-expanded', String(unfolded));
   for (const { round, n, status, shown: on } of rounds) {
+    if (!on) continue;
     const panel = row.querySelector(`.round[data-round="${n}"]`);
     const quotes = round.said ?? [];
     panel.dataset.status = status;
-    panel.hidden = !on;
     panel.querySelector('.link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}/${n}`;
     const talk = panel.querySelector('.talk');
     talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
@@ -103,32 +104,48 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
 
 // Leave unchanged panels mounted so appending a round keeps the reviewer's
 // scroll, focus and input in the previous round.
-const syncRounds = (row, o, sizes, frames) => {
+const syncRounds = (row, { option: o, rounds }, frames) => {
   const panels = row.querySelector('.rounds');
-  while (panels.childElementCount > o.rounds.length) panels.lastElementChild.remove();
-  o.rounds.forEach((round, i) => {
-    const panel = panels.children[i];
-    if (panel?.dataset.src === round.src) return;
-    const fresh = buildRound(o, sizes, round, i, frames);
-    if (panel) panel.replaceWith(fresh);
-    else panels.append(fresh);
-  });
+  const visible = new Map(rounds.filter((r) => r.shown).map((r) => [r.n, r]));
+  for (const panel of [...panels.children]) {
+    const item = visible.get(Number(panel.dataset.round));
+    if (item?.round.src !== panel.dataset.src) panel.remove();
+  }
+  let at = 0;
+  for (const { round, n, sizes } of visible.values()) {
+    let panel = panels.children[at];
+    if (Number(panel?.dataset.round) !== n) {
+      panel = buildRound(o, round, n - 1);
+      panels.insertBefore(panel, panels.children[at] ?? null);
+    }
+    at++;
+    // Keep and tablet can insert a viewport between two existing frames.
+    const strip = panel.querySelector('.frames');
+    for (const frame of [...strip.children]) {
+      if (sizes[frame.dataset.size]?.join('x') !== frame.dataset.dims) frame.remove();
+    }
+    const views = Object.entries(sizes);
+    views.forEach(([name, dims], j) => {
+      const next = strip.children[j];
+      if (next?.dataset.size !== name) strip.insertBefore(buildFrame(o, name, dims, round, n - 1, frames), next ?? null);
+    });
+    while (strip.childElementCount > views.length) strip.lastElementChild.remove();
+  }
 };
 
-export const drawRows = (world, view, sizes, reviewOrigin, frames) => {
+export const drawRows = (world, view, reviewOrigin, frames) => {
   const old = new Map([...world.children].map((row) => [row.dataset.id, row]));
   const rows = view.rows.map((item) => {
     const o = item.option;
-    const sig = JSON.stringify([sizes, o.name]);
     let row = old.get(o.id);
-    if (row?.dataset.sig !== sig) {
-      const fresh = buildRow(o, sig);
+    if (row?.dataset.name !== o.name) {
+      const fresh = buildRow(o);
       if (row) row.replaceWith(fresh);
       else world.append(fresh);
       row = fresh;
     }
     old.delete(o.id);
-    syncRounds(row, o, sizes, frames);
+    syncRounds(row, item, frames);
     fill(row, item, reviewOrigin);
     return row;
   });

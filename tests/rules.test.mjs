@@ -99,9 +99,135 @@ test('cutting rounds until a board is small again unfolds it', () => {
   assert.equal(onCanvas(canvasView(b)), '01:234567 02:123456');
 });
 
+test('choosing one of three and tweaking it twice preserves the source, votes and other comparisons', () => {
+  const o = option('07', 1);
+  const b = board(o, option('06', 1));
+  const revise = (from, group) => edits.round(b, { id: o.id, src: 'r' + (o.rounds.length + 1) + '.html', from, group }, yes);
+  for (const group of ['grain', 'grain', 'grain', 'type', 'type']) assert.equal(revise('07/1', group), null);
+  edits.comment(b, { id: '07', round: 2, text: 'Less grain' });
+  for (const round of [2, 3]) edits.pick(b, { id: '07', round, status: 'kept' });
+  assert.equal(onCanvas(canvasView(b)), '07:23456 06:1');
+  assert.equal(edits.choose(b, { ref: '07/3' }), null);
+  assert.equal(onCanvas(canvasView(b)), '07:356 06:1');
+  assert.equal(revise('07/3'), null);
+  assert.equal(revise('07/7'), null);
+  assert.equal(onCanvas(canvasView(b)), '07:856 06:1');
+  assert.equal(o.rounds[7].group, 'grain');
+  assert.equal(o.rounds[7].from, '07/7');
+  assert.equal(o.rounds[1].status, 'kept');
+  const linked = canvasView(b, { reveal: '07/2' });
+  assert.equal(onCanvas(linked), '07:2856 06:1');
+  assert.deepEqual(linked.rows[0].rounds[1].round.said, ['Less grain']);
+  assert.equal(onCanvas(canvasView(b, { unfolded: new Set(['07']) })), '07:12378456 06:1');
+  const before = structuredClone(b);
+  assert.match(revise('07/9'), /No round/);
+  assert.match(revise('06/1'), /same option/);
+  assert.match(edits.choose(b, { ref: '07/0' }), /No round/);
+  assert.deepEqual(b, before);
+  assert.equal(edits.add(b, { id: '08', name: 'New', axis: 'New direction', src: 'new.html', from: '07/8', group: 'new' }, yes), null);
+  assert.equal(onCanvas(canvasView(b)), '07:56 06:1 08:1');
+  assert.equal(onCanvas(canvasView(b, { reveal: '07/8' })), '07:856 06:1 08:1');
+});
+
+test('a mobile-first pick adds desktop only to the pick and its edits, preserving legacy sizes', () => {
+  const b = board(option('01', 2));
+  const views = () => canvasView(b).rows[0].rounds.filter((r) => r.shown).map((r) => Object.keys(r.sizes).join());
+  assert.deepEqual(views(), ['phone,tablet,desktop', 'phone,tablet,desktop']);
+  b.sizes = { phone: [390, 844] };
+  b.polish = 'desktop';
+  const pick = (status) => edits.pick(b, { id: '01', round: 1, status });
+  pick('kept');
+  assert.deepEqual(views(), ['phone,desktop', 'phone']);
+  pick('open');
+  assert.deepEqual(views(), ['phone', 'phone']);
+  pick('kept');
+  edits.round(b, { id: '01', from: '01/1', src: 'r3.html' }, yes);
+  assert.deepEqual(views(), ['phone,desktop', 'phone']);
+  const both = canvasView(b, { reveal: '01/1' });
+  assert.equal(onCanvas(both), '01:132');
+  assert.deepEqual(both.rows[0].rounds.map((item) => Object.keys(item.sizes).join()), ['phone,desktop', 'phone,desktop', 'phone']);
+  b.sizes = { component: [320, 120] };
+  assert.deepEqual(views(), ['component', 'component']);
+});
+
 // frames.js runs in a page, where it reads the page's address as it loads.
 globalThis.location ??= new URL('http://127.0.0.1/b/test/');
 const { plan } = await import('../skills/mach/board/frames.js');
+
+test('drawing skips hidden history, opens a single link and leaves unchanged frames mounted', async (t) => {
+  const { drawRows } = await import('../skills/mach/board/rows.js');
+  const element = (tag) => {
+    const children = [];
+    const attrs = {};
+    const all = () => children.flatMap((child) => [child, ...child.all()]);
+    return {
+      tag, children, attrs, all, dataset: {},
+      get childElementCount() { return children.length; },
+      get lastElementChild() { return children.at(-1); },
+      setAttribute(key, val) {
+        attrs[key] = String(val);
+        if (key.startsWith('data-')) this.dataset[key.slice(5)] = String(val);
+      },
+      append(...kids) { for (const kid of kids) this.insertBefore(kid, null); },
+      insertBefore(kid, next) {
+        children.splice(next ? children.indexOf(next) : children.length, 0, kid);
+        kid.remove = () => children.splice(children.indexOf(kid), 1);
+      },
+      querySelector(selector) {
+        return selector.split(' ').reduce((parent, part) => parent.all().find((node) => {
+          const [name, n] = part.split('[data-round="');
+          const match = name.startsWith('.') ? node.attrs.class === name.slice(1) : node.tag === name;
+          return match && (!n || node.dataset.round === n.slice(0, -2));
+        }), this);
+      },
+    };
+  };
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const world = element('main');
+  const b = board(option('07', 7), option('06', 7), option('05', 3, { hidden: true }));
+  b.sizes = { desktop: [1440, 900] };
+  b.polish = 'phone';
+  edits.pick(b, { id: '07', round: 4, status: 'cut' });
+  let made = 0;
+  const frames = { make: () => { made++; return element('preview'); } };
+  const draw = (reveal) => drawRows(world, canvasView(b, { reveal }), null, frames);
+  draw();
+  const current = world.querySelector('preview');
+  assert.equal(made, 2);
+  draw('07/4');
+  assert.equal(made, 3);
+  assert.equal(world.querySelector('.round[data-round="4"]').dataset.status, 'cut');
+  draw();
+  assert.equal(world.querySelector('preview'), current);
+  edits.pick(b, { id: '07', round: 7, status: 'kept' });
+  draw();
+  draw();
+  assert.equal(made, 4);
+  assert.equal(world.querySelector('preview'), current);
+  assert.equal(world.all().filter((node) => node.tag === 'preview').length, 3);
+  const phone = world.querySelector('.frames').lastElementChild;
+  edits.tablet(b);
+  draw();
+  assert.equal(made, 6);
+  assert.equal(world.querySelector('preview'), current);
+  assert.equal(world.querySelector('.frames').lastElementChild, phone);
+
+  const o = option('01', 1);
+  b.options = [o];
+  for (const src of ['a', 'b', 'c']) edits.round(b, { id: '01', src, from: '01/1', group: 'grain' }, yes);
+  draw();
+  const panels = world.querySelector('.rounds').children;
+  const [a, , c] = panels;
+  edits.round(b, { id: '01', src: 'b2', from: '01/3' }, yes);
+  draw();
+  assert.deepEqual(panels.map((p) => p.dataset.round), ['2', '5', '4']);
+  assert.equal(panels[0], a);
+  assert.equal(panels[2], c);
+  edits.choose(b, { ref: '01/2' });
+  edits.pick(b, { id: '01', round: 2, status: 'cut' });
+  assert.equal(leadRound(o), 1);
+});
 
 const spot = (more = {}) => ({ seen: true, wide: 400, d: 0, idle: Infinity, ...more });
 
@@ -321,4 +447,85 @@ test('offline comparison preserves local rounds and excludes hidden, cut and rem
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('wheel zoom eases at the pointer, reverses immediately and leaves plain scrolling alone', async (t) => {
+  const { createCamera } = await import('../skills/mach/board/camera.js');
+  const events = {};
+  const reduced = { matches: false };
+  let paint;
+  globalThis.requestAnimationFrame = (fn) => { paint = fn; };
+  globalThis.matchMedia = () => reduced;
+  t.after(() => {
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.matchMedia;
+  });
+  const stage = { addEventListener: (key, fn) => { events[key] = fn; }, classList: { add() {}, remove() {} } };
+  const pane = { style: {}, getBoundingClientRect: () => ({ left: 10, top: 20, height: 600 }) };
+  const world = { style: { getPropertyValue() {}, setProperty() {} }, querySelectorAll: () => [] };
+  const cam = createCamera({ stage, pane, world, placed() {} });
+  const scroll = (deltaY, ctrlKey = true) => events.wheel({
+    preventDefault() {}, ctrlKey, deltaMode: 0, deltaX: 0, deltaY, clientX: 210, clientY: 120,
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(performance, 'now', () => 0);
+  scroll(100);
+  assert.equal(cam.view.k, 1);
+  paint(16);
+  assert.ok(cam.view.k > 0.92 && cam.view.k < 1);
+  const first = cam.view.k;
+  scroll(100);
+  paint(32);
+  assert.ok(cam.view.k < first);
+  const second = cam.view.k;
+  scroll(-100);
+  paint(48);
+  assert.ok(cam.view.k > second);
+  paint(160);
+  assert.ok(Math.abs(cam.view.x + 200 * cam.view.k - 200) < 1e-6);
+  reduced.matches = true;
+  cam.zoomAt(0, 0, 1);
+  scroll(500);
+  paint(161);
+  assert.ok(Math.abs(cam.view.k - Math.exp(-0.15)) < 1e-6);
+  const before = cam.view;
+  scroll(40, false);
+  assert.equal(cam.view.k, before.k);
+  assert.equal(cam.view.y, before.y - 40);
+});
+
+test('newly visible frames start loading during movement and survive a quick return', async (t) => {
+  const { createFrames } = await import('../skills/mach/board/frames.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let left = 900;
+  let loads = 0;
+  globalThis.addEventListener = () => {};
+  globalThis.ResizeObserver = class { observe() {} };
+  globalThis.document = { createElement: () => ({
+    dataset: {}, isConnected: true, setAttribute() {}, append() {}, addEventListener() {}, querySelector() {},
+    remove() {}, insertBefore() { loads++; },
+    getBoundingClientRect: () => ({ left, right: left + 400, top: 0, bottom: 400, width: 400 }),
+  }) };
+  t.after(() => {
+    delete globalThis.addEventListener;
+    delete globalThis.ResizeObserver;
+    delete globalThis.document;
+  });
+  const pane = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 }) };
+  const frames = createFrames({ pane });
+  const box = frames.make({ file: '01.html', size: [400, 400] });
+  frames.placed(false, true);
+  assert.equal(loads, 0);
+  left = 100;
+  frames.placed(true, false);
+  t.mock.timers.tick(80);
+  assert.equal(loads, 1);
+  assert.equal(box.dataset.level, 'asleep');
+  left = 900;
+  frames.placed(true, false);
+  t.mock.timers.tick(80);
+  left = 100;
+  frames.placed(false, false);
+  assert.equal(box.dataset.level, 'awake');
+  assert.equal(loads, 1);
 });

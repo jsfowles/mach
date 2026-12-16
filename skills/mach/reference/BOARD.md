@@ -29,7 +29,8 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
   "title": "Hair salon hero",
   "brief": "Salon owner, hands busy, phone ringing. One action: book a demo.",
   "system": "system/tokens.css",
-  "sizes": { "phone": [390, 844], "tablet": [820, 1180], "desktop": [1440, 900] },
+  "sizes": { "desktop": [1440, 900] },
+  "polish": "phone",
   "options": [
     {
       "id": "01",
@@ -37,8 +38,8 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
       "axis": "Photo-led. The owner keeps working while the call is covered.",
       "note": "",
       "rounds": [
-        { "src": "01-in-the-chair.html", "note": "First pass", "status": "cut", "said": ["I like the copy"] },
-        { "src": "01-in-the-chair-r2.html", "note": "Shorter headline, copy from round 1", "status": "kept" }
+        { "src": "01-in-the-chair.html", "note": "First pass", "status": "open", "archived": true, "said": ["I like the copy"] },
+        { "src": "01-in-the-chair-r2.html", "from": "01/1", "note": "Shorter headline, copy from round 1", "status": "kept" }
       ]
     }
   ],
@@ -48,6 +49,8 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 
 - `system`: optional path to shared tokens. Use the `system` command to record its path without overwriting feedback.
 - `sizes`: the frames each round gets, left to right, as `[width, height]`. Each frame is a real viewport of that size. Use one small size for a component, or a taller height to show more of a page.
+- `polish`: optional extra viewport for kept rounds and their revisions. Desktop is 1440×900, phone 390×844 and tablet 820×1180. Existing boards keep their sizes.
+- `from` identifies a source round. A `group` ties alternatives together. A tweak inherits its original position (`slot`). `archived` moves a round into history while preserving its file, votes, comments and link.
 - `id`: a short string such as `"01"`.
 - `axis`: the option's bet, in one line.
 - `note`: the reviewer’s words about the whole option, in quotes, or a fault you know about. Add to it to keep earlier comments.
@@ -65,12 +68,12 @@ Run `board/mock.mjs` from this skill. Set the path to match the installation.
 M="<skill folder>/board/mock.mjs"
 node "$M" start <dir> --title "Hair salon hero" --brief "Help salon owners book a demo."
 node "$M" add <dir> 01 --name "In the chair" --axis "Photo-led." --src 01-in-the-chair.html --note "First pass"
-node "$M" round <dir> 01 --src 01-in-the-chair-r2.html --note "Shorter headline, copy from round 1"
+node "$M" round <dir> 01 --from 01/1 --src 01-in-the-chair-r2.html --note "Shorter headline, copy from round 1"
 node "$M" quote <dir> 01 "Reviewer liked the photo" --round 1
 node "$M" note <dir> 01 "Fork fades into the rust background"
 node "$M" keep <dir> 01 --round 2   # also cut, open. With no round, keep marks the latest round and cut or open marks every round
 node "$M" hide <dir> 09        # also show
-node "$M" summary <dir> [--only 01,05]
+node "$M" summary <dir> [--only 01,05 | --refs 01/2,05/1]
 node "$M" check <dir>
 node "$M" list
 node "$M" forget <dir>
@@ -78,6 +81,8 @@ node "$M" forget <dir>
 
 - `start` creates and serves a board with a brief, resolves the brand and prints the start time. To resume, omit the title and brief. Use `--only 01,05` for focused feedback. See [open](open.md) for overrides.
 - `init` makes the folder, `system/` and a `board.json` with the title, the default sizes and no options.
+- `view desktop`, `view mobile` or `view both` saves a starting view in `$MOCK_HOME/view.json` (default `~/.mocks/view.json`). Use `--view` for a single new board. `tablet <dir>` adds tablet on request.
+- Use `--group "$T"` on each alternative in a batch. `choose <dir> 01/2` archives just its siblings. See [iterate](iterate.md) for revisions, comparisons and new directions.
 - `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. That one server holds every board on the machine, so the link's port stays the same across chats. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
@@ -127,10 +132,10 @@ Explain the core controls on first use and the rest when needed.
 - Scroll or drag to pan. Pinch, or hold ⌘ and scroll, to zoom. `0` fits the board, `1` is full size, `+` and `-` step. The view fits each new option as it arrives until the reviewer pans or zooms. `0` starts that again.
 - Zoom in to see motion. The nearest visible preview at least 240px wide plays until you focus another. Other local previews pause. Folded frames unload, and recent offscreen pages can stay loaded for up to ten seconds.
 - Click a frame to focus it. The board selects its round and zooms in if needed. Once the frame says **Active**, scroll or use the controls inside it. Esc, or a click outside, returns to the board.
-- Each option is a row. Each round has a panel with the configured frames, by default phone, tablet and desktop. The newest round is on the right.
+- Each option is a row. Each visible round has a panel with the starting view or views. Keep adds the second size on desktop-first and mobile-first boards.
 - **Keep** and **Cut** sit on every round and save to `board.json`. Pressing Keep again returns the round to open.
 - A cut round leaves the canvas at once. Press **Undo** within a few seconds to restore its previous pick. The bar counts kept, open and cut rounds. Pressing the cut count shows the cut rounds again, each with **Restore**. An option whose rounds are all cut leaves the canvas too.
-- A board with more than 12 rounds on the canvas folds each option down to its kept rounds and its newest round. **+N earlier** on the option opens the rest.
+- **+N earlier** opens that option’s history. Over 12 active rounds, earlier ungrouped open rounds fold too. Exact links open one historical round alongside current choices. Fit returns to current choices.
 - **Comment** on a round opens a box for feedback on that round. Switching rounds keeps drafts separate while the page stays open. Submitted comments save to the round’s `said`. Ask for “next round” in chat when feedback is complete.
 - **Full pages** in the bar stretches every frame to its page's whole height, so a long page shows without opening it. The board remembers it. A page from a dev server on another origin keeps its set height.
 - A round's frames set its width. Zoomed out, its header shows only **Round N** and **Keep** / **Cut**. **Comment**, **Open page** and **Copy link** come back as the reviewer zooms in. **Open page** and **Copy link** show on the round the reviewer points at or picks.

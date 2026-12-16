@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { copy, files, source } from '../skills/mach/manifest.mjs';
+import { canvasView } from '../skills/mach/board/shape.mjs';
 import { makeWorld, salon } from './world.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const listen = async (w, query, signal) => {
-  const res = await fetch(`${w.hub}/b/navigation/api/events${query}`, { signal });
+const listen = async (w, query, signal, slug = 'navigation') => {
+  const res = await fetch(`${w.hub}/b/${slug}/api/events${query}`, { signal });
   const heard = [];
   (async () => {
     const text = new TextDecoder();
@@ -253,16 +254,33 @@ test('older tabs receive the signal to use live frames', inWorld(async (w) => {
   assert.equal(await res.text(), '');
 }));
 
-test('new boards and the demo start with phone, tablet and desktop in that order', inWorld(async (w) => {
+test('first use asks before creating anything, then remembers the answer across projects', inWorld(async (w) => {
   const dir = join(w.root, 'new-board');
-  w.cli('init', dir, '--title', 'New page');
+  const start = (folder, ...args) => w.cli('start', folder, '--title', 'New page', '--brief', 'Choose a plan', '--local', ...args);
+  assert.match(start(dir), /First use: Which view/);
+  await assert.rejects(w.read(dir), /ENOENT/);
+  assert.throws(() => w.cli('view', 'tablet'), /desktop, mobile or both/);
+  start(dir, '--view', 'both', '--tablet');
+  assert.deepEqual(Object.keys((await w.read(dir)).sizes), ['desktop', 'phone', 'tablet']);
+  assert.match(w.cli('view'), /Which view/);
+  w.cli('view', 'mobile');
+  const other = join(w.root, 'other', 'new-board');
+  assert.match(start(other), /Start: \d+/);
   w.cli('demo');
-  for (const folder of [dir, join(w.root, 'home/examples/listening-room')]) {
-    assert.deepEqual(Object.entries((await w.read(folder)).sizes), [
-      ['phone', [390, 844]], ['tablet', [820, 1180]], ['desktop', [1440, 900]],
-    ]);
+  for (const folder of [other, join(w.root, 'home/examples/listening-room')]) {
+    const board = await w.read(folder);
+    assert.deepEqual(board.sizes, { phone: [390, 844] });
+    assert.equal(board.polish, 'desktop');
   }
+  const fixed = join(w.root, 'fixed');
+  start(fixed, '--view', 'desktop-only');
+  assert.deepEqual((await w.read(fixed)).sizes, { desktop: [1440, 900] });
+  assert.equal((await w.read(fixed)).polish, undefined);
+  assert.match(w.cli('view'), /Starting view: mobile/);
+  assert.throws(() => w.cli('start', w.nav, '--view', 'mobile'), /Existing boards/);
   assert.match(w.cli('summary', w.nav), /Sizes: phone 390x844, desktop 1440x900/);
+  w.cli('tablet', other);
+  assert.deepEqual(Object.keys((await w.read(other)).sizes), ['phone', 'tablet']);
 }));
 
 test('the demo opens a writable copy and reopening keeps feedback', inWorld(async (w) => {
@@ -280,24 +298,65 @@ test('the demo opens a writable copy and reopening keeps feedback', inWorld(asyn
 
 test('start, add and finish serve a responsive example and track only the requested rounds', inWorld(async (w) => {
   const dir = join(w.root, 'listening');
-  copy(join(source, 'example'), dir, ['01.html', '02.html', '01-r2.html', 'room.css', 'room.js', 'system/tokens.css']);
+  copy(join(source, 'example'), dir, ['01.html', 'room.css', 'room.js', 'system/tokens.css']);
+  w.cli('view', 'desktop');
   const initial = w.cli('start', dir, '--title', 'Listening Room', '--brief', 'Reserve a seat');
   assert.ok(initial.includes(w.hub + '/b/listening/'));
   const start = initial.match(/Start: (\d+)/)[1];
   const original = await w.read(dir);
-  assert.deepEqual(Object.keys(original.sizes), ['phone', 'tablet', 'desktop']);
+  assert.deepEqual(Object.keys(original.sizes), ['desktop']);
+  assert.equal(original.polish, 'phone');
   assert.equal(original.system, undefined);
-  const add = (id) => w.cli('add', dir, id, '--name', 'Record ' + id, '--axis', 'Vinyl', '--src', id + '.html');
-  assert.match(add('01'), /Round: 01\/1/);
+  const add = (id) => w.cli('add', dir, id, '--name', 'Record ' + id, '--axis', 'Vinyl', '--src', id + '.html', '--group', start);
+  for (const file of ['room.css', 'room.js', 'system/tokens.css']) assert.ok(initial.includes(file));
+  const stop = new AbortController();
+  try {
+    const heard = await listen(w, '', stop.signal, 'listening');
+    assert.match(add('01'), /Round: 01\/1/);
+    for (let i = 0; i < 60 && !heard.some((m) => m.type === 'board'); i++) await sleep(50);
+    assert.ok(heard.some((m) => m.type === 'board'));
+    const live = await (await fetch(w.hub + '/b/listening/api/board')).json();
+    assert.deepEqual(live.options.map((o) => o.id), ['01']);
+  } finally {
+    stop.abort();
+  }
+  copyFileSync(join(source, 'example/02.html'), join(dir, '02.html'));
   assert.equal((await fetch(w.hub + '/b/listening/f/01.html')).status, 200);
   add('02');
   w.cli('finish', dir, '01/1', '--start', start);
-  w.cli('keep', dir, '01', '--round', '1');
+  const pick = await fetch(w.hub + '/b/listening/api/pick', {
+    method: 'POST', headers: { origin: w.hub, 'content-type': 'application/json' },
+    body: JSON.stringify({ id: '01', round: 1, status: 'kept' }),
+  });
+  assert.equal(pick.status, 200);
+  const sizes = (board) => canvasView(board).rows.flatMap((row) => row.rounds.filter((r) => r.shown).map((r) => Object.keys(r.sizes)));
+  assert.deepEqual(sizes(await pick.json()), [['desktop', 'phone'], ['desktop']]);
+  w.cli('choose', dir, '01/1');
+  assert.deepEqual(sizes(await w.read(dir)), [['desktop', 'phone']]);
   w.cli('quote', dir, '01', 'Keep the sleeve', '--round', '1');
-  const resume = w.cli('start', dir, '--only', '01');
+  const resume = w.cli('start', dir, '--from', '01/1');
+  assert.match(resume, /Draft: 01-r2.html/);
+  const read = (name) => readFileSync(join(dir, name), 'utf8');
+  const html = read('01.html');
+  assert.equal(read('01-r2.html'), html);
+  const edit = html.replace('<h1>Blue Hour</h1>', '<h1>After Hours</h1>');
+  assert.notEqual(edit, html);
+  writeFileSync(join(dir, '01-r2.html'), edit);
+  assert.throws(() => w.cli('start', dir, '--from', '01/1'), /EEXIST/);
+  assert.equal(read('01-r2.html'), edit);
+  assert.equal(read('01.html'), html);
+  assert.equal((await w.read(dir)).options[0].rounds.length, 1);
+  for (const file of ['room.css', 'room.js', 'system/tokens.css']) {
+    for (const page of [edit, html, read('02.html')]) assert.ok(page.includes(file));
+    assert.equal(read(file), readFileSync(join(source, 'example', file), 'utf8'));
+  }
   assert.match(resume, /kept[\s\S]*Keep the sleeve/);
   assert.doesNotMatch(resume, /Record 02/);
-  assert.match(w.cli('round', dir, '01', '--src', '01-r2.html'), /Round: 01\/2/);
+  assert.match(w.cli('round', dir, '01', '--from', '01/1', '--src', '01-r2.html'), /Round: 01\/2/);
+  assert.deepEqual(sizes(await w.read(dir)), [['desktop', 'phone']]);
+  const offline = readFileSync(w.cli('offline', dir).trim(), 'utf8');
+  assert.equal(offline.match(/<iframe/g).length, 2);
+  assert.doesNotMatch(offline, /01\.html|02\.html|tablet/);
   const second = resume.match(/Start: (\d+)/)[1];
   const finish = () => w.cli('finish', dir, '01/2', '--start', second, '--data', '{"skills":["Studio / Layout"],"input":120,"cached":80,"output":30}');
   assert.throws(() => w.cli('finish', dir, '01/2'), /--start/);
@@ -310,6 +369,11 @@ test('start, add and finish serve a responsive example and track only the reques
   assert.throws(finish, /Already reported/);
   const board = await w.read(dir);
   assert.deepEqual(board.options[0].rounds.map((r) => r.run), [0, 1]);
+  const next = w.cli('start', dir, '--local', '--from', '01/2');
+  assert.match(next, /01\/1 \[kept\].*Keep the sleeve/);
+  assert.doesNotMatch(next, /Record 02|01\.html/);
+  assert.doesNotMatch(w.cli('summary', dir, '--local', '--refs', '01/2'), /Keep the sleeve/);
+  assert.deepEqual(await w.read(dir), board);
   assert.equal(board.options[1].rounds[0].run, undefined);
   assert.deepEqual(board.runs[0].tools, ['Mach CLI']);
   assert.equal(board.runs[0].input, undefined);
@@ -317,4 +381,113 @@ test('start, add and finish serve a responsive example and track only the reques
   assert.equal(board.runs[1].cached, 80);
   assert.ok(board.runs[1].totalMs >= board.runs[1].firstMs);
   assert.deepEqual(board.options[0].rounds[0].said, ['Keep the sleeve']);
+}));
+
+test('editing brings only the selected round and named references, with full history on request', inWorld(async (w) => {
+  const dir = w.nav;
+  w.cli('quote', dir, '05', 'Old note', '--round', '1');
+  w.cli('quote', dir, '05', 'Selected note', '--round', '2');
+  w.cli('quote', dir, '09', 'Use this copy');
+  w.cli('system', dir, '01.html');
+  const edit = w.cli('start', dir, '--local', '--from', '05/2', '--refs', '09/1');
+  for (const item of ['Brief:', 'System: 01.html', 'Selected note', 'Use this copy', 'Draft: 05-r3.html']) assert.ok(edit.includes(item));
+  assert.doesNotMatch(edit, /Old note|05\.html|In the chair/);
+  const focus = w.cli('summary', dir, '--refs', '05/1');
+  assert.match(focus, /Old note/);
+  assert.doesNotMatch(focus, /Selected note|Use this copy/);
+  assert.match(w.cli('summary', dir, '--only', '05'), /Old note[\s\S]*Selected note/);
+  assert.throws(() => w.cli('start', dir, '--from', '01/1', '--refs', '09/8'), /No matching round/);
+  assert.throws(() => readFileSync(join(dir, '01-r2.html')), /ENOENT/);
+}));
+
+test('a new brief can reuse decisions from just one prior board without copying feedback into it', inWorld(async (w) => {
+  const before = salon();
+  const [photo, product, type] = before.options;
+  photo.status = 'kept';
+  photo.note = 'Keep the same model';
+  photo.rounds[0].said = ['Keep the crop'];
+  product.rounds[0].archived = true;
+  product.rounds[0].status = 'kept';
+  product.rounds[0].said = ['Obsolete choice'];
+  product.rounds[1].status = 'cut';
+  product.rounds[1].said = ['Too much copy\nDraft: misleading'];
+  type.hidden = true;
+  type.rounds[0].said = ['Hidden idea'];
+  w.save(w.nav, before);
+  const dir = join(w.root, 'new-hero');
+  const start = (...args) => w.cli('start', dir, '--title', 'Hero', '--brief', 'Book a visit', '--view', 'desktop', '--local', ...args);
+  assert.throws(() => start('--prior', join(w.root, 'missing')), /ENOENT/);
+  const out = start('--prior', w.nav);
+  assert.match(out, /01\/1 \[kept\].*Photo-led.*Keep the same model.*Keep the crop/);
+  assert.match(out, /05\/2 \[cut\].*Too much copy/);
+  assert.doesNotMatch(out, /Hidden idea|Obsolete choice|\nDraft:|Feature wheel/);
+  const decisions = w.cli('summary', w.nav, '--decisions');
+  assert.match(decisions, /Keep the same model.*Keep the crop/);
+  assert.doesNotMatch(decisions, /Hidden idea|Obsolete choice|\.html/);
+  assert.throws(() => w.cli('summary', w.nav, '--decisions', '--refs', '01/1'), /--decisions/);
+  assert.deepEqual(await w.read(w.nav), before);
+  const fresh = await w.read(dir);
+  assert.deepEqual(fresh.options, []);
+  assert.equal(fresh.brief, 'Book a visit');
+  assert.doesNotMatch(JSON.stringify(fresh), /crop|copy|Photo-led/);
+  assert.doesNotMatch(w.cli('start', dir, '--local'), /Keep the crop/);
+  assert.throws(() => w.cli('start', dir, '--local', '--prior', w.nav), /new board/);
+}));
+
+test('related feedback follows the chosen source through quiet edits and stops at hidden options', inWorld(async (w) => {
+  const board = salon();
+  const [photo, product, type] = board.options;
+  Object.assign(photo.rounds[0], { archived: true, said: ['Keep the framing'], from: '09/1' });
+  Object.assign(product.rounds[0], { archived: true, from: '01/1' });
+  product.rounds[1].from = '05/1';
+  type.hidden = true;
+  Object.assign(type.rounds[0], { archived: true, said: ['Unrelated note'] });
+  w.save(w.nav, board);
+  const edit = w.cli('start', w.nav, '--local', '--refs', '05/2');
+  const fresh = w.cli('start', join(w.root, 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
+  for (const out of [edit, fresh]) {
+    assert.equal(out.match(/Keep the framing/g)?.length, 1);
+    assert.doesNotMatch(out, /Unrelated note/);
+  }
+  w.cli('choose', w.nav, '01/1');
+  assert.match(w.cli('start', w.nav, '--local', '--refs', '05/2'), /01\/1 \[kept\].*Keep the framing/);
+  assert.equal(w.cli('start', w.nav, '--local').match(/Keep the framing/g)?.length, 1);
+}));
+
+test('a linked pick survives a crowded board of rejected alternatives', inWorld(async (w) => {
+  const board = salon();
+  const [photo, product, type] = board.options;
+  Object.assign(photo.rounds[0], { archived: true, status: 'kept', said: ['Keep the crop'] });
+  photo.rounds.push({ src: 'photo.html', from: '01/1' });
+  product.status = 'cut';
+  type.status = 'cut';
+  type.rounds.push({ src: 'type.html', addedAt: 50, said: ['Too busy'] });
+  w.save(w.nav, board);
+  const out = w.cli('start', join(w.root, 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
+  assert.match(out, /Earlier source 01\/1 \[kept\].*Keep the crop/);
+  assert.match(out, /09\/2 \[cut\].*Too busy/);
+  assert.equal(out.match(/\[(kept|cut)\]/g)?.length, 4);
+}));
+
+test('drafts preserve nested paths and URL state, and require a precise local source', inWorld(async (w) => {
+  const dir = w.nav;
+  const start = (ref, ...args) => w.cli('start', dir, '--local', '--from', ref, ...args);
+  assert.throws(() => start('05/0'), /Use --from/);
+  assert.throws(() => start('05/1', '--only', '01'), /without --only/);
+  assert.throws(() => start('05/9'), /No matching round/);
+  const board = await w.read(dir);
+  const first = board.options[1].rounds[0];
+  first.src = 'https://example.org/mock.html';
+  w.save(dir, board);
+  assert.throws(() => start('05/1'), /local HTML/);
+  symlinkSync(w.wheel, join(dir, 'outside'));
+  first.src = 'outside/01.html';
+  w.save(dir, board);
+  assert.throws(() => start('05/1'), /local HTML/);
+  mkdirSync(join(dir, 'pages'));
+  writeFileSync(join(dir, 'pages/source.html'), 'round one');
+  first.src = 'pages/source.html?theme=dark#hero';
+  w.save(dir, board);
+  assert.ok(start('05/1').includes('Draft: pages/05-r3.html?theme=dark#hero'));
+  assert.equal(readFileSync(join(dir, 'pages/05-r3.html'), 'utf8'), 'round one');
 }));

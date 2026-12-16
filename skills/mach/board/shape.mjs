@@ -2,6 +2,7 @@
 
 export const statuses = ['open', 'kept', 'cut'];
 export const sizesDefault = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
+const polishSizes = ['phone', 'desktop'];
 export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
 export const commentMax = 2000;
 export const tallest = 20000;
@@ -20,52 +21,69 @@ export const pageUrl = (src, base) => {
 // the option: kept meant its latest round, cut meant all of them.
 export const roundStatus = (o, i) => o.rounds[i].status ?? (o.status === 'cut' ? 'cut' : o.status === 'kept' && i === o.rounds.length - 1 ? 'kept' : 'open');
 
-// An option is kept when any round is, and cut when every round is.
+// Old boards and custom component sizes keep their original viewports.
+export const roundSizes = (board, o, i) => {
+  const sizes = board.sizes ?? sizesDefault;
+  const extra = board.polish;
+  const first = extra === 'phone' ? 'desktop' : 'phone';
+  if (!polishSizes.includes(extra) || !sizes[first] || sizes[extra]) return sizes;
+  if (roundStatus(o, i) !== 'kept' && !o.rounds[i].polish) return sizes;
+  return { ...sizes, [extra]: sizesDefault[extra] };
+};
+
+// History keeps its votes, but only current choices count toward the overview.
 export const optionStatus = (o) => {
-  const all = o.rounds.map((_, i) => roundStatus(o, i));
+  const all = o.rounds.flatMap((r, i) => r.archived ? [] : [roundStatus(o, i)]);
+  if (!all.length) return 'archived';
   if (all.includes('kept')) return 'kept';
   return all.every((status) => status === 'cut') ? 'cut' : 'open';
 };
 
 // QA follows the latest revision. The board cover favors the most recent pick.
-export const latestRound = (o) => o.rounds.findLastIndex((_, i) => roundStatus(o, i) !== 'cut');
+export const latestRound = (o) => o.rounds.findLastIndex((r, i) => !r.archived && roundStatus(o, i) !== 'cut');
 
 export const leadRound = (o) => {
-  const kept = o.rounds.findLastIndex((_, i) => roundStatus(o, i) === 'kept');
+  const kept = o.rounds.findLastIndex((r, i) => !r.archived && roundStatus(o, i) === 'kept');
   if (kept >= 0) return kept;
   const latest = latestRound(o);
-  return latest < 0 ? o.rounds.length - 1 : latest;
+  return latest < 0 ? o.rounds.findLastIndex((r) => !r.archived) : latest;
 };
+
+// A tweak stays in its source's position. Round numbers and saved links never move.
+export const orderedRounds = (o) => o.rounds.map((round, index) => ({ round, index }))
+  .sort((a, b) => (a.round.slot ?? a.index + 1) - (b.round.slot ?? b.index + 1));
 
 // What the canvas shows for a board: its rows, each round with its pick and
 // whether it is on the canvas, and the counts for the bar. `showCut` puts cut
 // rounds back; `unfolded` holds the ids of options whose earlier rounds are open.
-export const canvasView = (board, { showCut = false, unfolded = new Set() } = {}) => {
+export const canvasView = (board, { showCut = false, unfolded = new Set(), reveal } = {}) => {
   const options = board.options.filter((o) => !o.hidden);
-  const picks = options.map((o) => o.rounds.map((_, i) => roundStatus(o, i)));
   const counts = { open: 0, kept: 0, cut: 0 };
-  for (const status of picks.flat()) counts[status] += 1;
-  // Past 12 rounds on the canvas, an option folds down to its kept rounds and its newest.
-  const folds = counts.open + counts.kept > 12;
-  const rows = options.map((o, n) => {
-    const all = picks[n];
-    const newest = all.findLastIndex((status) => status !== 'cut');
-    const early = (status, i) => folds && status === 'open' && i !== newest;
-    const open = unfolded.has(o.id);
-    return {
-      option: o,
-      shown: showCut || newest >= 0,
-      early: all.filter(early).length,
-      unfolded: open,
-      rounds: o.rounds.map((round, i) => ({
-        round,
-        n: i + 1,
-        status: all[i],
-        shown: (all[i] !== 'cut' || showCut) && (open || !early(all[i], i)),
-      })),
-    };
+  for (const o of options) o.rounds.forEach((r, i) => {
+    if (!r.archived) counts[roundStatus(o, i)] += 1;
   });
-  return { rows, counts };
+  // The old size threshold only folds ungrouped rounds. Never split a comparison.
+  const folds = counts.open + counts.kept > 12;
+  let revealed = null;
+  const rows = options.map((o) => {
+    const newest = latestRound(o);
+    const open = unfolded.has(o.id);
+    let early = 0;
+    const rounds = orderedRounds(o).map(({ round, index: i }) => {
+      const n = i + 1;
+      const status = roundStatus(o, i);
+      const earlier = round.archived || (folds && !round.group && status === 'open' && i !== newest);
+      if (earlier) early++;
+      let shown = earlier ? open : status !== 'cut' || showCut;
+      if (!shown && reveal === `${o.id}/${n}`) {
+        revealed = reveal;
+        shown = true;
+      }
+      return { round, n, status, shown, sizes: shown ? roundSizes(board, o, i) : undefined };
+    });
+    return { option: o, shown: rounds.some((r) => r.shown), early, unfolded: open, rounds };
+  });
+  return { rows, counts, revealed };
 };
 
 // Writes each round's status onto the round, so an old board converts on its first pick.
@@ -99,6 +117,7 @@ export const problems = (board, exists) => {
   if (typeof board.title !== 'string' || board.title === '') out.push('title is missing');
   if (typeof board.brief !== 'string' || board.brief === '') out.push('brief is missing');
   if (board.system !== undefined && !validSystem(board.system, exists)) out.push(`Invalid system file: ${board.system}`);
+  if (board.polish !== undefined && !polishSizes.includes(board.polish)) out.push('polish must be phone or desktop');
   if (board.sizes !== undefined && Object.keys(board.sizes).length === 0) out.push('sizes is empty');
   for (const [name, size] of Object.entries(board.sizes ?? {})) {
     const ok = Array.isArray(size) && size.length === 2 && size.every((n) => Number.isInteger(n) && n >= 40 && n <= largest);
@@ -126,6 +145,15 @@ export const problems = (board, exists) => {
     }
     const sources = new Map();
     o.rounds.forEach((r, i) => {
+      if (r.from !== undefined) {
+        const base = resolveRound(board, r.from);
+        if (!base || (base.option === o && base.index >= i)) out.push(`${at}, round ${i + 1}: invalid source round`);
+      }
+      if (r.group !== undefined && !validGroup(r.group)) out.push(`${at}, round ${i + 1}: invalid comparison ID`);
+      if (r.slot !== undefined && (!Number.isInteger(r.slot) || r.slot < 1 || r.slot > i)) out.push(`${at}, round ${i + 1}: invalid original position`);
+      for (const key of ['polish', 'archived']) {
+        if (r[key] !== undefined && typeof r[key] !== 'boolean') out.push(`${at}, round ${i + 1}: ${key} must be true or false`);
+      }
       if (r.run !== undefined && (!Number.isInteger(r.run) || !board.runs?.[r.run])) out.push(`${at}, round ${i + 1}: missing run`);
       const quotes = r.said ?? [];
       if (!Array.isArray(quotes) || quotes.some((q) => typeof q !== 'string' || q === '')) out.push(`${at}, round ${i + 1}: said must be a list of quotes`);
@@ -154,6 +182,15 @@ const srcProblem = (src, exists, used) => {
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const find = (board, id) => board.options.find((o) => o.id === id);
+const validGroup = (group) => typeof group === 'string' && idPattern.test(group);
+
+export const resolveRound = (board, ref) => {
+  const [id, n, extra] = typeof ref === 'string' ? ref.split('/') : [];
+  if (extra !== undefined || !/^[1-9]\d*$/.test(n)) return;
+  const option = find(board, id);
+  const round = option?.rounds?.[n - 1];
+  if (round) return { option, round, index: n - 1 };
+};
 
 const lists = ['skills', 'agents', 'tools', 'guides', 'passed', 'failed', 'skipped'];
 const counts = ['firstMs', 'allMs', 'totalMs', 'input', 'cached', 'output', 'buildTokens'];
@@ -184,9 +221,8 @@ const report = (board, { refs, start, data }, exists) => {
   if (!Array.isArray(refs) || !refs.length || new Set(refs).size !== refs.length) return 'Name each round once, e.g. 01/1,02/1';
   const rounds = [];
   for (const ref of refs) {
-    const [id, n, extra] = typeof ref === 'string' ? ref.split('/') : [];
-    const round = find(board, id)?.rounds[n - 1];
-    if (extra !== undefined || !/^[1-9]\d*$/.test(n) || !round) return `No round ${ref}`;
+    const round = resolveRound(board, ref)?.round;
+    if (!round) return `No round ${ref}`;
     if (round.run !== undefined) return `Already reported: ${ref}`;
     rounds.push(round);
   }
@@ -205,6 +241,31 @@ const report = (board, { refs, start, data }, exists) => {
   board.runs ??= [];
   for (const r of rounds) r.run = board.runs.length;
   board.runs.push(run);
+  return null;
+};
+
+// A revision takes its source's place. A fresh group starts a separate comparison,
+// even when two batches branch from the same source.
+const appendRound = (board, option, { src, note, from, group }, exists) => {
+  const why = srcProblem(src, exists, option.rounds.findIndex((r) => r.src === src) + 1);
+  if (why) return why;
+  if (group !== undefined && !validGroup(group)) return 'Use a short comparison ID such as the start timestamp.';
+  const next = { src, note: text(note), status: 'open', addedAt: Date.now() };
+  if (group) next.group = group;
+  if (from !== undefined) {
+    const base = resolveRound(board, from);
+    if (!base) return `No round ${from}`;
+    if (option.rounds.length && base.option !== option) return 'Revise a round of the same option.';
+    next.from = from;
+    if (!group && base.option === option) {
+      next.slot = base.round.slot ?? base.index + 1;
+      if (base.round.group) next.group = base.round.group;
+      if (board.polish && (base.round.polish || roundStatus(option, base.index) === 'kept')) next.polish = true;
+    }
+    base.round.archived = true;
+  }
+  settle(option);
+  option.rounds.push(next);
   return null;
 };
 
@@ -248,25 +309,40 @@ export const edits = {
     return null;
   },
 
-  add: (board, { id, name, axis, src, note }, exists) => {
+  choose: (board, { ref }) => {
+    const chosen = resolveRound(board, ref);
+    if (!chosen) return `No round ${ref}`;
+    const { option, round, index } = chosen;
+    if (round.group) {
+      for (const o of board.options) {
+        for (const r of o.rounds) if (r.group === round.group && r !== round) r.archived = true;
+      }
+    }
+    delete round.archived;
+    return edits.pick(board, { id: option.id, round: index + 1, status: 'kept' });
+  },
+
+  tablet: (board) => {
+    if (board.sizes) board.sizes.tablet ??= sizesDefault.tablet;
+    return null;
+  },
+
+  add: (board, { id, name, axis, ...input }, exists) => {
     if (typeof id !== 'string' || !idPattern.test(id)) return 'id must be a short string such as "01"';
     if (find(board, id)) return `Option ${id} already exists`;
     if (text(name) === '') return 'name is missing';
     if (text(axis) === '') return 'axis is missing';
-    const why = srcProblem(src, exists);
+    const option = { id, name: text(name), axis: text(axis), note: '', rounds: [] };
+    const why = appendRound(board, option, input, exists);
     if (why) return why;
-    board.options.push({ id, name: text(name), axis: text(axis), note: '', rounds: [{ src, note: text(note), status: 'open', addedAt: Date.now() }] });
+    board.options.push(option);
     return null;
   },
 
-  round: (board, { id, src, note }, exists) => {
+  round: (board, { id, ...input }, exists) => {
     const o = find(board, id);
     if (!o) return `No option ${id}`;
-    const why = srcProblem(src, exists, o.rounds.findIndex((r) => r.src === src) + 1);
-    if (why) return why;
-    settle(o);
-    o.rounds.push({ src, note: text(note), status: 'open', addedAt: Date.now() });
-    return null;
+    return appendRound(board, o, input, exists);
   },
 
   note: (board, { id, text: words }) => {

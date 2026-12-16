@@ -43,7 +43,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     timer = setTimeout(() => {
       timer = 0;
       sweep();
-    }, 200);
+    }, moving ? 64 : 200);
   };
 
   // Full pages stretches frames on the canvas, never thumbnails.
@@ -218,10 +218,8 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     soon();
   });
 
-  // Once the canvas is still: one read of every frame's place, then each frame
-  // takes the level plan gives it.
+  // Sample visibility during gestures without starting playback until rest.
   const sweep = () => {
-    if (moving) return;
     const p = (pane ?? document.documentElement).getBoundingClientRect();
     const cx = p.left + p.width / 2;
     const cy = p.top + p.height / 2;
@@ -249,13 +247,12 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     })));
     let wait = Infinity;
     for (const [i, rec] of list.entries()) {
-      const level = levels[i];
+      const level = moving && levels[i] === 'awake' ? 'asleep' : levels[i];
       if (level === 'none') pageOff(rec);
       else pageOn(rec);
-      if (level === 'live' || level === 'awake') {
-        play(rec);
-        rec.since = now;
-      } else pause(rec);
+      if (rec.seen) rec.since = now;
+      if (level === 'live' || level === 'awake') play(rec);
+      else if (!rec.asleep) pause(rec);
       rec.level = level;
       if (rec.box.dataset.level !== level) rec.box.dataset.level = level;
       if (!rec.seen && rec.frame) wait = Math.min(wait, linger - (now - rec.since));
@@ -333,13 +330,17 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
 
     placed: (now, fitted) => {
       if (!now) {
+        const stopped = moving;
         moving = false;
         clearTimeout(timer);
         timer = 0;
-        return !looked || fitted ? sweep() : soon();
+        return stopped || !looked || fitted ? sweep() : soon();
       }
-      if (moving) return;
+      if (moving) return soon();
       moving = true;
+      clearTimeout(timer);
+      timer = 0;
+      soon();
       for (const rec of recs.values()) if (rec !== live) pause(rec);
     },
 

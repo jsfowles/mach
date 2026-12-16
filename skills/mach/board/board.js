@@ -3,7 +3,7 @@ import { createCamera } from './camera.js';
 import { el } from './dom.js';
 import { createFrames } from './frames.js';
 import { drawRows, panelOf, selectPanel, whereIs } from './rows.js';
-import { canvasView, commentMax, flaw, roundStatus, sizesDefault } from './shape.mjs';
+import { canvasView, commentMax, flaw, roundStatus } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
@@ -28,6 +28,7 @@ let sel = null;
 let target = null;
 let side = null;
 let showCut = false;
+let linked = null;
 const unfolded = new Set();
 let full = localStorage.getItem('mock-board-full') === 'yes';
 let offline = false;
@@ -74,13 +75,10 @@ const focus = (id, round) => {
   const o = option(id);
   if (!o?.rounds[round - 1]) return;
   frames.leave();
-  const cut = roundStatus(o, round - 1) === 'cut';
-  const expand = !unfolded.has(id) || (cut && !showCut);
-  if (cut) showCut = true;
-  unfolded.add(id);
+  const expand = linked || !panelOf(world, id, round);
   sel = id;
   target = round;
-  if (expand) draw();
+  if (expand) draw(`${id}/${round}`);
   else drawSelection();
   drawSide();
   cam.focus(panelOf(world, id, round), right());
@@ -89,6 +87,7 @@ const focus = (id, round) => {
 const followLink = () => {
   const [id, round, panel] = location.hash.slice(1).split('/');
   if (location.hash === '#behind' && board?.runs?.length) {
+    linked = null;
     sel = target = null;
     side = 'behind';
     draw();
@@ -103,7 +102,7 @@ const followLink = () => {
   }
   const item = board && option(key)?.rounds[round - 1];
   if (!item) {
-    if (side === 'behind') select(null);
+    if (linked || side === 'behind') select(null);
     return;
   }
   if (side === 'behind') side = null;
@@ -116,6 +115,7 @@ window.addEventListener('hashchange', followLink);
 const fit = () => cam.fit(right());
 const showAll = () => {
   frames.leave();
+  if (linked) select(null);
   fit();
 };
 
@@ -229,7 +229,10 @@ const select = (id, round = null) => {
   if (id === null) side = null;
   const suffix = side === 'behind' ? '/behind' : '';
   history.replaceState(null, '', id !== null && round ? linkTo(id, round) + suffix : location.pathname);
-  drawSelection();
+  if (linked && linked !== `${id}/${round}`) {
+    linked = null;
+    draw();
+  } else drawSelection();
   drawSide();
 };
 
@@ -279,6 +282,7 @@ world.addEventListener('click', (e) => {
     return;
   }
   if (hit.dataset.act === 'fold') {
+    linked = null;
     if (!unfolded.delete(id)) unfolded.add(id);
     draw();
     return stretched();
@@ -294,6 +298,7 @@ const drawTally = (counts) => {
   const cuts = el('button', { type: 'button', 'aria-pressed': String(showCut), text: `${counts.cut} cut` });
   cuts.setAttribute('aria-label', `${counts.cut} cut. ${showCut ? 'Hide them' : 'Show them'}`);
   cuts.addEventListener('click', () => {
+    linked = null;
     showCut = !showCut;
     hideToast();
     draw();
@@ -312,10 +317,11 @@ const drawSelection = () => {
 
 // Draws the board as it stands: which rounds are on the canvas, the words and
 // picks on them, and the counts in the bar.
-const draw = () => {
+const draw = (revealRound = linked) => {
   if (!board) return;
-  const view = canvasView(board, { showCut, unfolded });
-  drawRows(world, view, Object.entries(board.sizes ?? sizesDefault), reviewOrigin, frames);
+  const view = canvasView(board, { showCut, unfolded, reveal: revealRound });
+  linked = view.revealed;
+  drawRows(world, view, reviewOrigin, frames);
   reportButton.hidden = !board.runs?.length;
   drawSelection();
   drawTally(view.counts);

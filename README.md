@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Generate mocks at Mach speed.</strong><br>
-  Compare live mockups side by side on phone, tablet and desktop.
+  Compare live mockups side by side. Keep the ones you like.
 </p>
 
 <p align="center">
@@ -36,12 +36,16 @@ Start a new chat and try this prompt.
 
 Open the **Board** link in your browser. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
 
+On your first project, pick desktop, mobile or both. Mach remembers. **Keep** brings up the other size for that design. Ask for tablet whenever you need it.
+
 <details>
 <summary><strong>Prompts to try next</strong></summary>
 
 **Revise the demo**
 
-> Use Mach to read my comments and make a new round beside the version I kept.
+> Go with 02 and make the headline shorter. Keep the photo.
+
+Small edits stay in one spot. Open **+N earlier** to see past versions.
 
 **Explore your own project**
 

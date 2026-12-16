@@ -26,6 +26,15 @@ const saveJson = (file, data) => {
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(tmp, file);
 };
+
+const viewFile = join(home, 'view.json');
+export const startingViews = ['desktop', 'mobile', 'both'];
+export const savedView = () => {
+  const view = readJson(viewFile, null)?.view;
+  return startingViews.includes(view) ? view : undefined;
+};
+export const saveView = (view) => saveJson(viewFile, { view });
+
 const updateFile = join(home, 'update.json');
 const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * 86400000;
 const cached = () => readJson(updateFile, null) ?? {};

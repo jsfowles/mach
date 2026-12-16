@@ -8,7 +8,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardBuild } from '../manifest.mjs';
 import { boardLink, boards, home, hub, origin, place, register, stamp, stampFile } from './registry.mjs';
-import { edits, flaw, leadRound, optionStatus, roundStatus, safeRel, sizesDefault } from './shape.mjs';
+import { edits, flaw, leadRound, optionStatus, roundSizes, roundStatus, safeRel, sizesDefault } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -108,7 +108,7 @@ const body = (req) =>
 
 // mock.mjs sends these through the hub while it runs, so its writes queue
 // behind the reviewer's picks and comments instead of racing them.
-const agentEdits = ['status', 'add', 'round', 'comment', 'note', 'brief', 'system', 'hide', 'report'];
+const agentEdits = ['status', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report'];
 const edit = (board, { op, ...input }, exists) => (agentEdits.includes(op) ? edits[op](board, input, exists) : `Unknown edit ${op}`);
 
 
@@ -219,14 +219,15 @@ const card = async ({ id, dir }, shared) => {
     const board = shared ? preview(data) : data;
     const why = flaw(board);
     if (why) throw new Error(why);
-    const options = board.options.filter((o) => !o.hidden);
+    const options = board.options.filter((o) => !o.hidden && optionStatus(o) !== 'archived');
     const front = options.find((o) => optionStatus(o) === 'kept') ?? options.find((o) => optionStatus(o) !== 'cut') ?? options[0];
-    const sizes = Object.values(board.sizes ?? sizesDefault);
+    const lead = front && leadRound(front);
+    const sizes = Object.values(front ? roundSizes(board, front, lead) : board.sizes ?? sizesDefault);
     return {
       ...base,
       title: board.title ?? id,
       brief: board.brief ?? '',
-      cover: front ? front.rounds[leadRound(front)].src : '',
+      cover: front ? front.rounds[lead].src : '',
       size: sizes.reduce((wide, size) => (size[0] > wide[0] ? size : wide)),
       options: options.length,
       kept: options.filter((o) => optionStatus(o) === 'kept').length,
@@ -270,11 +271,13 @@ const shellFiles = [
 ];
 
 // GET and save responses expose the same review fields.
-const preview = ({ title, sizes, options }) => ({
-  title, sizes,
+const preview = ({ title, sizes, polish, options }) => ({
+  title, sizes, polish,
   options: options.filter((o) => !o.hidden).map((o) => ({
     id: o.id, name: o.name, axis: o.axis,
-    rounds: o.rounds.map(({ src, note, said }, i) => ({ src, note, said, status: roundStatus(o, i) })),
+    rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot }, i) => ({
+      src, note, said, polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
+    })),
   })),
 });
 

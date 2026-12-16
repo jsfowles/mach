@@ -8,7 +8,7 @@ Follow the Visualize plugin's `mockups.md` for the carousel, Tweak helper and wi
 
 ## Save each revision
 
-Use the same board folder, brief and CLI as in SKILL.md. Save each new fragment under a fresh name such as `inline-01.html`, then `inline-02.html`. Point each included option's new round at that fragment with `add` or `round`. Leave earlier files intact so past picks keep their original content.
+Use the same board folder, brief and CLI as in SKILL.md. Save each new fragment under a fresh name such as `inline-01.html`, then `inline-02.html`. Point each option at it with `add --group "$T"` for alternatives or `round --from ID/N` for a tweak. Leave earlier files intact so past picks keep their original content.
 
 Use `start` with `--local` and `finish` once per batch. Skip serving, links and canvas controls. Show the widget with IDs, tradeoffs, a recommendation and any gaps. If the widget fails to render, split the variants into separate HTML files and follow the board checks and handoff.
 

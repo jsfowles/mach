@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 const inspect = (path) => lstatSync(path, { throwIfNoEntry: false });
 const usage = 'Usage: brand [name | init <name> [files...] | use <name>]';
@@ -22,6 +22,32 @@ const projectRoot = () => {
 };
 
 const projectHosts = (root) => ['.agents', '.claude', '.codex'].map((dir) => join(root, dir));
+
+// Names are hints for the agent. Only an explicit choice selects a guide.
+const candidates = (root) => {
+  const names = new Set();
+  for (const host of projectHosts(root)) {
+    const dir = join(host, 'skills');
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const name = entry.name;
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      if (name.length > 64 || !/^([a-z0-9]+-)*(brand|design|marketing)$/.test(name)) continue;
+      try {
+        if (statSync(join(dir, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile()) names.add(name);
+      } catch {
+        // A broken link should not hide other candidates.
+      }
+      if (names.size === 6) return [...names];
+    }
+  }
+  return [...names];
+};
 
 // Only compare separate copies. Two identical entry files can load different design rules.
 const sameGuides = (paths) => {
@@ -135,6 +161,30 @@ const makeSkill = (root, name, sources) => {
   return path;
 };
 
+export const sections = (guide) => {
+  if (!isAbsolute(guide)) return;
+  const text = readFileSync(guide, 'utf8');
+  if (text.length < 3000) return;
+  const lines = text.split(/\r?\n/);
+  const headings = [];
+  let fence;
+  lines.forEach((line, i) => {
+    if (fence) {
+      if (fence.test(line)) fence = null;
+      return;
+    }
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (marker) fence = new RegExp('^ {0,3}' + marker[0] + '{' + marker.length + ',}\\s*$');
+    const title = line.match(/^##\s+(.+)/)?.[1];
+    if (title) headings.push({ title: title.slice(0, 50), start: i + 1 });
+  });
+  if (!headings.length) return;
+  const ranges = headings.map(({ title, start }, i) =>
+    start + '-' + ((headings[i + 1]?.start ?? lines.length + 1) - 1) + ' ' + title);
+  if (headings[0].start > 1) ranges.unshift('1-' + (headings[0].start - 1) + ' Intro');
+  return ranges.slice(0, 16).join(' | ') + (ranges.length > 16 ? ' | …' : '');
+};
+
 export const brand = (args) => {
   const [action, value, ...files] = args;
   const save = action === 'use' || action === 'init';
@@ -144,7 +194,11 @@ export const brand = (args) => {
   const pin = join(root, '.mach', 'brand');
   const entry = inspect(pin);
   if (entry && (!entry.isFile() || entry.nlink !== 1 || entry.size > 128)) throw new Error(`Invalid project selection: ${pin}`);
-  if (!action && !entry) return 'No project brand selected. Use a matching brand skill first, then Impeccable if available, otherwise Mach’s design guide.';
+  if (!action && !entry) {
+    const names = candidates(root);
+    const hint = names.length ? ' Project candidates (verify fit): ' + names.join(', ') + '.' : '';
+    return 'No project brand selected.' + hint + ' Use a matching brand skill first, then Impeccable if available, otherwise Mach’s design guide.';
+  }
   const name = validName(save ? value : action ?? readFileSync(pin, 'utf8').trim());
   if (!save) return find(root, name);
   if (root === homedir() || root === dirname(root)) throw new Error('Run brand setup inside a project.');

@@ -4,4 +4,6 @@ Use [explore](explore.md) for new options. For an existing option use [iterate](
 
 ## Motion checks
 
-Describe the trigger, the one change the viewer should notice and the ending. For comparisons hold the content and trigger constant. Make motion replayable. On interruption cancel or reset the active timeline instead of stacking it. Preserve a meaningful static state and functional feedback under reduced motion. Do not present a static image as interactive.
+Use the requested trigger and ending in every option. When one event sets another’s timing, drive both from the same progress. If text should finish as a dot arrives, check the final text state at the dot’s arrival. Keep content fixed and vary the motion itself.
+
+Make motion replayable. Cancel or reset interrupted timelines. Preserve a meaningful static state and functional feedback under reduced motion. Do not present a static image as interactive.

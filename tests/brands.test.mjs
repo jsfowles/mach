@@ -220,6 +220,27 @@ echo '${JSON.stringify(result)}'
   assert.equal(brand(), project);
 });
 
+test('unselected projects surface local design candidates without loading or selecting them', (t) => {
+  const { project, local, pin, brand, cli, run, env } = setup(t);
+  env.MACH_NO_UPDATE_CHECK = '1';
+  put(join(local, 'room-design/SKILL.md'), 'Private rules');
+  put(join(project, '.claude/skills/room-marketing/SKILL.md'), 'Other rules');
+  put(join(local, 'installer/SKILL.md'), 'Unrelated');
+  put(join(local, 'empty-design/README.md'), 'No skill');
+  const dir = join(project, '.mocks', 'room');
+  const start = (...args) => run(project, cli, 'start', dir, '--local', ...args);
+  const out = start('--title', 'Room', '--brief', 'Choose a seat', '--view', 'desktop');
+  assert.match(out, /No project brand selected/);
+  assert.match(out, /room-design/);
+  assert.match(out, /room-marketing/);
+  assert.doesNotMatch(out, /Private rules|Other rules|installer|empty-design/);
+  assert.doesNotMatch(start('--no-brand'), /room-design|room-marketing/);
+  assert.doesNotMatch(start('--brand', 'room-design'), /room-marketing/);
+  assert.ok(!existsSync(pin));
+  brand('use', 'room-marketing');
+  assert.doesNotMatch(start(), /room-design/);
+});
+
 test('start uses the selected design skill without changing it or overwriting an existing board', (t) => {
   const { project, pin, local, run, cli, brand, env } = setup(t);
   env.MACH_NO_UPDATE_CHECK = '1';
@@ -227,8 +248,12 @@ test('start uses the selected design skill without changing it or overwriting an
   brand('use', 'room-design');
   const dir = join(project, '.mocks', 'room');
   const start = (...args) => run(project, cli, 'start', dir, '--local', ...args);
-  assert.match(start('--title', 'Room', '--brief', 'Choose a seat'), /room-design\/SKILL.md/);
+  assert.match(start('--title', 'Room', '--brief', 'Choose a seat', '--view', 'desktop'), /room-design\/SKILL.md/);
   assert.equal(read(guide), example);
+  put(guide, ['# Room', 'Always follow these rules', '## Layout', 'a'.repeat(3100), '```md', '## Sample', '```', '## Motion', 'Timing'].join('\n'));
+  const indexed = start();
+  assert.ok(indexed.includes('Sections: 1-2 Intro | 3-7 Layout | 8-9 Motion'));
+  assert.doesNotMatch(indexed, /Sample|aaaaaa|Timing/);
   assert.ok(!existsSync(join(dir, 'system')));
   assert.throws(() => start('--title', 'Replace', '--brief', 'Overwrite'), /already exists/);
   assert.match(start('--no-brand'), /Choose a seat/);

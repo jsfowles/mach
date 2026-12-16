@@ -3,15 +3,16 @@
   "title": "Listening Room · Example",
   "brief": "Help a first-time visitor decide whether to reserve a seat at a vinyl listening night. Try each layout, keep a round and leave a comment. Reservations are simulated.",
   "system": "system/tokens.css",
-  "sizes": { "phone": [390, 844], "tablet": [820, 1180], "desktop": [1440, 900] },
+  "sizes": { "desktop": [1440, 900] },
+  "polish": "phone",
   "options": [
     {
       "id": "01",
       "name": "The invitation",
       "axis": "Lead with what to expect. Put the time next to the reservation.",
       "rounds": [
-        { "src": "01.html", "note": "Start with the music.", "status": "open", "said": ["When should I arrive?"] },
-        { "src": "01-r2.html", "note": "Show doors and start time separately.", "status": "open" }
+        { "src": "01.html", "group": "demo", "note": "Start with the music.", "status": "open", "said": ["When should I arrive?"] },
+        { "src": "01-r2.html", "group": "demo", "note": "Show doors and start time separately.", "status": "open" }
       ]
     },
     {
@@ -19,7 +20,7 @@
       "name": "The poster",
       "axis": "Lead with the record sleeve and let the artwork set the mood.",
       "rounds": [
-        { "src": "02.html", "note": "A graphic poster for the same event.", "status": "open" }
+        { "src": "02.html", "group": "demo", "note": "A graphic poster for the same event.", "status": "open" }
       ]
     }
   ],
