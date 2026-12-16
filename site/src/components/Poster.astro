@@ -21,7 +21,6 @@ const art = prints[posters[index].name].replaceAll(
   {...attrs}
   class:list={["poster", "p" + index, { revision }]}
   data-place={location === "stack" ? index : undefined}
-  hidden={revision}
   set:html={art}
 />
 <style lang="scss">

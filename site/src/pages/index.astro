@@ -105,21 +105,26 @@ import "../styles/base.scss";
             </figure>
           ))}
         </div>
-        <output aria-live="polite">You can keep more than one.</output>
+        <output aria-live="polite">Use Keep to mark your favorites.</output>
       </section>
-      <section class="compare">
-        <div>
-          <small>Example / {posters[0].name}</small>
-          <h2>Try a new palette.</h2>
-          <p>“{posters[0].request}”</p>
-          <button class="round" aria-expanded="false">
-            Show round 2 →
-          </button>
+      <section class="compare" id="palette">
+        <div class="request">
+          <h2>Try a change. Keep the original.</h2>
+          <p>
+            Leave a comment on a mockup and ask your agent to make the change.
+            Mach puts the new version right next to the first one.
+          </p>
+          <small>Example comment on {posters[0].name}</small>
+          <blockquote>“{posters[0].request}”</blockquote>
         </div>
-        <div class="pair">
+        <figure>
+          <figcaption class="label">Round 1 · Original</figcaption>
           <Poster index={0} location="original" />
+        </figure>
+        <figure>
+          <figcaption class="label">Round 2 · Revised</figcaption>
           <Poster index={0} location="revision" />
-        </div>
+        </figure>
       </section>
       <section class="end">
         <div>
@@ -127,10 +132,6 @@ import "../styles/base.scss";
           <h2>Compare every round.</h2>
         </div>
         <div>
-          <p>
-            Leave a comment right on the design. Ask your agent to try the
-            change and you’ll see the new version alongside the original.
-          </p>
           <p>
             Every round stays on the board. Go back to any version and try it at
             phone, tablet, and desktop sizes.

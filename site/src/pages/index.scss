@@ -243,40 +243,39 @@ footer img {
 
 .compare {
   display: grid;
-  grid-template-columns: 2fr 3fr;
-  align-items: center;
-  gap: 5vw;
-  padding: 6vw var(--pad);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.4vw;
+  padding: clamp(48px, 5vw, 108px) var(--pad);
 }
-.compare small {
-  color: var(--accent);
-  margin-bottom: 18px;
+.compare figcaption {
+  border-top: 1px solid var(--seam);
+  padding-block: 14px 22px;
+}
+.request {
+  align-self: center;
+  max-width: 28rem;
 }
 .compare h2 {
-  margin: 28px 0 18px;
+  font-size: clamp(2rem, 3.15vw, 3.5rem);
+  margin-bottom: 20px;
 }
-.compare button {
-  font-weight: 500;
-  border-bottom: 1px solid;
-  padding: 12px 0;
-  margin-top: 20px;
+.request small {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--seam);
+  color: var(--accent);
 }
-
-.pair {
-  display: flex;
-  align-items: start;
-  gap: 14px;
+.request blockquote {
+  margin: 10px 0 0;
+  font-size: clamp(1.125rem, 1.55vw, 1.5rem);
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
 }
-.pair :global([hidden]) {
-  display: none;
-}
-.pair .poster {
-  margin: auto;
-  width: 48%;
-  flex: none;
-}
-.compare .round {
-  min-height: 44px;
+.compare .revision > .poster {
+  position: absolute;
+  inset: 0;
+  box-shadow: none;
 }
 
 .end {
@@ -286,9 +285,6 @@ footer img {
   grid-template-columns: 1fr 1fr;
   align-items: start;
   gap: 32px;
-}
-.end p + p {
-  margin-top: 18px;
 }
 .end a {
   font-weight: 500;
@@ -338,21 +334,29 @@ footer img {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 960px) {
   .compare {
-    grid-template-columns: 1fr;
-    gap: 30px;
-    padding-block: 42px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 16px;
   }
+  .request {
+    grid-column: 1 / -1;
+    max-width: 42rem;
+  }
+  .compare h2 {
+    max-width: 28ch;
+    font-size: clamp(1.875rem, 5vw, 2.5rem);
+    margin-bottom: 24px;
+  }
+  .compare figcaption {
+    font-size: 0.6875rem;
+    padding-block: 12px;
+  }
+}
+
+@media (max-width: 800px) {
   .demo h2 {
     margin: 28px 0;
-  }
-  .pair .poster {
-    width: calc(50% - 7px);
-  }
-  .pair .poster:has(+ :global([hidden])) {
-    width: 65%;
-    max-width: 320px;
   }
 }
 
@@ -452,15 +456,13 @@ footer img {
     scale: 0.96;
   }
   nav a:not(:first-child),
-  footer a,
-  .round {
+  footer a {
     background: linear-gradient(currentColor, currentColor) left 85% / 0 1px
       no-repeat;
     transition: background-size 0.28s;
   }
   nav a:not(:first-child):hover,
-  footer a:hover,
-  .round:hover {
+  footer a:hover {
     background-size: 100% 1px;
     text-decoration: none;
   }

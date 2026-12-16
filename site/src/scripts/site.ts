@@ -74,7 +74,7 @@ motion.addEventListener("change", smooth);
 void smooth();
 
 initCarousel(motion);
-initComparison();
+initComparison(motion);
 
 many(".install").forEach((button) => {
   button.addEventListener("click", async () => {
