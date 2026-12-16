@@ -95,8 +95,22 @@ const focusRow = (id) => {
   draw();
   drawSide();
   const row = rowOf(world, id);
-  if (row && !row.hidden) cam.focus(row, right());
+  if (row && !row.hidden) cam.focus(rowBox(row), right());
 };
+
+// Every row stretches to the widest one, so fit what this row shows: from its
+// name down through its rounds, as wide as those rounds reach.
+const rowBox = (row) => ({
+  getBoundingClientRect: () => {
+    const rounds = [...row.querySelectorAll('.rounds > .round')].map((r) => r.getBoundingClientRect()).filter((r) => r.width);
+    const head = row.querySelector('.opt').getBoundingClientRect();
+    if (!rounds.length) return head;
+    const left = Math.min(...rounds.map((r) => r.left));
+    const right = Math.max(...rounds.map((r) => r.right));
+    const bottom = Math.max(...rounds.map((r) => r.bottom));
+    return { left, right, top: head.top, bottom, width: right - left, height: bottom - head.top };
+  },
+});
 
 // The hash names the spot. A link that lost its hash on the way, through a
 // sign-in, still has it in ?at=.
