@@ -142,6 +142,7 @@ Explain the core controls on first use and the rest when needed.
 - **Open page ↗** on a round opens that round's file alone in a new tab.
 - **Copy link** on a round zooms to it and copies its address, which ends in `#<id>/<round>`, such as `#05/2`. Opening that address lands on that round. Give the reviewer such a link when you point them at one round.
 - **Copy link** beside a row's name zooms to that row and copies its address, which ends in `#<id>`, such as `#05`. Opening that address lands on the row's current rounds. It works on shared boards too.
+- Copied links also carry the spot as `?at=05/2`, so it survives a shared host's sign-in, which drops the `#` part.
 
 ## Frames on a dev server
 

@@ -98,8 +98,12 @@ const focusRow = (id) => {
   if (row && !row.hidden) cam.focus(row, right());
 };
 
+// The hash names the spot. A link that lost its hash on the way, through a
+// sign-in, still has it in ?at=.
+const linkSpot = () => location.hash.slice(1) || new URLSearchParams(location.search).get('at') || '';
+
 const followLink = () => {
-  const [id, round, panel] = location.hash.slice(1).split('/');
+  const [id, round, panel] = linkSpot().split('/');
   if (location.hash === '#behind' && board?.runs?.length) {
     linked = null;
     sel = target = null;
@@ -605,7 +609,7 @@ const render = () => {
   const opening = !placed;
   if (options.length > 0) placed = true;
   // A round link draws and positions its own view. Skip the initial overview.
-  if (opening && location.hash && followLink()) return;
+  if (opening && linkSpot() && followLink()) return;
   draw();
   if (opening && options.length > 0) {
     const stored = JSON.parse(sessionStorage.getItem(viewKey()) ?? 'null');

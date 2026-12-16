@@ -85,6 +85,10 @@ const put = (node, text) => {
   node.title = text;
 };
 
+// A link to a row or round. The spot rides in the query as well as the hash,
+// because a sign-in on a shared host keeps the query and loses the hash.
+const spot = (reviewOrigin, at) => `${reviewOrigin ?? ''}${here}?at=${at}#${at}`;
+
 const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) => {
   row.hidden = !shown;
   row.querySelector('.opt .id').textContent = o.id;
@@ -94,13 +98,13 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
   more.hidden = early === 0;
   more.textContent = unfolded ? 'Hide earlier' : `+${early} earlier`;
   more.setAttribute('aria-expanded', String(unfolded));
-  row.querySelector('.opt .link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}`;
+  row.querySelector('.opt .link').href = spot(reviewOrigin, encodeURIComponent(o.id));
   for (const { round, n, status, shown: on } of rounds) {
     if (!on) continue;
     const panel = row.querySelector(`.round[data-round="${n}"]`);
     const quotes = round.said ?? [];
     panel.dataset.status = status;
-    panel.querySelector('.link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}/${n}`;
+    panel.querySelector('.link').href = spot(reviewOrigin, `${encodeURIComponent(o.id)}/${n}`);
     const talk = panel.querySelector('.talk');
     talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
     talk.title = quotes.map((words) => `“${words}”`).join('\n');
