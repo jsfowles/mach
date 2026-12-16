@@ -284,16 +284,17 @@ footer img {
 }
 // One card turns over between the rounds. Reduced motion keeps them side by side.
 @media (prefers-reduced-motion: no-preference) {
+  // Same halves as the section below, so the card starts where its text does.
   .compare {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
     align-items: center;
   }
   .compare .first {
     display: none;
   }
   .flip {
-    width: min(100%, 25rem);
-    justify-self: center;
+    width: min(100%, 34rem, 58svh);
   }
   .flip figcaption {
     display: flex;
