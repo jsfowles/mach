@@ -11,4 +11,4 @@ Sketch until a round is kept, then polish the picks. An explicit speed wins.
 node "$M" add "$D" 01 --name "In the chair" --axis "Lead with the owner at work" --src 01.html
 ```
 
-Next, run [review](review.md).
+[Finish the batch](../SKILL.md#finish-a-batch).

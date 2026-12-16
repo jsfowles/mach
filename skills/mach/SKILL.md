@@ -23,6 +23,10 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Open, list, inspect feedback or usage | [status](reference/status.md) |
 | Choose, create from a project or troubleshoot a design skill | [brand](reference/brands.md) |
 
+## Default: get the mocks on the board
+
+For new mocks and revisions, including polish and motion, send the board link as soon as the first preview is registered. Add remaining options as they are ready. Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
+
 ## Before creating, revising or reviewing
 
 1. For generation and revisions, run `node "$M" start` first and keep the printed timestamp as T. Follow [open](reference/open.md) for the board path D, existing feedback and sizes.
@@ -30,7 +34,16 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
    - **Brand first.** Honor a one-off [named skill or opt-out](reference/brands.md). Otherwise run `node "$M" brand`. Use the selected skill, or with no selection, one clear brand and task match from the host, including enabled plugins. Prefer marketing guidance for marketing pages. For conflicts or broken pins follow [brands](reference/brands.md). Read only relevant sections.
    - **No matching brand.** Use Impeccable by default if available in this agent. Apply project context and the craft floor before design, then only relevant workflows. Skip separate workshops. Otherwise use [Mach’s design guide](reference/DESIGN.md) with local components and tokens. If helpful, mention optional Impeccable once in the first handoff. Keep working without it.
    - **Motion.** Use the brand’s applicable rules or linked guide. Only if missing, use Impeccable / Animate when available, otherwise [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate. A motion fallback does not change the design guide.
-3. Use modern-web-guidance before web code, figma-match or direct comparisons for supplied Figma frames, and browser-qa before shell-launched browsers when available. Ask before installing anything.
-4. After creating or changing any mock, finish [review](reference/review.md) including the run report. Keep design, interaction and final checks on the current model. Report only measured usage and workflows actually applied.
+3. Use modern-web-guidance before web code. For supplied Figma frames, use design references and source values. Ask before installing anything.
 
-A request to use two workflows still gets one round per change, one review and one run report per batch. For the bundled example use `node "$M" demo`. For setup issues use `node "$M" doctor`. See [board reference](reference/BOARD.md) only for details. Never stop the shared hub or expose a board externally without explicit permission.
+## Finish a batch
+
+Run `node "$M" check "$D"` once for the batch. Fix manifest errors.
+
+For new or revised rounds, save one report per batch. Replace the IDs and evidence. Name actual skills and workflows, agents and tools separately. Include only measured usage. Do not run extra tools to collect metrics. See [Run details](reference/BOARD.md#run-details) if needed.
+
+```sh
+node "$M" report "$D" 01/1,02/1 --start "$T" --data '{"skills":["Mach"],"agents":[],"tools":["Mach CLI"],"passed":["Manifest"]}'
+```
+
+Give the link, folder, options and known gaps. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.

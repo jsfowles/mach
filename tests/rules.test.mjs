@@ -103,57 +103,24 @@ test('cutting rounds until a board is small again unfolds it', () => {
 globalThis.location ??= new URL('http://127.0.0.1/b/test/');
 const { plan } = await import('../skills/mach/board/frames.js');
 
-// A frame on screen, big enough to watch, with a still and no page yet.
-const spot = (more = {}) => ({ live: false, seen: true, wide: 400, d: 0, hidden: false, still: true, fixed: false, page: false, touched: false, gl: 0, idle: Infinity, ...more });
-const levels = (items, budget) => plan(items, budget).map(({ level, page }) => `${level}${page ? '+' : ''}`).join(' ');
+const spot = (more = {}) => ({ seen: true, wide: 400, d: 0, idle: Infinity, ...more });
 
-test('only the nearest watchable frame runs unless a reviewer is using another', () => {
-  const items = Array.from({ length: 9 }, (_, i) => spot({ d: 900 - i * 100 }));
-  assert.equal(levels(items), 'still still still still still still still still awake+');
-  assert.equal(levels([spot(), spot({ live: true, wide: 120 }), spot({ fixed: true })]), 'still live+ asleep+');
-  assert.equal(levels([spot(), spot({ wide: 800 })]), 'still awake+');
+test('only the nearest watchable preview runs and user interaction takes priority', () => {
+  assert.deepEqual(plan([spot({ d: 10 }), spot(), spot({ wide: 800 })]), ['asleep', 'asleep', 'awake']);
+  assert.deepEqual(plan([spot(), spot({ live: true, wide: 120 })]), ['asleep', 'live']);
 });
 
-test('a frame too small, off screen or folded away shows its still and holds no page', () => {
-  assert.equal(levels([spot({ wide: 239 }), spot({ seen: false }), spot({ hidden: true, seen: false, page: true, idle: 0 })]), 'still still still');
+test('Fit keeps visible previews and pauses small frames even on large boards', () => {
+  const items = Array.from({ length: 24 }, () => spot({ wide: 120 }));
+  assert.deepEqual(plan(items), Array(24).fill('asleep'));
+  assert.deepEqual(plan([spot({ seen: false }), spot({ wide: 239 })]), ['none', 'asleep']);
 });
 
-test('while the hub is slow, a frame in view with no still yet shows its page meanwhile, the nearest first while there is room', () => {
-  const bare = [spot({ wide: 100, still: false }), spot({ wide: 100, still: false, seen: false }), spot({ still: false, seen: false, hidden: true })];
-  assert.equal(levels(bare, { slow: true }), 'asleep+ none none');
-  assert.equal(levels(bare), 'none none none');
-  const out = plan(Array.from({ length: 20 }, (_, i) => spot({ wide: 100, still: false, d: 20 - i })), { slow: true });
-  assert.deepEqual(out.map((o) => o.page), [...Array(4).fill(false), ...Array(16).fill(true)]);
-  assert.equal(levels([spot({ wide: 100, still: false, page: true, idle: 50 }), spot({ wide: 100, still: false, d: -1 })], { loaded: 1, slow: true }), 'asleep+ none');
-  assert.equal(levels([spot({ wide: 100, still: false, page: true, idle: 50 })]), 'asleep+');
-});
-
-test('WebGL pages share eight contexts, and pages without WebGL still run', () => {
-  const items = [...Array.from({ length: 5 }, (_, i) => spot({ d: i, gl: 2, page: true, idle: 0 })), spot({ d: 9 })];
-  assert.equal(levels(items), 'awake+ still+ still+ still+ still still');
-  assert.equal(levels([spot({ d: 0, gl: null }), spot({ d: 1, gl: 8 })]), 'awake+ still');
-});
-
-test('a page that ran a moment ago stays loaded behind its still, and lets go after ten seconds', () => {
-  assert.equal(levels([spot({ wide: 100, page: true, idle: 3000 }), spot({ wide: 100, page: true, idle: 12000 })]), 'still+ still');
-});
-
-test('a page the reviewer used keeps showing, and the live one runs whatever its cost', () => {
-  assert.equal(levels([spot({ seen: false, page: true, touched: true, idle: 60000 }), spot({ live: true, seen: false, gl: 20 })]), 'asleep+ live+');
-});
-
-test('at most sixteen pages stay loaded, the ones used last first', () => {
-  const out = plan(Array.from({ length: 20 }, (_, i) => spot({ seen: false, page: true, still: false, idle: i })));
-  assert.deepEqual(out.map((o) => o.page), [...Array(16).fill(true), ...Array(4).fill(false)]);
-});
-
-test('with no still to be had, a page stays loaded unless folded away, and the ones in view run', () => {
-  assert.equal(levels([spot({ fixed: true, still: false }), spot({ fixed: true, still: false, wide: 100 }), spot({ fixed: true, still: false, seen: false }), spot({ fixed: true, still: false, seen: false, hidden: true, page: true })]), 'awake+ asleep+ asleep+ none');
-});
-
-test('pages with no still count toward the WebGL contexts, one each until known', () => {
-  const items = [...Array.from({ length: 8 }, (_, i) => spot({ d: 10 + i, seen: false, fixed: true, still: false, gl: null })), spot({ d: 0, gl: 1 }), spot({ d: 1 })];
-  assert.equal(levels(items), [...Array(8).fill('asleep+'), 'still', 'awake+'].join(' '));
+test('folded and expired frames unload, recent pages use spare slots in order', () => {
+  const away = (idle, hidden = false) => spot({ seen: false, page: true, idle, hidden });
+  const items = [spot(), away(10000), away(0, true), away(8000), away(20)];
+  assert.deepEqual(plan(items), ['awake', 'none', 'none', 'asleep', 'asleep']);
+  assert.deepEqual(plan(items, 2), ['awake', 'none', 'none', 'none', 'asleep']);
 });
 
 test('the store saves a change whole, refuses a bad one, and loses none sent together', async () => {
@@ -200,8 +167,9 @@ test('a standalone install works without other skills, preserves edits and check
     const cli = join(codex, 'board/mock.mjs');
     const status = run(cli, 'doctor');
     assert.match(status, /Core ready/);
-    assert.match(status, /Review live frames/);
-    assert.match(run(cli, 'doctor', '--preflight'), /Hub: available.*Chromium: unavailable/s);
+    assert.doesNotMatch(status, /Chromium|Playwright/);
+    assert.doesNotMatch(run(cli, 'help'), /shots|Chromium|Playwright/);
+    assert.match(run(cli, 'doctor', '--preflight'), /Hub: available/);
     assert.ok(!existsSync(join(home, '.mocks')));
     rmSync(join(codex, 'example/02.html'));
     assert.throws(() => run(cli, 'doctor'), /example\/02.html/);

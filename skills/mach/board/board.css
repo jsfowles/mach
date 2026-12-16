@@ -837,32 +837,8 @@ svg {
   width: 100%;
   height: 100%;
   border: 0;
-  /* A page shows the canvas it has alone and in its still, dark when it is
-     dark and white otherwise, on the white frame and the dark thumbnail
-     alike. */
   color-scheme: light dark;
   background: Canvas;
-}
-
-/* A frame shows its page once the page has painted, and its still picture
-   before then, while it rests as a still, and while the canvas moves. */
-.view > .still {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 100%;
-  height: auto;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.view:is(:not([data-page]), [data-level="still"]) > .still,
-.stage.moving .view:not([data-level="live"], [data-touched]) > .still {
-  visibility: visible;
-}
-
-.view[data-still]:is(:not([data-page]), [data-level="still"]) > iframe,
-.stage.moving .view[data-still]:not([data-level="live"], [data-touched]) > iframe {
-  visibility: hidden;
 }
 
 .veil {

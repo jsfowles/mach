@@ -30,11 +30,11 @@ Run this in your project with Node.js 22+ and Git. Choose your agent when prompt
 npx skills add jsfowles/mach --skill mach
 ```
 
-Start a new chat and ask your agent to open the demo.
+Start a new chat and try this prompt.
 
-> Use Mach to open the example board.
+> Use Mach to start the example board and send me the link.
 
-Follow the **Board** link. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
+Open the **Board** link in your browser. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
 
 <details>
 <summary><strong>Prompts to try next</strong></summary>

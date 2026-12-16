@@ -6,7 +6,7 @@ Use the given folder, then look for `.mocks/<task>/` in the checkout and `~/Docu
 
 For one lightweight component with the Visualize plugin and inline rendering, follow [INLINE.md](INLINE.md) for rendering, checks and handoff. Keep the manifest. Use the board for pages, photos, Claude or a failed inline render.
 
-Set M to the absolute path of `board/mock.mjs` **in this installation**. Run `node "$M" doctor` for setup problems. For the example, run `node "$M" demo` and use the printed folder and link. For generation or revision, run browser-qa when available, then `node "$M" doctor --preflight` once before serving. Reuse its hub and Chromium results for the batch. Start new tasks like this
+Set M to the absolute path of `board/mock.mjs` **in this installation**. Run `node "$M" doctor` for setup problems. For the example, run `node "$M" demo` and use the printed folder and link. Start new tasks like this
 
 ```sh
 M="<skill folder>/board/mock.mjs"
@@ -19,7 +19,7 @@ If the existing hub is **unreachable**, use `summary "$D" --local` for a read-on
 
 If loopback is blocked with no running hub, skip serve. Keep the manifest and original files. For local HTML with relative assets, run `node "$M" offline "$D"` after edits and give the printed file path. This local comparison needs its folder and has no saved review controls. Use `--only A,B` to limit options. Server-dependent pages still need a working hub. Never rebuild the board shell or write a custom packager. Retry blocked capabilities only after access changes.
 
-Unless the hub is unreachable, resume with the full `node "$M" summary "$D"` first. Use its round sources and system path. Serve only if needed. Send the local link immediately and open it in the built-in browser if available. Leave the shared hub running. Only forget a board on request.
+Unless the hub is unreachable, resume with the full `node "$M" summary "$D"` first. Use its round sources and system path. Serve only if needed. Send the local link immediately. Leave the shared hub running. Only forget a board on request.
 
 New pages default to phone (390×844), tablet (820×1180) and desktop (1440×900). Keep existing board sizes unless asked to change them. For components or requested sizes, set `sizes` in the new board's manifest to fit the task.
 

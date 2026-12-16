@@ -4,9 +4,6 @@ export const statuses = ['open', 'kept', 'cut'];
 export const sizesDefault = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
 export const commentMax = 2000;
-// The scales the hub takes still pictures at, the tallest a frame grows with
-// Full pages on, and the largest width or height a board's size may have.
-export const stillScales = [0.25, 0.5, 1, 2];
 export const tallest = 20000;
 export const largest = 8000;
 

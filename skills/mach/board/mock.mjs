@@ -4,12 +4,10 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdirSync, openSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { findPlaywright } from './playwright.mjs';
 import { boardLink, boards, checkUpdate, home, hub, logFile, origin, register, setShare, stampFile, unregister, withLock } from './registry.mjs';
-import { edits, filePart, latestRound, optionStatus, pageUrl, problems, remote, roundStatus, safeRel, sizesDefault } from './shape.mjs';
-import { captureLimit, preparePage, waitForPage } from './stills.mjs';
+import { edits, filePart, optionStatus, problems, remote, roundStatus, safeRel, sizesDefault } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,9 +18,9 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   brand use <name>              select an existing brand skill for this project
   start                         print a run start time before generating any options
   report <dir> 01/1,02/1 --start MS --data JSON   save one run for these exact rounds
-  doctor --preflight            probe loopback and headless Chromium once before a run
+  doctor --preflight            check local server access
   offline <dir> [--only IDs]    local HTML comparison of visible uncut rounds, without feedback
-  doctor                        check this installation and optional headless Chromium
+  doctor                        check this installation
   demo [--port N]               open a local copy of the example and preserve feedback
   init <dir> --title T          make the board folder and an empty board.json
   serve <dir> [--port N]        put the board on the shared server, print its link and the home link
@@ -41,10 +39,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   note <dir> <id> "text"        add to an option's note
   keep|cut|open <dir> <id> [--round N]  record a pick. With no round,
                                 keep marks the latest round, cut and open mark every round
-  hide|show <dir> <id>          take an option off the canvas, or put it back
-  shots <dir> [--local] [--steps JSON] [--out DIR] [--only IDs] [--round N] [--sketch]
-                                latest non-cut rounds, or one round with --only ID --round N.
-                                One sheet per size. --sketch skips the full-page strip`;
+  hide|show <dir> <id>          take an option off the canvas, or put it back`;
 
 const fail = (text, code = 1) => {
   console.error(text);
@@ -71,11 +66,11 @@ if (command === 'start') {
 const parse = () => {
   const flags = {
     doctor: ['preflight'], offline: ['only'],
-    report: ['start', 'data'], init: ['title'], demo: ['port'], serve: ['port'], summary: ['only', 'local'], shots: ['local', 'steps', 'out', 'only', 'sketch', 'round'],
+    report: ['start', 'data'], init: ['title'], demo: ['port'], serve: ['port'], summary: ['only', 'local'],
     add: ['name', 'axis', 'src', 'note'], round: ['src', 'note'],
     quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((flags[command] ?? []).map((key) => [key, { type: ['sketch', 'preflight', 'local'].includes(key) ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((flags[command] ?? []).map((key) => [key, { type: ['preflight', 'local'].includes(key) ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -213,20 +208,6 @@ const doctor = async () => {
       fail(`Setup problem: ${err.message}`);
     }
   }
-  const pw = await findPlaywright();
-  if (pw) {
-    try {
-      const browser = await pw.chromium.launch({ headless: true, timeout: 10000 });
-      await browser.close();
-      if (opts.preflight) return console.log('Chromium: available');
-      return console.log('Automatic screenshots ready. Playwright launched headless Chromium.');
-    } catch (err) {
-      if (opts.preflight) return console.log(`Chromium: unavailable (${err.message.split('\n')[0]})`);
-      console.log(`Playwright found, Chromium unavailable. ${err.message.split('\n')[0]}`);
-    }
-  } else if (opts.preflight) return console.log('Chromium: unavailable (no Playwright)');
-  else console.log('Optional Playwright not found.');
-  console.log('Review live frames in a browser. Automatic stills and shots need Playwright with Chromium. See reference/BOARD.md for setup.');
 };
 
 const forget = async () => {
@@ -299,32 +280,6 @@ const check = async () => {
   process.exit(found.length === 0 ? 0 : 1);
 };
 
-// Report review cues in the capture pass. A design choice still needs human judgment.
-const inspectPage = (polish) => {
-  const found = [];
-  if (document.documentElement.scrollWidth > innerWidth + 1) found.push('Horizontal overflow');
-  if ([...document.images].some((img) => img.complete && img.currentSrc && !img.naturalWidth)) found.push('Broken image');
-  if ([...document.fonts].some((font) => font.status === 'error')) found.push('Font failed to load');
-  if (!polish) return found;
-
-  const visible = (selector) => [...document.querySelectorAll(selector)].filter((el) => el.getClientRects().length);
-  const tight = visible('p').some((p) => {
-    const style = getComputedStyle(p);
-    const line = parseFloat(style.lineHeight);
-    return p.clientHeight > line * 1.5 && line / parseFloat(style.fontSize) < 1.3;
-  });
-  if (tight) found.push('Multiline paragraph with line height below 1.3');
-  if (visible('h1,h2,h3,p,span,b,strong,em,a').some((el) => {
-    const style = getComputedStyle(el);
-    return style.backgroundClip === 'text' && style.backgroundImage.includes('gradient(');
-  })) found.push('Gradient text. Verify readability across colors');
-  if (innerWidth <= 480 && visible('button,a[href],input,select,[role="button"]').some((el) => {
-    const box = el.getBoundingClientRect();
-    return Math.min(box.width, box.height) < 44;
-  })) found.push('Phone control below 44px. Check the hit area');
-  return found;
-};
-
 const visibleOptions = (board) => selection(board.options.filter((o) => !o.hidden && optionStatus(o) !== 'cut'));
 
 const validateLocal = (board) => {
@@ -367,143 +322,6 @@ section{display:flex;gap:16px;overflow:auto}figure{margin:0}figcaption{margin-bo
   console.log(file);
 };
 
-const readSteps = () => {
-  if (opts.steps === undefined) return [];
-  let steps;
-  try {
-    steps = JSON.parse(opts.steps);
-  } catch {
-    fail('--steps needs valid JSON.', 2);
-  }
-  if (!Array.isArray(steps) || !steps.length || !steps.every((step) =>
-    step && Object.keys(step).length === 1 && [step.click, step.expect].some((s) => typeof s === 'string' && s.trim()))) {
-    fail('Use --steps \'[{"click":"button"},{"expect":"Done"}]\'.', 2);
-  }
-  return steps;
-};
-
-// Interactions belong to this mock, even if a link tries to leave it.
-const guardPage = async (tab, url) => {
-  const expected = new URL(url);
-  let blocked = false;
-  await tab.route('**/*', (route) => {
-    const req = route.request();
-    if (!req.isNavigationRequest() || req.frame() !== tab.mainFrame()) return route.continue();
-    if (req.url().split('#')[0] === expected.href.split('#')[0]) return route.continue();
-    blocked = true;
-    return route.abort();
-  });
-  return () => {
-    const current = new URL(tab.url());
-    return !blocked && current.protocol === expected.protocol && current.host === expected.host && current.pathname === expected.pathname;
-  };
-};
-
-const exercise = async (tab, steps, label, onPage) => {
-  for (const [i, step] of steps.entries()) {
-    try {
-      if (!onPage()) throw new Error('navigation blocked');
-      if (step.click) await tab.locator(step.click).click({ timeout: 3000 });
-      else await tab.getByText(step.expect, { exact: true }).waitFor({ state: 'visible', timeout: 3000 });
-      if (!onPage()) throw new Error('navigation blocked');
-    } catch (err) {
-      throw new Error(`${label}, step ${i + 1} ${JSON.stringify(step)}: ${err.message.split('\n')[0]}`);
-    }
-  }
-};
-
-const shots = async () => {
-  const steps = readSteps();
-  const board = await readBoard(root);
-  let base;
-  if (opts.local) {
-    validateLocal(board);
-    base = pathToFileURL(root + sep).href;
-  } else {
-    const live = await hub();
-    const entry = listed();
-    if (!live || !entry) fail('Start the board first: node mock.mjs serve <dir>.');
-    base = boardLink(live.port, entry.id);
-  }
-  const shown = visibleOptions(board);
-  if (shown.length === 0) fail('No options to shoot.');
-  if (round !== undefined) {
-    if (!opts.only || shown.length !== 1) fail('Use --round with --only and one option id.');
-    const [option] = shown;
-    if (!option.rounds[round - 1]) fail(`Option ${option.id} has no round ${round}.`);
-    if (roundStatus(option, round - 1) === 'cut') fail(`Option ${option.id}, round ${round} is cut.`);
-  }
-  const urls = new Map(shown.map((o) => {
-    const src = o.rounds[round === undefined ? latestRound(o) : round - 1].src;
-    if (steps.length && !opts.local) localPage(src);
-    return [o, opts.local ? base + localPage(src) : pageUrl(src, base)];
-  }));
-  const out = resolve(opts.out ?? join(root, '.shots'));
-  const { chromium } = (await findPlaywright()) ?? fail('No Playwright found. Review live frames or run doctor for setup.');
-  mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ headless: true }).catch((err) =>
-    fail(`Chromium unavailable. Review live frames or run doctor. ${err.message.split('\n')[0]}`));
-  const made = [];
-  let stripPath;
-  try {
-    const sizes = Object.entries(board.sizes ?? sizesDefault);
-    for (const [size, [w, h]] of sizes) {
-      const full = !opts.sketch && size === sizes[0][0];
-      const capture = async (o) => {
-        const at = round === undefined ? latestRound(o) : round - 1;
-        const label = `${o.id} ${o.name}, round ${at + 1}`;
-        const tab = await browser.newPage({ viewport: { width: w, height: h } });
-        const warnings = new Set();
-        const warn = (message) => {
-          if (warnings.size < 4) warnings.add(message.replace(/\s+/g, ' ').slice(0, 160));
-        };
-        tab.on('pageerror', (err) => warn(err.message));
-        tab.on('console', (msg) => { if (msg.type() === 'error') warn(msg.text()); });
-        try {
-          await preparePage(tab);
-          const url = urls.get(o);
-          const onPage = steps.length ? await guardPage(tab, url) : null;
-          const res = await tab.goto(url, { waitUntil: 'load' });
-          if (res ? !res.ok() : !opts.local) throw new Error(`${label}: page returned ${res?.status() ?? 'no response'}`);
-          await waitForPage(tab);
-          const issues = await tab.evaluate(inspectPage, !opts.sketch);
-          const png = await tab.screenshot({ animations: 'disabled' });
-          const strip = full && await tab.screenshot({ fullPage: true, animations: 'disabled' });
-          if (steps.length) await exercise(tab, steps, `${label} (${size})`, onPage);
-          for (const warning of [...issues, ...warnings]) console.error(`Check ${label} (${size}): ${warning}`);
-          return { label, png, strip };
-        } finally {
-          await tab.close();
-        }
-      };
-      const tiles = [];
-      for (let i = 0; i < shown.length; i += captureLimit) {
-        tiles.push(...await Promise.all(shown.slice(i, i + captureLimit).map(capture)));
-      }
-      made.push(await sheet(browser, join(out, `sheet-${size}.png`), tiles, w));
-      if (full) stripPath = await sheet(browser, join(out, 'strip.png'), tiles.map(({ label, strip }) => ({ label, png: strip })), w);
-    }
-  } finally {
-    await browser.close();
-  }
-  if (stripPath) made.push(stripPath);
-  console.log(made.join('\n'));
-};
-
-// Lays the pictures side by side under their labels and saves one image.
-const sheet = async (browser, file, tiles, width) => {
-  const scale = Math.min(1, 480 / width);
-  const cells = tiles
-    .map(({ label, png }) => `<figure><figcaption>${label.replace(/</g, '&lt;')}</figcaption><img src="data:image/png;base64,${png.toString('base64')}" style="width:${Math.round(width * scale)}px"></figure>`)
-    .join('');
-  const html = `<!doctype html><style>body{margin:0;padding:24px;display:flex;gap:24px;align-items:flex-start;background:#eee;font:13px system-ui;width:max-content}figure{margin:0}figcaption{margin-bottom:6px;font-weight:600}img{display:block;border:1px solid #ccc;background:#fff}</style>${cells}`;
-  const tab = await browser.newPage({ viewport: { width: 200, height: 100 } });
-  await tab.setContent(html, { waitUntil: 'load' });
-  await tab.screenshot({ path: file, fullPage: true });
-  await tab.close();
-  return file;
-};
-
 const report = () => {
   if (rest.length !== 1) fail('Give exact rounds, e.g. 01/1,02/1', 2);
   let data;
@@ -531,7 +349,6 @@ const commands = {
   summary,
   report,
   check,
-  shots,
   brief: () => change('brief', { text: need(rest[0], 'the brief text') }),
   system: () => change('system', { file: need(rest[0], 'a path inside the board folder') }),
   add: () => change('add', { id: need(rest[0], 'an option id'), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis'), src: need(opts.src, '--src'), note: opts.note }),
@@ -548,4 +365,4 @@ const commands = {
 if (!commands[command]) fail(`Unknown command ${command}.\n\n${usage}`, 2);
 if (!['doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
 await commands[command]();
-if (!['doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'shots'].includes(command)) console.log('Saved.');
+if (!['doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline'].includes(command)) console.log('Saved.');

@@ -27,9 +27,9 @@ node install.mjs
 
 For another agent with local file access and Node.js 22 or newer, copy the entire [Mach skill folder](../skills/mach/) into its skills directory.
 
-## Screenshots and files
+## Board files
 
-Playwright with Chromium enables automatic screenshots. Without it, inspect live previews in your browser. Mach works without additional design skills, API keys or browser downloads.
+Mach serves previews locally. Open the link in your own browser. No extra design skills, API keys or browser downloads are required.
 
 Project boards live in `.mocks/`. The local index and demo live under `~/.mocks`. Set `MOCK_HOME` to keep a separate index and demo. Rerunning the demo preserves feedback. Only serve trusted HTML and assets. Keep secrets out of boards.
 

@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { boardBuild } from '../manifest.mjs';
 import { boardLink, boards, home, hub, origin, place, register, stamp, stampFile } from './registry.mjs';
 import { edits, flaw, leadRound, optionStatus, roundStatus, safeRel, sizesDefault } from './shape.mjs';
-import { makeStills } from './stills.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -112,7 +111,6 @@ const body = (req) =>
 const agentEdits = ['status', 'add', 'round', 'comment', 'note', 'brief', 'system', 'hide', 'report'];
 const edit = (board, { op, ...input }, exists) => (agentEdits.includes(op) ? edits[op](board, input, exists) : `Unknown edit ${op}`);
 
-const stills = makeStills();
 
 // Each board on the list gets a file watcher and its own set of open pages.
 // Every change its pages hear of takes the next number, so a page that was
@@ -160,9 +158,8 @@ const watchBoard = ({ id, dir }) => {
       // A shared file no page is known to use, though one opened before may,
       // reaches every page: '*' means all.
       if (files.some((n) => !n.endsWith('.html') && !users.has(n) && old.has(n))) {
-        stills.drop(id);
         paths.push('*');
-      } else for (const p of paths) stills.drop(id, p);
+      }
       if (paths.length > 0) tell(id, { type: 'files', paths });
     }, 80);
   });
@@ -203,7 +200,6 @@ const sync = () => {
   for (const b of list) {
     if (open.get(b.id)?.dir === b.dir) continue;
     open.get(b.id)?.watcher.close();
-    stills.drop(b.id);
     open.set(b.id, watchBoard(b));
   }
   for (const [id, was] of open) {
@@ -211,7 +207,6 @@ const sync = () => {
     was.watcher.close();
     for (const res of was.clients) res.end();
     open.delete(id);
-    stills.drop(id);
   }
   return list;
 };
@@ -274,14 +269,6 @@ const shellFiles = [
   'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
 ];
 
-const still = async (req, res, id, dir, rel) => {
-  if (!(await found(dir, rel))) return send(res, 404, 'Not found');
-  const url = `${origin(port)}/b/${id}/f/${rel.split('/').map(encodeURIComponent).join('/')}`;
-  const { code, headers, body } = await stills.reply({ id, path: rel, url, query: new URL(req.url, 'http://x').searchParams });
-  res.writeHead(code, headers);
-  res.end(body);
-};
-
 // GET and save responses expose the same review fields.
 const preview = ({ title, sizes, options }) => ({
   title, sizes,
@@ -317,7 +304,8 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
     note(open.get(id), id, path.slice(3), req.headers.referer);
     return sendFile(res, dir, path.slice(3));
   }
-  if (path.startsWith('/still/')) return still(req, res, id, dir, path.slice(7));
+  // Older tabs switch to live frames on 204.
+  if (path.startsWith('/still/')) return send(res, 204, '');
   if (path === '/api/board') return sendFile(res, dir, 'board.json');
   if (path === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -406,13 +394,10 @@ server.listen(port, '127.0.0.1', () => {
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  // Open requests end with no answer rather than an error, so boards ask for
-  // their stills again once the hub is back.
-  process.on(signal, async () => {
+  process.on(signal, () => {
     server.close();
     server.closeAllConnections();
     rmSync(stampFile, { force: true });
-    await Promise.race([stills.close(), new Promise((done) => setTimeout(done, 2000))]);
     process.exit(0);
   });
 }

@@ -6,7 +6,7 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 
 ## First use and recovery
 
-- Use Node.js 22 or newer. Run `node "$M" doctor` for setup and `node "$M" demo` for the example. Run `node "$M" help` with `M` pointing to this skill's `board/mock.mjs`. The board works without Playwright. For automatic stills and `shots`, it looks for an installed Playwright or playwright-core with Chromium, including the npm npx cache. Ask before installing anything.
+- Use Node.js 22 or newer. Run `node "$M" doctor` for setup and `node "$M" demo` for the example. Run `node "$M" help` with `M` pointing to this skill's `board/mock.mjs`.
 - If the link stops responding, run `list` and `serve <dir>`. A busy hub can block a write. Wait and retry after checking `summary`. Never overwrite pending picks. Check `~/.mocks/hub.log` for startup errors.
 - A broken manifest can leave a board showing its last good version. Run `check <dir>`, correct the listed issue, then confirm the board and summary agree.
 
@@ -75,8 +75,6 @@ node "$M" keep <dir> 01 --round 2   # also cut, open. With no round, keep marks 
 node "$M" hide <dir> 09        # also show
 node "$M" summary <dir> [--only 01,05]
 node "$M" check <dir>
-node "$M" shots <dir> [--only 01,05] [--sketch] [--out DIR]
-node "$M" shots <dir> --only 01 --round 1
 node "$M" list
 node "$M" forget <dir>
 ```
@@ -86,14 +84,10 @@ node "$M" forget <dir>
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
-- `shots` reports console and page errors, broken images, failed fonts and overflow on stderr. Polish adds review hints for text and touch targets. A hint needs inspection and clean output still requires a live check. Use `--only 01 --round 1` to inspect a specific uncut round of one visible option.
-- `shots` needs the board served and a Playwright copy on the machine. It writes `sheet-<size>.png` per size, with the newest uncut round of each visible option side by side, and `strip.png`, the full page of each at the first size. They go in `<dir>/.shots/`, or `--out DIR`. Use `--only 01,05` to check two options. Use `--sketch` to skip the strip. Read only the paths the command prints. Older pictures can remain in the folder.
 - `list` prints every board on the server with its link and folder.
 - `forget` takes a board off the server's list and leaves its files. `stop` stops the server for every board, so run it only when the user asks.
 
-The page redraws when `board.json` changes. When a page changes, or a file it loaded such as a stylesheet, frames running that page reload and the rest take a new still, so one server lasts across rounds. Each file is also served alone at `f/<src>` under the board's link. Open the link in the in-app browser in Codex or the built-in browser in Claude where the tool allows. Codex's browser blocks `file://` and picks need the server, so the board goes through the server.
-
-The hub also takes still pictures of pages with the Playwright copy on this machine, in the browser's light or dark setting. A frame shows its still until its page runs, and while the board moves unless the reviewer has used it. Thumbnails show stills too. A round whose `src` is a dev-server URL or has a `?` or `#` gets no still, so its frame holds its page, and so does a frame whose still fails, until its page changes. Boards still work without a Playwright copy. `MOCK_STILLS=off` in the hub's environment turns stills off.
+The board redraws when `board.json` changes. Loaded frames reload when their page or an asset changes. Each page is available at `f/<src>` under the board link. Send the link for the user to open. Previews load in their tab. The hub never starts a browser.
 
 ## Run details
 
@@ -106,14 +100,14 @@ A link ending in `#behind` opens the board report. A link ending in `#01/2/behin
 3. After checking the work, run `report` once with the exact option/round pairs from this batch. Use the saved timestamp even if the shell has changed.
 
 ```sh
-node "$M" report "$D" 01/2,05/1 --start "$T" --data '{"skills":["Mach","Impeccable / Layout","Impeccable / Animate"],"agents":["Motion reviewer"],"tools":["Playwright"],"passed":["Phone and desktop"],"skipped":["Tablet interactions"]}'
+node "$M" report "$D" 01/2,05/1 --start "$T" --data '{"skills":["Mach","Impeccable / Layout","Impeccable / Animate"],"agents":[],"tools":["Mach CLI"],"passed":["Manifest"]}'
 ```
 
 Use short names. Report only what happened in this run.
 
 - `skills` lists each workflow you ran as `Skill / Workflow`. The panel groups these under one skill name. Use the skill name alone when the workflow is unknown or unnamed. Leave out references you only read. Older reports keep their `guides` on disk.
 - `agents` names separate agents you launched. Use `[]` when you ran solo. Omit unknown assignments. Reading a reviewer guide does not launch an agent.
-- `tools` (required) names the commands, connectors or browser tools you ran.
+- `tools` (required) names the commands or connectors you ran.
 - Record checks in `passed`, `failed` and `skipped`. Leave out prompts, chat logs and secrets.
 
 Use host records for optional usage fields. Omit unknown values and prices. `model` names the main model only. Verify each delegated task’s model from its own records before appending it in `agents` as `Role · Model · Usage`. Count delegated work once. `input` includes `cached` (reused input). `output` counts generated tokens. Include `buildTokens` only with a measured input plus output count through the last preview and complete run totals.
@@ -131,7 +125,7 @@ The home link lists every board, grouped by repo, each with a picture of its lea
 Explain the core controls on first use and the rest when needed.
 
 - Scroll or drag to pan. Pinch, or hold ⌘ and scroll, to zoom. `0` fits the board, `1` is full size, `+` and `-` step. The view fits each new option as it arrives until the reviewer pans or zooms. `0` starts that again.
-- A frame runs its page while it is open, or on screen, at least 240px wide and among the six nearest the middle. Fewer run at once when their pages use WebGL, to keep them from going blank. Other frames show a still picture of their page, except one the reviewer has used, which keeps its paused page with their scroll and input while there is room. While the board moves, every frame the reviewer hasn't used shows its still too, so a big board stays fast. Zoom in to see the motion.
+- Zoom in to see motion. The nearest visible preview at least 240px wide plays until you focus another. Other local previews pause. Folded frames unload, and recent offscreen pages can stay loaded for up to ten seconds.
 - Click a frame to focus it. The board selects its round and zooms in if needed. Once the frame says **Active**, scroll or use the controls inside it. Esc, or a click outside, returns to the board.
 - Each option is a row. Each round has a panel with the configured frames, by default phone, tablet and desktop. The newest round is on the right.
 - **Keep** and **Cut** sit on every round and save to `board.json`. Pressing Keep again returns the round to open.
