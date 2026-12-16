@@ -17,7 +17,7 @@ import "../styles/base.scss";
     <title>Mach | Explore ideas at Mach speed</title>
     <meta
       name="description"
-      content="Explore design ideas with your coding agent. Compare interactive mockups side by side on one canvas and leave comments for the next round."
+      content="Explore UI ideas with your coding agent. Compare interactive mockups side by side on one canvas and leave comments for the next round."
     />
     <link rel="icon" href={mark} />
 
@@ -38,7 +38,7 @@ import "../styles/base.scss";
     <main>
       <section class="hero">
         <div class="intro">
-          <small>A design skill for coding agents</small>
+          <small>A developer tool for exploring UI ideas</small>
           <div>
             <h1>
               <span>Explore</span> <span>ideas at</span>
@@ -47,9 +47,9 @@ import "../styles/base.scss";
               </span>
             </h1>
             <p>
-              Ask your coding agent for a few takes on the same idea. Mach puts
-              the mockups side by side on one canvas so you can click through
-              each one and keep your favorites.
+              Ask your coding agent for a few takes on a UI problem. Mach puts
+              them side by side on one canvas so you can click through each one
+              and keep what works.
             </p>
             <Install id="install" />
             <p class="requirements">
@@ -88,6 +88,13 @@ import "../styles/base.scss";
           <span>Red Rocks / Round 01</span>
         </div>
         <h2>One show, three posters.</h2>
+        <p>
+          As a Deadhead, I think these posters suck. They for sure feel AI
+          generated, and that’s fine. I didn’t build Mach to one-shot
+          pixel-perfect designs you never have to touch. I built it so
+          developers can get ideas on screen fast and think through UI and UX
+          problems. It doesn’t take the place of a real designer.
+        </p>
         <div class="choices">
           {posters.map(({ name, label }, index) => (
             <figure>
@@ -112,7 +119,7 @@ import "../styles/base.scss";
           <h2>Try a change. Keep the original.</h2>
           <p>
             Leave a comment on a mockup and ask your agent to make the change.
-            Mach puts the new version right next to the first one.
+            Mach swaps in the new version and keeps the original one click away.
           </p>
           <small>Example comment on {posters[0].name}</small>
           <blockquote>“{posters[0].request}”</blockquote>
@@ -133,8 +140,8 @@ import "../styles/base.scss";
         </div>
         <div>
           <p>
-            Every round stays on the board. Go back to any version and try it at
-            phone, tablet, and desktop sizes.
+            Every round stays on the board. Go back to any version on desktop or
+            phone. Add tablet when you need it.
           </p>
           <a
             href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"

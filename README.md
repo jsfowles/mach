@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Generate mocks at Mach speed.</strong><br>
+  <strong>Explore UI ideas at Mach speed.</strong><br>
   Compare live mockups side by side. Keep the ones you like.
 </p>
 
@@ -56,6 +56,10 @@ Small edits stay in one spot. Open **+N earlier** to see past versions.
 > Use Mach to try two entrance animations for the hero. Let me replay each one.
 
 </details>
+
+## What Mach is for
+
+Mach is a developer tool. Use it to think through a UI problem and bring options to your designer. It doesn’t replace one.
 
 ## Updating Mach
 
