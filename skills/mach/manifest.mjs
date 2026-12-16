@@ -9,7 +9,7 @@ export const source = dirname(fileURLToPath(import.meta.url));
 export const sample = ['board.json', '01.html', '01-r2.html', '02.html', 'system/tokens.css', 'room.css', 'room.js'];
 // The board page's own files, which the hub serves and an export copies.
 export const shellFiles = [
-  'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2',
+  'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2',
   'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
 ];
 export const files = [
@@ -18,7 +18,7 @@ export const files = [
     .map((file) => `reference/${file}.md`),
   ...sample.map((file) => `example/${file}`),
   ...[
-    'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
+    'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
     'home.js', 'index.html', 'mock.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
     'shape.mjs', 'store.mjs',
