@@ -75,9 +75,9 @@ const folders = (root) => readdirSync(root, { withFileTypes: true })
 const plugins = (host, home, name) => {
   const cache = join(home, 'plugins', 'cache');
   if (!existsSync(cache)) return [];
-  const candidates = folders(cache).flatMap(folders).flatMap(folders)
+  const copies = folders(cache).flatMap(folders).flatMap(folders)
     .filter((dir) => existsSync(join(dir, 'skills', name, 'SKILL.md')));
-  if (!candidates.length) return [];
+  if (!copies.length) return [];
 
   let list;
   try {
@@ -90,7 +90,7 @@ const plugins = (host, home, name) => {
   }
   const installed = host === 'claude' ? list : list.installed;
   const active = installed.filter((item) => item.enabled);
-  return candidates.filter((dir) => active.some((item) => {
+  return copies.filter((dir) => active.some((item) => {
     if (host === 'claude') {
       return item.installPath && existsSync(item.installPath) && realpathSync(item.installPath) === realpathSync(dir);
     }

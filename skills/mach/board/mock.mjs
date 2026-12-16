@@ -57,7 +57,11 @@ const fail = (text, code = 1) => {
 };
 
 const [command, ...args] = process.argv.slice(2);
-if (!command || command === 'help' || command === '--help') fail(usage, command ? 0 : 2);
+if (command === 'help' || command === '--help') {
+  console.log(usage);
+  process.exit(0);
+}
+if (!command) fail(usage, 2);
 const viewQuestion = 'Which view should Mach start with on new boards? Desktop, mobile or both?';
 if (command === 'view') {
   const [view] = args;
@@ -92,7 +96,7 @@ const parse = () => {
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], round: ['src', 'note', 'from', 'group'],
     quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((flags[command] ?? []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions'].includes(key) ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions'].includes(key) ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -594,9 +598,14 @@ const commands = {
   show: () => change('hide', { id: need(rest[0], 'an option id'), hidden: false }),
 };
 
-if (!commands[command]) fail(`Unknown command ${command}.\n\n${usage}`, 2);
+if (!Object.hasOwn(commands, command)) fail(`Unknown command ${command}.\n\n${usage}`, 2);
 if (!['start', 'doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
-const result = await commands[command]();
+let result;
+try {
+  result = await commands[command]();
+} catch (err) {
+  fail(err.message);
+}
 if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}`);

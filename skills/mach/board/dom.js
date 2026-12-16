@@ -12,7 +12,7 @@ export const el = (tag, attrs = {}, kids = []) => {
   return node;
 };
 
-// A board's page sits at /b/<id>/ on the shared server, and at / on a server of its own.
+// A board's page sits at /b/<id>/ on the shared server.
 export const here = new URL('.', location.href).pathname;
 
 export const url = (src, base = here) => pageUrl(src, base);

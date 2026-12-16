@@ -57,16 +57,16 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
   const hold = (rec, win) => {
     const ask = win.requestAnimationFrame.bind(win);
     const cancel = win.cancelAnimationFrame.bind(win);
-    const state = { held: new Map(), ask, moved: new Map() };
+    const state = { waiting: new Map(), ask, moved: new Map() };
     let last = 0;
     win.requestAnimationFrame = (run) => {
       if (!rec.asleep) return ask(run);
       last -= 1;
-      state.held.set(last, run);
+      state.waiting.set(last, run);
       return last;
     };
     win.cancelAnimationFrame = (id) => {
-      if (!state.held.delete(id)) cancel(state.moved.get(id) ?? id);
+      if (!state.waiting.delete(id)) cancel(state.moved.get(id) ?? id);
     };
     rec.held = state;
   };
@@ -85,10 +85,10 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     rec.asleep = false;
     for (const run of rec.runs) run.play();
     rec.runs = [];
-    if (!rec.held?.held.size) return;
+    if (!rec.held?.waiting.size) return;
     const moved = new Map();
-    for (const [id, run] of rec.held.held) moved.set(id, rec.held.ask(run));
-    rec.held.held.clear();
+    for (const [id, run] of rec.held.waiting) moved.set(id, rec.held.ask(run));
+    rec.held.waiting.clear();
     rec.held.moved = moved;
   };
 

@@ -30,13 +30,6 @@ export const salon = () => ({
   log: [],
 });
 
-// The same board with a fourth option whose page is far taller than its frame.
-export const salonTall = () => {
-  const board = salon();
-  board.options.push(option('T', 'Tall page', 'A long page.', ['tall.html']));
-  return board;
-};
-
 const freePort = () =>
   new Promise((done) => {
     const probe = createServer();

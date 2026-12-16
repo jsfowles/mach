@@ -59,7 +59,7 @@ Small edits stay in one spot. Open **+N earlier** to see past versions.
 
 ## Updating Mach
 
-Mach checks GitHub in the background at most once a day. It announces each new version once and reminds you weekly until you update. Set `MACH_NO_UPDATE_CHECK=1` to skip the check.
+Mach checks GitHub in the background at most once a day. It announces each new version once and reminds you weekly until you update. Set `MACH_NO_UPDATE_CHECK=1` to skip the check. Mach also skips it when `CI` is set.
 
 Run this in the project where you installed Mach with `npx skills`.
 

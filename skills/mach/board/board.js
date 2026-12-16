@@ -124,8 +124,8 @@ const reveal = (box) => {
   if (cam.dragging) return;
   const p = pane.getBoundingClientRect();
   const b = box.getBoundingClientRect();
-  const seen = b.right > p.left + 48 && b.left < p.right - 48 && b.bottom > p.top + 48 && b.top < p.bottom - 48;
-  if (!seen) cam.panBy(p.left + 32 - b.left, p.top + 48 - b.top);
+  const inView = b.right > p.left + 48 && b.left < p.right - 48 && b.bottom > p.top + 48 && b.top < p.bottom - 48;
+  if (!inView) cam.panBy(p.left + 32 - b.left, p.top + 48 - b.top);
 };
 
 // Frames grew or rows came and went, so a fitted view fits again.

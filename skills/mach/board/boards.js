@@ -74,7 +74,7 @@ const ago = (ms) => {
 
 export const facts = (b) => [plural(b.options, 'option'), b.kept > 0 && `${b.kept} kept`, b.comments > 0 && plural(b.comments, 'comment'), ago(b.changed)].filter(Boolean).join(' · ');
 
-// Boards by repo, in the order the server lists them.
+// Boards grouped by repo. Repos sort by name and boards keep the server's order.
 export const byProject = (list) => [...new Set(list.map((b) => b.project))].sort().map((project) => [project, list.filter((b) => b.project === project)]);
 
 // One shrunken picture of the board's leading option stands in for the board.

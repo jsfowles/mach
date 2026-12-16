@@ -39,7 +39,7 @@ export const optionStatus = (o) => {
   return all.every((status) => status === 'cut') ? 'cut' : 'open';
 };
 
-// QA follows the latest revision. The board cover favors the most recent pick.
+// The newest round still in play stays on a folded canvas. The board cover favors the most recent pick.
 export const latestRound = (o) => o.rounds.findLastIndex((r, i) => !r.archived && roundStatus(o, i) !== 'cut');
 
 export const leadRound = (o) => {

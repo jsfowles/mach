@@ -294,7 +294,9 @@ test('a standalone install works without other skills, preserves edits and check
     const status = run(cli, 'doctor');
     assert.match(status, /Core ready/);
     assert.doesNotMatch(status, /Chromium|Playwright/);
-    assert.doesNotMatch(run(cli, 'help'), /shots|Chromium|Playwright/);
+    const help = run(cli, 'help');
+    assert.match(help, /^Usage: node mock\.mjs/);
+    assert.doesNotMatch(help, /shots|Chromium|Playwright/);
     assert.match(run(cli, 'doctor', '--preflight'), /Hub: available/);
     assert.ok(!existsSync(join(home, '.mocks')));
     rmSync(join(codex, 'example/02.html'));
@@ -417,6 +419,23 @@ test('preflight distinguishes blocked loopback from an unreachable existing hub'
     assert.match(run('doctor', '--preflight'), /Hub: unreachable.*read-only/);
     assert.match(run('summary', dir, '--local'), /read-only[\s\S]*Option A/);
     assert.throws(() => run('keep', dir, 'A'), /Cannot reach/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unknown command and a failed command each exit with one clear message', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mach errors '));
+  const env = { HOME: dir, USERPROFILE: dir, MOCK_HOME: dir, MACH_NO_UPDATE_CHECK: '1' };
+  const run = (...args) => spawnSync(process.execPath, [join(source, 'board/mock.mjs'), ...args], { env, encoding: 'utf8' });
+  try {
+    const unknown = run('constructor', dir);
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /^Unknown command constructor\./);
+    assert.equal(run('init', dir, '--title', 'Test', '--view', 'desktop').status, 0);
+    const again = run('init', dir, '--title', 'Test', '--view', 'desktop');
+    assert.equal(again.status, 1);
+    assert.equal(again.stderr, `${join(dir, 'board.json')} already exists.\n`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

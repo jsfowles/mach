@@ -218,6 +218,16 @@ test('a malformed round cannot change picks or post to the latest round', inWorl
   assert.deepEqual(await w.read(w.nav), before);
 }));
 
+test('the local hub refuses writes from another site', inWorld(async (w) => {
+  const before = await w.read(w.nav);
+  const json = 'application/json';
+  for (const headers of [{ origin: 'https://other.example', 'content-type': json }, { 'content-type': json }, { origin: w.hub, 'content-type': 'text/plain' }]) {
+    const res = await fetch(`${w.hub}/b/navigation/api/edit`, { method: 'POST', headers, body: JSON.stringify({ op: 'brief', text: 'Changed' }) });
+    assert.equal(res.status, 403);
+  }
+  assert.deepEqual(await w.read(w.nav), before);
+}));
+
 test('system and feedback save together, and only files can be used as sources', inWorld(async (w) => {
   const css = 'system/tokens.css';
   mkdirSync(join(w.nav, 'system'));
