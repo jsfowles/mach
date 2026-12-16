@@ -837,6 +837,7 @@ try {
 }
 if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
-  if (option) console.log(`Round: ${option.id}/${option.rounds.length}`);
+  const slot = option?.rounds.at(-1).slot;
+  if (option) console.log(`Round: ${option.id}/${option.rounds.length}${slot ? `, shown in place of ${option.id}/${slot} as "Round ${slot} → ${option.rounds.length}"` : ''}`);
 }
 if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published'].includes(command)) console.log('Saved.');

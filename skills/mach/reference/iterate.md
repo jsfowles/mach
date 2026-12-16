@@ -18,7 +18,7 @@ Batch small changes in one draft. Patch only the affected lines. Keep the printe
 node "$M" round "$D" 02 --from 02/1 --src 02-r2.html --note "Shorter headline, photo from 01/2"
 ```
 
-- **Tweak** with `--from` as above. The edit takes the original’s place. To show both on request, link to the original on the board (here, `#02/1`). That opens it alongside the edit.
+- **Tweak** with `--from` as above. The edit takes the original’s place, and its card reads “Round 1 → 3” when round 3 replaces round 1. Refer to it that way to the user. To show both on request, link to the original on the board (here, `#02/1`). That opens it alongside the edit.
 - **Try alternatives** from the same source with `--group "$T"` on each `round`. Give each a distinct approach to the requested change in `--note`. Use this batch’s fresh start time. A later tweak inherits its source's group automatically.
 - **Redesign** with `add`, fresh IDs, a fresh group and `--from 02/1` to retire that source. Carry the brief, brand, approved content and relevant feedback. Leave the old direction visible only on request.
 - **Polish the winner** in the same responsive file. Keep reveals the other size immediately. When refining, give mobile extra attention to wrapping, spacing, navigation, thumb reach and the primary action. Preserve desktop and unrelated behavior. Add tablet only on request.
