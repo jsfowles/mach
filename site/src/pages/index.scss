@@ -276,10 +276,57 @@ footer img {
   letter-spacing: -0.02em;
   text-wrap: pretty;
 }
-.compare .revision > .poster {
-  position: absolute;
-  inset: 0;
-  box-shadow: none;
+.flip [data-round="0"] {
+  display: none;
+}
+.flip .card {
+  position: relative;
+}
+// One card turns over between the rounds. Reduced motion keeps them side by side.
+@media (prefers-reduced-motion: no-preference) {
+  .compare {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .compare .first {
+    display: none;
+  }
+  .flip {
+    width: min(100%, 25rem);
+    justify-self: center;
+  }
+  .flip figcaption {
+    display: flex;
+    justify-content: space-between;
+  }
+  .flip [data-round="0"] {
+    display: inline;
+  }
+  .flip [data-round] {
+    transition: color 0.25s;
+  }
+  .flip [data-round]:not(.on) {
+    color: #a8a49b;
+  }
+  .flip.live .card {
+    transform-style: preserve-3d;
+  }
+  .flip.live .card > .poster {
+    backface-visibility: hidden;
+  }
+  .flip.live .card > .poster::after {
+    background:
+      linear-gradient(rgb(0 0 0 / var(--dim, 0)), rgb(0 0 0 / var(--dim, 0))),
+      var(--grain),
+      var(--grain) 37px 61px;
+  }
+  .flip.live .card > .revision {
+    transform: rotateY(180deg);
+  }
+  .flip .front {
+    position: absolute;
+    inset: 0;
+  }
 }
 
 .end {
@@ -355,6 +402,11 @@ footer img {
   .compare figcaption {
     font-size: 0.6875rem;
     padding-block: 12px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .flip {
+      grid-column: 1 / -1;
+    }
   }
 }
 

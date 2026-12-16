@@ -124,13 +124,20 @@ import "../styles/base.scss";
           <small>Example comment on {posters[0].name}</small>
           <blockquote>“{posters[0].request}”</blockquote>
         </div>
-        <figure>
+        <figure class="first">
           <figcaption class="label">Round 1 · Original</figcaption>
           <Poster index={0} location="original" />
         </figure>
-        <figure>
-          <figcaption class="label">Round 2 · Revised</figcaption>
-          <Poster index={0} location="revision" />
+        <figure class="flip">
+          <figcaption class="label">
+            <span data-round="0">Round 1 · Original</span>
+            <span data-round="1" class="on">
+              Round 2 · Revised
+            </span>
+          </figcaption>
+          <div class="card">
+            <Poster index={0} location="revision" />
+          </div>
         </figure>
       </section>
       <section class="end">
