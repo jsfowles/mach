@@ -219,3 +219,20 @@ echo '${JSON.stringify(result)}'
   const project = put(join(local, 'studio-design/SKILL.md'), 'project');
   assert.equal(brand(), project);
 });
+
+test('start uses the selected design skill without changing it or overwriting an existing board', (t) => {
+  const { project, pin, local, run, cli, brand, env } = setup(t);
+  env.MACH_NO_UPDATE_CHECK = '1';
+  const guide = put(join(local, 'room-design/SKILL.md'), example);
+  brand('use', 'room-design');
+  const dir = join(project, '.mocks', 'room');
+  const start = (...args) => run(project, cli, 'start', dir, '--local', ...args);
+  assert.match(start('--title', 'Room', '--brief', 'Choose a seat'), /room-design\/SKILL.md/);
+  assert.equal(read(guide), example);
+  assert.ok(!existsSync(join(dir, 'system')));
+  assert.throws(() => start('--title', 'Replace', '--brief', 'Overwrite'), /already exists/);
+  assert.match(start('--no-brand'), /Choose a seat/);
+  assert.doesNotMatch(start('--no-brand'), /room-design/);
+  assert.throws(() => start('--brand', 'missing-skill'));
+  assert.equal(read(pin).trim(), 'room-design');
+});

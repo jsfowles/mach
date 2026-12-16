@@ -15,7 +15,7 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 ```
 .mocks/<task>/
   board.json
-  system/                     tokens.css, fonts, logo, images
+  system/                     optional tokens, fonts, logo, images
   01-in-the-chair.html        option 01, round 1
   01-in-the-chair-r2.html     option 01, round 2
   05-before-opening.html
@@ -46,7 +46,7 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 }
 ```
 
-- `system`: the tokens file the mocks link to. Use the `system` command to record its path without overwriting feedback.
+- `system`: optional path to shared tokens. Use the `system` command to record its path without overwriting feedback.
 - `sizes`: the frames each round gets, left to right, as `[width, height]`. Each frame is a real viewport of that size. Use one small size for a component, or a taller height to show more of a page.
 - `id`: a short string such as `"01"`.
 - `axis`: the option's bet, in one line.
@@ -63,10 +63,7 @@ Run `board/mock.mjs` from this skill. Set the path to match the installation.
 
 ```
 M="<skill folder>/board/mock.mjs"
-node "$M" init <dir> --title "Hair salon hero"
-node "$M" serve <dir>
-node "$M" brief <dir> "Salon owner, hands busy, phone ringing. One action: book a demo."
-node "$M" system <dir> system/tokens.css
+node "$M" start <dir> --title "Hair salon hero" --brief "Help salon owners book a demo."
 node "$M" add <dir> 01 --name "In the chair" --axis "Photo-led." --src 01-in-the-chair.html --note "First pass"
 node "$M" round <dir> 01 --src 01-in-the-chair-r2.html --note "Shorter headline, copy from round 1"
 node "$M" quote <dir> 01 "Reviewer liked the photo" --round 1
@@ -79,6 +76,7 @@ node "$M" list
 node "$M" forget <dir>
 ```
 
+- `start` creates and serves a board with a brief, resolves the brand and prints the start time. To resume, omit the title and brief. Use `--only 01,05` for focused feedback. See [open](open.md) for overrides.
 - `init` makes the folder, `system/` and a `board.json` with the title, the default sizes and no options.
 - `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. That one server holds every board on the machine, so the link's port stays the same across chats. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
@@ -95,24 +93,26 @@ Click the activity icon (**Run details**) next to **Full pages** to see total ti
 
 A link ending in `#behind` opens the board report. A link ending in `#01/2/behind` also focuses option 01, round 2.
 
-1. Run `node "$M" start` before discovery for each new batch of work. Save its printed timestamp as T. It leaves board files unchanged and may cache the daily update check in the Mach home directory.
-2. Register each working preview as soon as you can. `add` and `round` timestamp registration in `addedAt`. This measures when a preview is available on the board. Browser loading happens separately.
-3. After checking the work, run `report` once with the exact option/round pairs from this batch. Use the saved timestamp even if the shell has changed.
+1. Keep the timestamp from `start` as T.
+2. Register each preview as soon as it is ready. Save the exact references printed by `add` or `round`.
+3. Use `finish` once for those references. It adds Mach, Mach CLI and manifest validation. Include other tools, skills and measured usage in optional JSON. For example, when you applied a brand's layout guidance:
 
 ```sh
-node "$M" report "$D" 01/2,05/1 --start "$T" --data '{"skills":["Mach","Impeccable / Layout","Impeccable / Animate"],"agents":[],"tools":["Mach CLI"],"passed":["Manifest"]}'
+node "$M" finish "$D" 01/2,05/1 --start "$T" --data '{"skills":["Studio Design / Layout"]}'
 ```
+
+Older scripts can still call `start` without arguments for just the timestamp and `report` with explicit data.
 
 Use short names. Report only what happened in this run.
 
 - `skills` lists each workflow you ran as `Skill / Workflow`. The panel groups these under one skill name. Use the skill name alone when the workflow is unknown or unnamed. Leave out references you only read. Older reports keep their `guides` on disk.
 - `agents` names separate agents you launched. Use `[]` when you ran solo. Omit unknown assignments. Reading a reviewer guide does not launch an agent.
-- `tools` (required) names the commands or connectors you ran.
+- `tools` names the commands or connectors you ran. Only the legacy `report` command requires it.
 - Record checks in `passed`, `failed` and `skipped`. Leave out prompts, chat logs and secrets.
 
 Use host records for optional usage fields. Omit unknown values and prices. `model` names the main model only. Verify each delegated task’s model from its own records before appending it in `agents` as `Role · Model · Usage`. Count delegated work once. `input` includes `cached` (reused input). `output` counts generated tokens. Include `buildTokens` only with a measured input plus output count through the last preview and complete run totals.
 
-The clock runs through the report, including waits. The first and last registrations split out preview time. The remaining time covers checks, changes and handoff. For a past run with reliable evidence, omit `--start` and supply elapsed `firstMs`, `allMs` and `totalMs` in the data. The panel labels these times as reconstructed.
+The clock runs through the report, including waits. The first and last registrations split out preview time. The remaining time covers checks, changes and handoff. For a past run with reliable evidence, use `report`, omit `--start` and supply elapsed `firstMs`, `allMs` and `totalMs` in the data. The panel labels these times as reconstructed.
 
 The CLI saves the report once in `board.json` under `runs` and sets each named round's `run` index. It rejects missing or previously reported rounds. Local files include these records. The shared review page and `summary` omit them.
 

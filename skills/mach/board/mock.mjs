@@ -16,7 +16,10 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   brand [name]                  find the selected brand or look up one skill for this task
   brand init <name> [files...]  select a starter citing project-relative source files
   brand use <name>              select an existing brand skill for this project
-  start                         print a run start time before generating any options
+  start <dir> --title T --brief B   create, serve, resolve brand and print start time
+  start <dir> [--only IDs]      resume with feedback. Both forms accept --brand NAME, --no-brand, --local, --port N
+  finish <dir> 01/1,02/1 --start MS [--data JSON]   validate and record this batch
+  start                         print just a run start time
   report <dir> 01/1,02/1 --start MS --data JSON   save one run for these exact rounds
   doctor --preflight            check local server access
   offline <dir> [--only IDs]    local HTML comparison of visible uncut rounds, without feedback
@@ -57,20 +60,21 @@ if (command === 'brand') {
   }
   process.exit(0);
 }
-if (command === 'start') {
-  if (args.length) fail('start takes no arguments', 2);
-  await checkUpdate();
-  console.log(Date.now());
+const began = Date.now();
+if (['start', 'demo', 'serve', 'list', 'summary', 'finish'].includes(command)) await checkUpdate();
+if (command === 'start' && !args.length) {
+  console.log(began);
   process.exit(0);
 }
 const parse = () => {
   const flags = {
+    start: ['title', 'brief', 'port', 'only', 'brand', 'no-brand', 'local'], finish: ['start', 'data'],
     doctor: ['preflight'], offline: ['only'],
     report: ['start', 'data'], init: ['title'], demo: ['port'], serve: ['port'], summary: ['only', 'local'],
     add: ['name', 'axis', 'src', 'note'], round: ['src', 'note'],
     quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((flags[command] ?? []).map((key) => [key, { type: ['preflight', 'local'].includes(key) ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((flags[command] ?? []).map((key) => [key, { type: ['preflight', 'local', 'no-brand'].includes(key) ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -83,8 +87,6 @@ if (round !== undefined && (!/^[1-9]\d*$/.test(opts.round) || !Number.isSafeInte
 if (['keep', 'cut', 'open'].includes(command) && rest.length > 1) fail('Use --round N to select one round.', 2);
 if (['doctor', 'demo'].includes(command) && dirArg !== undefined) fail(usage, 2);
 if (!dirArg && !['list', 'stop', 'doctor', 'demo', 'unshare'].includes(command)) fail(usage, 2);
-
-if (['demo', 'serve', 'list', 'summary'].includes(command)) await checkUpdate();
 
 const root = command === 'demo' ? resolve(home, 'examples', 'listening-room') : resolve(dirArg ?? '.');
 const boardFile = join(root, 'board.json');
@@ -121,10 +123,11 @@ const change = async (op, input) => {
       body: JSON.stringify({ op, ...input }),
     });
     if (!res.ok) fail(await res.text());
-    return;
+    return ['add', 'round'].includes(op) ? res.json() : undefined;
   }
-  const { why } = await changeBoard(root, (board, has) => edits[op](board, input, has));
+  const { board, why } = await changeBoard(root, (board, has) => edits[op](board, input, has));
   if (why) fail(why);
+  return board;
 };
 
 const need = (value, name) => {
@@ -133,9 +136,13 @@ const need = (value, name) => {
 };
 
 const init = async () => {
-  if (existsSync(boardFile)) fail(`${boardFile} already exists.`);
-  mkdirSync(join(root, 'system'), { recursive: true });
-  await writeBoard(root, { v: 1, title: need(opts.title, '--title'), brief: '', sizes: sizesDefault, options: [], log: [] });
+  const title = need(opts.title, '--title');
+  const brief = command === 'start' ? need(opts.brief, '--brief') : '';
+  mkdirSync(command === 'start' ? root : join(root, 'system'), { recursive: true });
+  await withLock(boardFile, async () => {
+    if (existsSync(boardFile)) throw new Error(`${boardFile} already exists.`);
+    await writeBoard(root, { v: 1, title, brief, sizes: sizesDefault, options: [], log: [] });
+  });
   console.log(`Board: ${root}`);
 };
 
@@ -249,8 +256,13 @@ const summary = async () => {
   const live = opts.local ? null : await hub();
   const entry = live && listed();
   const link = opts.local ? 'local read-only snapshot' : entry ? boardLink(live.port, entry.id) : 'not served (mock.mjs serve)';
-  const lines = [`${board.title}`, `Folder: ${root}`, `Link: ${link}`, `Brief: ${board.brief || '(none yet)'}`];
+  const lines = [`${board.title}`, `Folder: ${root}`, `Link: ${link}`];
   if (live?.share && entry) lines.push(`Review link: ${live.share}/b/${entry.id}/`);
+  describe(board, lines);
+};
+
+const describe = (board, lines = []) => {
+  lines.push(`Brief: ${board.brief || '(none yet)'}`);
   if (board.system) lines.push(`System: ${board.system}`);
   const sizes = Object.entries(board.sizes ?? sizesDefault).map(([name, [w, h]]) => `${name} ${w}x${h}`);
   lines.push(`Sizes: ${sizes.join(', ')}`, '');
@@ -263,9 +275,26 @@ const summary = async () => {
       for (const q of r.said ?? []) lines.push(`    said: ${JSON.stringify(q)}`);
     });
   }
-  const found = problems(board, exists);
-  if (found.length) lines.push('', `${found.length} problem${found.length === 1 ? '' : 's'}: run check.`);
+  if (command === 'summary') {
+    const found = problems(board, exists);
+    if (found.length) lines.push('', `${found.length} problem${found.length === 1 ? '' : 's'}: run check.`);
+  }
   console.log(lines.join('\n'));
+};
+
+const start = async () => {
+  if (rest.length || (opts.local && opts.port) || (opts['no-brand'] && opts.brand !== undefined)) fail(usage, 2);
+  const fresh = opts.title !== undefined || opts.brief !== undefined;
+  if (fresh && opts.only !== undefined) fail('--only requires an existing board.', 2);
+  if (!fresh && !existsSync(boardFile)) fail('New boards need --title and --brief.', 2);
+  if (!opts['no-brand']) {
+    const { brand } = await import('../brand.mjs');
+    console.log(`Brand: ${brand(opts.brand === undefined ? [] : [opts.brand])}`);
+  }
+  if (fresh) await init();
+  else describe(await readBoard(root));
+  console.log(`Start: ${began}`);
+  if (!opts.local) await serve();
 };
 
 const check = async () => {
@@ -326,9 +355,18 @@ const report = () => {
   if (rest.length !== 1) fail('Give exact rounds, e.g. 01/1,02/1', 2);
   let data;
   try {
-    data = JSON.parse(opts.data);
+    data = command === 'finish' && opts.data === undefined ? {} : JSON.parse(opts.data);
   } catch {
     fail('Provide --data with a JSON report', 2);
+  }
+  if (command === 'finish') {
+    need(opts.start, '--start');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) fail('--data needs an object.', 2);
+    for (const [key, label] of [['skills', 'Mach'], ['tools', 'Mach CLI'], ['passed', 'Manifest']]) {
+      const list = data[key] ?? [];
+      if (!Array.isArray(list)) fail(`${key} needs a list.`, 2);
+      data[key] = [...new Set([label, ...list])];
+    }
   }
   const start = opts.start === undefined ? undefined : Number(opts.start);
   return change('report', { refs: rest[0].split(','), start, data });
@@ -336,6 +374,8 @@ const report = () => {
 
 const status = (value) => change('status', { id: need(rest[0], 'an option id'), round, status: value });
 const commands = {
+  start,
+  finish: report,
   doctor,
   offline,
   demo,
@@ -363,6 +403,10 @@ const commands = {
 };
 
 if (!commands[command]) fail(`Unknown command ${command}.\n\n${usage}`, 2);
-if (!['doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
-await commands[command]();
-if (!['doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
+const result = await commands[command]();
+if (command === 'add' || command === 'round') {
+  const option = result?.options?.find((o) => o.id === rest[0]);
+  if (option) console.log(`Round: ${option.id}/${option.rounds.length}`);
+}
+if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline'].includes(command)) console.log('Saved.');

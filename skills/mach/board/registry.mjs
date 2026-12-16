@@ -1,5 +1,7 @@
 // The list of boards on this machine, shared by the hub server and mock.mjs.
 // One hub serves every board, so the reviewer has one address for all of them.
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -24,37 +26,52 @@ const saveJson = (file, data) => {
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(tmp, file);
 };
-// Reserve the daily check before fetching so concurrent commands never wait on GitHub.
+const updateFile = join(home, 'update.json');
+const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * 86400000;
+const cached = () => readJson(updateFile, null) ?? {};
+const validRelease = (value) => typeof value === 'string' && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value);
+
+// Only the detached worker contacts GitHub. The CLI reads the last completed check.
+const refresh = async () => {
+  const response = await fetch('https://raw.githubusercontent.com/jsfowles/mach/main/package.json', {
+    signal: AbortSignal.timeout(1200), redirect: 'error',
+  });
+  if (!response.ok) return;
+  const { version: release } = await response.json();
+  if (!validRelease(release)) return;
+  await withLock(updateFile, () => {
+    const state = cached();
+    if (state.release !== release) saveJson(updateFile, { checked: state.checked, release });
+  });
+};
+
 export const checkUpdate = async () => {
   if (process.env.MACH_NO_UPDATE_CHECK === '1' || process.env.CI) return;
-  const file = join(home, 'update.json');
-  const day = 86400000;
-  const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * day;
-  const cached = () => readJson(file, null) ?? {};
   try {
-    if (recent(cached().checked, 1) || existsSync(`${file}.lock`)) return;
-    const reserved = await withLock(file, () => {
-      const { checked, notified, release } = cached();
-      if (recent(checked, 1)) return;
-      const state = { checked: Date.now(), notified, release };
-      saveJson(file, state);
-      return state;
+    const due = (state) => validRelease(state.release) && !recent(state.notified, 7);
+    const last = cached();
+    if ((recent(last.checked, 1) && !due(last)) || existsSync(`${updateFile}.lock`)) return;
+    const launch = await withLock(updateFile, async () => {
+      const state = cached();
+      const stale = !recent(state.checked, 1);
+      if (stale) state.checked = Date.now();
+      if (due(state)) {
+        const { version } = await import('../manifest.mjs');
+        if (state.release.localeCompare(version, 'en', { numeric: true }) > 0) {
+          console.warn(`Mach ${state.release} is available (installed ${version}). https://github.com/jsfowles/mach#updating-mach`);
+        }
+        state.notified = Date.now();
+      }
+      saveJson(updateFile, state);
+      return stale;
     });
-    if (!reserved) return;
-    const response = await fetch('https://raw.githubusercontent.com/jsfowles/mach/main/package.json', {
-      signal: AbortSignal.timeout(1200), redirect: 'error',
-    });
-    if (!response.ok) return;
-    const { version: latest } = await response.json();
-    if (typeof latest !== 'string' || !/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(latest)) return;
-    const { version } = await import('../manifest.mjs');
-    if (latest.localeCompare(version, 'en', { numeric: true }) > 0) {
-      if (reserved.release === latest && recent(reserved.notified, 7)) return;
-      saveJson(file, { checked: reserved.checked, release: latest, notified: reserved.checked });
-      console.warn(`Mach ${latest} is available (installed ${version}). https://github.com/jsfowles/mach#updating-mach`);
+    if (launch) {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], { detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
     }
   } catch {
-    // Offline and read-only installs must still work.
+    // Read-only installs must still work.
   }
 };
 
@@ -139,3 +156,5 @@ export const setShare = (url, build) => withLock(stampFile, async () => {
 
 export const origin = (port) => `http://127.0.0.1:${port}`;
 export const boardLink = (port, id) => `${origin(port)}/b/${id}/`;
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await refresh().catch(() => {});

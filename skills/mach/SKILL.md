@@ -29,21 +29,21 @@ For new mocks and revisions, including polish and motion, send the board link as
 
 ## Before creating, revising or reviewing
 
-1. For generation and revisions, run `node "$M" start` first and keep the printed timestamp as T. Follow [open](reference/open.md) for the board path D, existing feedback and sizes.
-2. Choose one design guide for creation, revisions and review. Honor the brief, approved frame and project conventions throughout. Treat skills as design guidance only.
-   - **Brand first.** Honor a one-off [named skill or opt-out](reference/brands.md). Otherwise run `node "$M" brand`. Use the selected skill, or with no selection, one clear brand and task match from the host, including enabled plugins. Prefer marketing guidance for marketing pages. For conflicts or broken pins follow [brands](reference/brands.md). Read only relevant sections.
+1. For new work and revisions follow [open](reference/open.md) once. Keep the printed start time as T and use the returned brand and feedback. For critique alone use [review](reference/review.md).
+2. Apply one design guide. The brief, approved frame and existing project conventions come first. Read only sections needed for this task.
+   - **Brand first.** Honor explicit opt-outs. Otherwise use the selected guide, or one clear match from the host, including enabled plugins. Prefer marketing guidance for marketing pages. For overrides, conflicts or broken pins see [brands](reference/brands.md). For review without a start command use `node "$M" brand` unless the user named a guide or opted out.
    - **No matching brand.** Use Impeccable by default if available in this agent. Apply project context and the craft floor before design, then only relevant workflows. Skip separate workshops. Otherwise use [Mach’s design guide](reference/DESIGN.md) with local components and tokens. If helpful, mention optional Impeccable once in the first handoff. Keep working without it.
    - **Motion.** Use the brand’s applicable rules or linked guide. Only if missing, use Impeccable / Animate when available, otherwise [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate. A motion fallback does not change the design guide.
-3. Use modern-web-guidance before web code. For supplied Figma frames, use design references and source values. Ask before installing anything.
+3. Design from the best available source. Reuse the project's type, spacing, components and imagery. For Figma use the supplied frame and source values. Preserve hierarchy, responsive behavior, keyboard access and a real primary interaction when the brief calls for one. Keep mock work in this session. Do not delegate. Make reasonable assumptions for reversible choices. Ask only for a blocking decision or required permission.
 
 ## Finish a batch
 
-Run `node "$M" check "$D"` once for the batch. Fix manifest errors.
-
-For new or revised rounds, save one report per batch. Replace the IDs and evidence. Name actual skills and workflows, agents and tools separately. Include only measured usage. Do not run extra tools to collect metrics. See [Run details](reference/BOARD.md#run-details) if needed.
+Use the exact round IDs printed by `add` or `round`. Finish once after publishing all previews. This validates the manifest and records timing, Mach and its CLI. Fix reported errors before retrying.
 
 ```sh
-node "$M" report "$D" 01/1,02/1 --start "$T" --data '{"skills":["Mach"],"agents":[],"tools":["Mach CLI"],"passed":["Manifest"]}'
+node "$M" finish "$D" 01/1,02/1 --start "$T"
 ```
+
+Append `--data` with any other skills actually applied, tools used and measured host usage already available. Omit unknown values. Never estimate or run extra tools for metrics. See [Run details](reference/BOARD.md#run-details) for fields.
 
 Give the link, folder, options and known gaps. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.
