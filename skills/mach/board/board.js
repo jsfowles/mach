@@ -657,6 +657,7 @@ const listen = () => {
       load();
       sawChange();
     } else if (msg.type === 'files') frames.reload(msg.paths);
+    checkShare();
     if (document.hidden) quiet();
   });
   feed.addEventListener('error', () => {
@@ -755,15 +756,18 @@ const startSwitcher = () => {
 };
 // Share: publish a read-only copy and hand back its link. Only the local board
 // has it; a published or tunnelled copy cannot publish.
+let checkShare = () => {};
 const addShare = () => {
   const button = el('button', { id: 'share', type: 'button', popovertarget: 'share-panel', text: 'Share' });
   const panel = el('div', { id: 'share-panel', popover: true, role: 'group', 'aria-label': 'Share' });
   let link = null;
   let signIn = false;
+  let changed = 0;
   let busy = false;
   const keep = (data) => {
     link = data.link;
     signIn = data.signIn === true;
+    changed = data.changed ?? 0;
   };
 
   const call = async (remove) => {
@@ -783,10 +787,12 @@ const addShare = () => {
   };
 
   const draw = (status = '') => {
-    button.textContent = link ? 'Shared' : 'Share';
-    button.classList.toggle('live', Boolean(link));
-    const action = (text, onClick, cls) => {
-      const b = el('button', { type: 'button', class: cls, text, disabled: busy });
+    // Three states: not shared, shared and current, shared with changes since.
+    button.textContent = !link ? 'Share' : changed ? 'Update share' : 'Shared';
+    button.classList.toggle('live', Boolean(link) && !changed);
+    button.classList.toggle('stale', Boolean(link) && changed > 0);
+    const action = (text, onClick, cls, off = false) => {
+      const b = el('button', { type: 'button', class: cls, text, disabled: busy || off });
       b.addEventListener('click', onClick);
       return b;
     };
@@ -794,8 +800,9 @@ const addShare = () => {
       ? [
         el('p', { text: `${signIn ? `Only people who can sign in to ${new URL(link).host} can view it.` : 'Anyone with this link can view the board.'} Keep and comments stay here.` }),
         el('a', { class: 'link', href: link, target: '_blank', rel: 'noopener', text: link.replace(/^https:\/\//, '') }),
+        el('p', { text: changed ? 'The board has changed since you last shared it. Update the link to share the changes.' : 'The link is up to date.' }),
         el('div', { class: 'actions' }, [
-          action('Update link', () => call(false), 'main'),
+          changed ? action('Update link', () => call(false), 'main') : action('Up to date', () => {}, 'main', true),
           action('Copy', () => copy(link).then((done) => tell(done ? 'Share link copied' : link))),
         ]),
         action('Unpublish', () => call(true), 'quiet'),
@@ -809,10 +816,18 @@ const addShare = () => {
   };
 
   fullButton.before(button, panel);
-  fetch('api/published').then((res) => res.json()).then((data) => {
+  // Comparing exports a fresh copy, so wait for a burst of edits to settle.
+  let wait = 0;
+  const check = () => fetch('api/published').then((res) => res.json()).then((data) => {
+    if (busy) return;
     keep(data);
     draw();
-  }).catch(() => draw());
+  }).catch(() => {});
+  checkShare = () => {
+    clearTimeout(wait);
+    wait = setTimeout(check, 1200);
+  };
+  check();
   draw();
 };
 

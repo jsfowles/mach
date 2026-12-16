@@ -256,15 +256,7 @@ const publishedLink = (dir) => {
 
 // Publish runs the same command an agent would, one at a time per board.
 const publishing = new Map();
-const publishBoard = async (req, res, dir) => {
-  if (!hosts().some((h) => req.headers.origin === `http://${h}`) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
-  let input;
-  try {
-    input = await body(req);
-  } catch {
-    return send(res, 400, 'The request did not parse');
-  }
-  const command = input?.remove === true ? 'unpublish' : 'publish';
+const runMock = (command, dir) => {
   const run = () => new Promise((done) => {
     const child = spawn(process.execPath, [join(shell, 'mock.mjs'), command, dir], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MACH_NO_UPDATE_CHECK: '1' } });
     let out = '';
@@ -275,9 +267,28 @@ const publishBoard = async (req, res, dir) => {
   });
   const turn = (publishing.get(dir) ?? Promise.resolve()).then(run);
   publishing.set(dir, turn.catch(() => {}));
-  const { code, out } = await turn;
-  if (code !== 0) return send(res, 400, out || `Could not ${command}.`);
+  return turn;
+};
+// The link plus how many files differ from what was last published.
+const publishedState = async (res, dir) => {
+  const { code, out } = await runMock('published', dir);
+  try {
+    if (code === 0) return sendJson(res, 200, JSON.parse(out.split('\n').pop()));
+  } catch {}
   sendJson(res, 200, publishedLink(dir) ?? { link: null });
+};
+const publishBoard = async (req, res, dir) => {
+  if (!hosts().some((h) => req.headers.origin === `http://${h}`) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
+  let input;
+  try {
+    input = await body(req);
+  } catch {
+    return send(res, 400, 'The request did not parse');
+  }
+  const command = input?.remove === true ? 'unpublish' : 'publish';
+  const { code, out } = await runMock(command, dir);
+  if (code !== 0) return send(res, 400, out || `Could not ${command}.`);
+  sendJson(res, 200, { ...(publishedLink(dir) ?? { link: null }), changed: 0 });
 };
 
 const boardRoute = async (req, res, { id, dir }, path, shared) => {
@@ -309,7 +320,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
   // Older tabs switch to live frames on 204.
   if (path.startsWith('/still/')) return send(res, 204, '');
   if (path === '/api/board') return sendFile(res, dir, 'board.json');
-  if (path === '/api/published') return sendJson(res, 200, publishedLink(dir) ?? { link: null });
+  if (path === '/api/published') return publishedState(res, dir);
   if (path === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.write('retry: 1000\n\n');

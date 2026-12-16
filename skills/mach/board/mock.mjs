@@ -35,6 +35,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
                                 --owner sends boards from that GitHub owner's repos there. --sign-in: the host requires sign-in
   publish <dir> [--to https://host]   upload a read-only copy and print its link. Later runs update the same link
   unpublish <dir>               take the published copy down
+  published <dir>               print the share link and how many files changed since the last publish
   doctor                        check this installation
   demo [--port N]               open a local copy of the example and preserve feedback
   init <dir> --title T          make an empty board. Same view flags as start
@@ -697,6 +698,12 @@ const inBatches = async (items, work) => {
   for (let i = 0; i < items.length; i += 8) await Promise.all(items.slice(i, i + 8).map(work));
 };
 
+// Each file of an export, by its path and content hash.
+const digest = (out) => Object.fromEntries(readdirSync(out, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => {
+  const file = join(e.parentPath, e.name);
+  return [relative(out, file).split(sep).join('/'), createHash('sha256').update(readFileSync(file)).digest('hex')];
+}));
+
 // Uploads a read-only copy to the host's store. The board keeps its link, and
 // a later run sends only the files that changed.
 const publish = async () => {
@@ -713,10 +720,7 @@ const publish = async () => {
   const out = mkdtempSync(join(tmpdir(), 'mach-publish-'));
   try {
     await exportTo(out);
-    const files = Object.fromEntries(readdirSync(out, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => {
-      const file = join(e.parentPath, e.name);
-      return [relative(out, file).split(sep).join('/'), createHash('sha256').update(readFileSync(file)).digest('hex')];
-    }));
+    const files = digest(out);
     const before = again ? was.files : {};
     const changed = Object.keys(files).filter((rel) => before[rel] !== files[rel]);
     await inBatches(changed, (rel) => blobCall(token, `/?${new URLSearchParams({ pathname: `b/${slug}/${rel}` })}`, {
@@ -731,6 +735,23 @@ const publish = async () => {
     writeFileSync(shareFile(), `${JSON.stringify({ host, slug, signIn, files }, null, 2)}\n`);
     console.log(`Share link: ${host}/b/${slug}/`);
     console.log(`${changed.length} file${changed.length === 1 ? '' : 's'} uploaded, ${Object.keys(files).length - changed.length} unchanged, in ${((Date.now() - began) / 1000).toFixed(1)}s. ${signIn ? `Viewers sign in to ${new URL(host).host} to see it. Changes show right away.` : 'Anyone with the link can view it. Changes show within about a minute.'}`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+};
+
+// The share link and whether the board has moved on since it was published,
+// found by exporting again and comparing hashes. Nothing is uploaded.
+const publishedState = async () => {
+  if (rest.length) fail(usage, 2);
+  const was = published();
+  if (!was) return console.log(JSON.stringify({ link: null }));
+  const out = mkdtempSync(join(tmpdir(), 'mach-published-'));
+  try {
+    await exportTo(out);
+    const files = digest(out);
+    const changed = new Set([...Object.keys(files), ...Object.keys(was.files)].filter((rel) => files[rel] !== was.files[rel])).size;
+    console.log(JSON.stringify({ link: `${was.host}/b/${was.slug}/`, signIn: was.signIn === true, changed }));
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
@@ -779,6 +800,7 @@ const commands = {
   target,
   publish,
   unpublish,
+  published: publishedState,
   demo,
   init,
   serve,
@@ -817,4 +839,4 @@ if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}`);
 }
-if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published'].includes(command)) console.log('Saved.');
