@@ -708,6 +708,22 @@ svg {
   background: color-mix(in oklch, var(--ink) 7%, var(--surface));
 }
 
+.opt .link {
+  align-self: center;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.opt .link:hover {
+  color: var(--ink);
+}
+
+/* Like a round's link, the row's waits until the reviewer points at the row. */
+.row:not(:hover, :focus-within) .opt .link {
+  visibility: hidden;
+}
+
 .opt .axis {
   flex: 1;
   width: 0;

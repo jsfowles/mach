@@ -2,7 +2,7 @@ import { addSettings, byProject, drawThumb, facts, fetchBoards, isFresh, markSee
 import { createCamera } from './camera.js';
 import { el } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawRows, panelOf, selectPanel, whereIs } from './rows.js';
+import { drawRows, panelOf, rowOf, selectPanel, whereIs } from './rows.js';
 import { canvasView, commentMax, flaw, roundStatus } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -86,6 +86,18 @@ const focus = (id, round) => {
   cam.focus(panelOf(world, id, round), right());
 };
 
+// A link ending in #05 opens the board on option 05's row.
+const focusRow = (id) => {
+  frames.leave();
+  side = null;
+  sel = target = null;
+  linked = null;
+  draw();
+  drawSide();
+  const row = rowOf(world, id);
+  if (row && !row.hidden) cam.focus(row, right());
+};
+
 const followLink = () => {
   const [id, round, panel] = location.hash.slice(1).split('/');
   if (location.hash === '#behind' && board?.runs?.length) {
@@ -101,6 +113,11 @@ const followLink = () => {
     key = decodeURIComponent(id);
   } catch {
     return;
+  }
+  if (round === undefined) {
+    if (!board || !option(key)) return;
+    focusRow(key);
+    return true;
   }
   const item = board && option(key)?.rounds[round - 1];
   if (!item) {
@@ -278,6 +295,15 @@ world.addEventListener('click', (e) => {
     if (side === 'behind') side = null;
     focus(id, round);
     history.replaceState(null, '', linkTo(id, round));
+    const link = hit.href;
+    const message = shared || reviewOrigin ? 'Review link copied' : 'Link copied';
+    copy(link).then((done) => tell(done ? message : link));
+    return;
+  }
+  if (hit.dataset.act === 'row-link') {
+    e.preventDefault();
+    focusRow(id);
+    history.replaceState(null, '', `#${encodeURIComponent(id)}`);
     const link = hit.href;
     const message = shared || reviewOrigin ? 'Review link copied' : 'Link copied';
     copy(link).then((done) => tell(done ? message : link));

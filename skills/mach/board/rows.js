@@ -48,11 +48,17 @@ const buildRound = (o, round, i) => {
 
 const buildRow = (o) =>
   el('section', { class: 'row', 'data-id': o.id, 'data-name': o.name, 'aria-label': `${o.id} ${o.name}` }, [
-    el('header', { class: 'opt' }, [el('span', { class: 'id' }), el('h2'), el('button', { class: 'more', type: 'button', 'data-act': 'fold' }), el('p', { class: 'axis' })]),
+    el('header', { class: 'opt' }, [
+      el('span', { class: 'id' }),
+      el('h2'),
+      el('button', { class: 'more', type: 'button', 'data-act': 'fold' }),
+      el('a', { class: 'link', 'data-act': 'row-link', title: 'Copy a link to this row on the board', text: 'Copy link' }),
+      el('p', { class: 'axis' }),
+    ]),
     el('div', { class: 'rounds' }),
   ]);
 
-const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escape(id)}"]`);
+export const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escape(id)}"]`);
 
 export const panelOf = (world, id, round) => rowOf(world, id)?.querySelector(`.round[data-round="${round}"]`);
 
@@ -88,6 +94,7 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
   more.hidden = early === 0;
   more.textContent = unfolded ? 'Hide earlier' : `+${early} earlier`;
   more.setAttribute('aria-expanded', String(unfolded));
+  row.querySelector('.opt .link').href = `${reviewOrigin ?? ''}${here}#${encodeURIComponent(o.id)}`;
   for (const { round, n, status, shown: on } of rounds) {
     if (!on) continue;
     const panel = row.querySelector(`.round[data-round="${n}"]`);
