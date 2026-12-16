@@ -54,7 +54,7 @@ const cam = createCamera({
   pane,
   world,
   press: (from) => {
-    if (from.closest('.head, .more, .frame a')) return false;
+    if (from.closest('.head, .more, .opt .link, .frame a')) return false;
     frames.leave(from);
     return true;
   },
