@@ -1,0 +1,533 @@
+/*!
+ * Source: https://github.com/jsfowles/decoder/blob/main/src/decode.ts
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 Jacob Fowles
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+// A text decode. Each letter scrambles through look-alikes of its own width,
+// so the line settles without moving. One file, no dependencies.
+
+export type Settings = {
+  /** Frames each letter scrambles before it lands, at 60 a second. */
+  hold: number;
+  /** Frames between one letter landing and the next. */
+  stagger: number;
+  /** How close in width a look-alike has to be, as a share of the letter's. */
+  match: number;
+  /** Frames a letter under the pointer stays scrambled. */
+  heat: number;
+  /** Frames the letters either side of it scramble. */
+  spill: number;
+  /** The characters the scramble draws from. */
+  alphabet: string;
+  /**
+   * How a letter scrambles and lands. Sharp swaps every frame in full ink
+   * and snaps. Soft swaps slower as it nears landing, faded, and inks in
+   * once it lands. Focus shimmers out of focus and pulls sharp as it lands.
+   */
+  feel: "sharp" | "soft" | "focus";
+};
+
+export const DEFAULTS: Settings = {
+  hold: 4,
+  stagger: 1,
+  match: 0.12,
+  heat: 10,
+  spill: 5,
+  alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ#%$&/=+",
+  feel: "sharp",
+};
+
+/** Each letter's look-alikes. Null for spaces and punctuation, which hold. */
+export type Pools = (string[] | null)[];
+
+export type Frame = {
+  /** The text it's settling on. */
+  text: string;
+  /** What's on screen now. */
+  shown: string;
+  pools: Pools;
+  /** Which letters are still scrambling. */
+  live: boolean[];
+  /** True once it has come to rest on `text`. */
+  settled: boolean;
+  /** The element the letters are drawn in. */
+  face: HTMLElement;
+};
+
+export type Options = {
+  /** Scramble the letters under a moving pointer. */
+  graze?: boolean;
+  /** Called after every frame drawn, and once when it comes to rest. */
+  onFrame?: (frame: Frame) => void;
+};
+
+const FRAME = 1000 / 60;
+// Writes are paced to 60Hz: a 120Hz display writing every refresh flickered
+// twice as fast. Three quarters of a frame, so jitter never skips one.
+const DUE = FRAME * 0.75;
+// A break that takes no room, so a long word can still wrap there.
+const ZWSP = "​";
+
+// Minimum pool size. A letter with nothing near its width (a narrow I)
+// gets the nearest widths instead of sitting still.
+const LEAST = 3;
+
+type Look = { o: number; b: number };
+const INK: Look = { o: 1, b: 0 };
+const FADE = { sharp: 0, soft: 16, focus: 17 };
+
+/**
+ * For each character, the alphabet's characters within `match` of its
+ * width, or its nearest few when too few are that close.
+ */
+export const poolsFor = (
+  chars: string[],
+  width: (ch: string) => number,
+  alphabet: string,
+  match: number,
+): Pools => {
+  const pool = [...alphabet].map((ch) => ({ ch, w: width(ch) }));
+  if (!pool.length) return chars.map(() => null);
+  return chars.map((ch) => {
+    if (!/[\p{L}\p{N}]/u.test(ch)) return null;
+    const w = width(ch);
+    const near = pool.filter(
+      (p) => Math.abs(p.w - w) <= Math.max(w * match, 0.5),
+    );
+    if (near.length >= Math.min(LEAST, pool.length))
+      return near.map((p) => p.ch);
+    const nearest = new Set(
+      [...pool]
+        .sort((a, b) => Math.abs(a.w - w) - Math.abs(b.w - w))
+        .slice(0, LEAST),
+    );
+    return pool.filter((p) => nearest.has(p)).map((p) => p.ch);
+  });
+};
+
+// Measures each character in `host` itself, so variable axes, font features
+// and tracking count. A canvas can't see those.
+const widthsIn = (host: HTMLElement, chars: string[]) => {
+  const probe = document.createElement("span");
+  probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText =
+    "position:absolute;left:0;top:0;visibility:hidden;white-space:pre;pointer-events:none";
+  const unique = [...new Set(chars)];
+  for (const ch of unique) {
+    const box = document.createElement("span");
+    box.style.display = "inline-block";
+    box.textContent = ch;
+    probe.append(box);
+  }
+  host.append(probe);
+  const widths = new Map(
+    unique.map((ch, i) => [
+      ch,
+      probe.children[i].getBoundingClientRect().width,
+    ]),
+  );
+  probe.remove();
+  return (ch: string) => widths.get(ch) ?? 0;
+};
+
+const still = () =>
+  typeof matchMedia !== "undefined" &&
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const pick = (pool: string[]) => pool[Math.floor(Math.random() * pool.length)];
+
+/**
+ * Takes over `el`'s text. Screen readers get the real text in a hidden
+ * copy; the letters you see are drawn in an aria-hidden face beside it.
+ * Wait for your fonts before the first decode: the widths are measured.
+ */
+export const decoder = (
+  el: HTMLElement,
+  settings: Settings = DEFAULTS,
+  options: Options = {},
+) => {
+  let s = { ...settings };
+  const said = document.createElement("span");
+  said.style.cssText =
+    "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+  const face = document.createElement("span");
+  face.setAttribute("aria-hidden", "true");
+  // CSS uppercase measures as lowercase, so case the text itself.
+  const upper = getComputedStyle(el).textTransform === "uppercase";
+  const cased = (t: string) => (upper ? t.toUpperCase() : t);
+
+  let text = cased(el.textContent?.trim() ?? "");
+  let chars = [...text];
+  let pools: Pools = chars.map(() => null);
+  let mode: "rest" | "decode" | "graze" = "rest";
+  let heat: number[] = [];
+  let fresh = false;
+  let plan: { widths: number[]; breaks: Set<number> } | null = null;
+  // Mid-run, each letter sits in a box pinned to its width, so a slightly
+  // wider look-alike can't shift its neighbours.
+  let boxes: (HTMLElement | null)[] | null = null;
+  let raf = 0;
+  let t = 0;
+  let last = 0;
+  let wrote = -Infinity;
+
+  said.textContent = text;
+  face.textContent = text;
+  el.replaceChildren(said, face);
+
+  const measurePools = () => {
+    const width = widthsIn(face, [...chars, ...s.alphabet]);
+    pools = poolsFor(chars, width, s.alphabet, s.match);
+  };
+
+  const measure = () => {
+    face.style.whiteSpace = "";
+    face.textContent = text;
+    boxes = null;
+    const node = face.firstChild;
+    const widths: number[] = [];
+    const breaks = new Set<number>();
+    if (node instanceof Text) {
+      const range = document.createRange();
+      const rects: DOMRect[] = [];
+      let top: number | null = null;
+      let off = 0;
+      chars.forEach((ch, i) => {
+        range.setStart(node, off);
+        range.setEnd(node, off + ch.length);
+        off += ch.length;
+        const r = range.getBoundingClientRect();
+        rects.push(r);
+        if (!ch.trim() || ch === ZWSP) return;
+        if (top !== null && r.top > top + r.height / 2) breaks.add(i);
+        if (top === null || r.top > top + r.height / 2) top = r.top;
+      });
+      // Box width = distance to the next letter's left edge. WebKit leaves
+      // negative tracking out of a letter's rect, so rect widths would make
+      // the line too wide. The last letter on a line uses its rect minus the
+      // line's median rect-to-advance gap.
+      const sameLine = (a: DOMRect, b: DOMRect) =>
+        Math.abs(a.top - b.top) < a.height / 2;
+      let lineStart = 0;
+      rects.forEach((r, i) => {
+        const next = rects[i + 1];
+        if (next && sameLine(r, next)) {
+          widths.push(next.left - r.left);
+          return;
+        }
+        const gaps = rects
+          .slice(lineStart, i)
+          .map((p, j) => p.width - widths[lineStart + j])
+          .sort((a, b) => a - b);
+        const gap = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+        widths.push(r.width - gap);
+        lineStart = i + 1;
+      });
+    }
+    plan = { widths, breaks };
+  };
+
+  const pin = () => {
+    if (!plan) measure();
+    const { widths, breaks } = plan!;
+    const parts: Node[] = [];
+    const pinned = (w: number) => {
+      const box = document.createElement("span");
+      box.style.cssText = `display:inline-block;width:${w}px`;
+      return box;
+    };
+    boxes = chars.map((ch, i) => {
+      if (breaks.has(i)) {
+        // The space the line broke at becomes the break.
+        const prev = parts.at(-1);
+        const newline = document.createTextNode("\n");
+        if (prev instanceof HTMLElement && prev.dataset.gap !== undefined)
+          parts[parts.length - 1] = newline;
+        else parts.push(newline);
+      }
+      // Pin spaces too. A kerned space widens between two boxes otherwise.
+      if (!ch.trim() || ch === ZWSP) {
+        const gap = pinned(widths[i]);
+        gap.dataset.gap = "";
+        parts.push(gap);
+        return null;
+      }
+      const box = pinned(widths[i]);
+      box.dataset.i = String(i);
+      box.textContent = ch;
+      parts.push(box);
+      return box;
+    });
+    face.style.whiteSpace = breaks.size ? "pre" : "nowrap";
+    face.replaceChildren(...parts);
+  };
+
+  const draw = (
+    shown: string[],
+    live: boolean[],
+    settled = false,
+    looks?: Look[],
+  ) => {
+    if (settled) {
+      boxes = null;
+      plan = null;
+      face.style.whiteSpace = "";
+      face.textContent = text;
+    } else {
+      if (!boxes) pin();
+      boxes!.forEach((box, i) => {
+        if (!box) return;
+        if (box.textContent !== shown[i]) box.textContent = shown[i];
+        const look = looks?.[i];
+        if (!look) return;
+        if (look !== INK && !box.style.willChange)
+          box.style.willChange = "opacity, filter";
+        const o = String(Math.round(look.o * 100) / 100);
+        const f = look.b >= 0.001 ? `blur(${look.b.toFixed(3)}em)` : "";
+        if (box.style.opacity !== o) box.style.opacity = o;
+        if (box.style.filter !== f) box.style.filter = f;
+      });
+    }
+    options.onFrame?.({
+      text,
+      shown: shown.join(""),
+      pools,
+      live,
+      settled,
+      face,
+    });
+  };
+
+  const rest = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    mode = "rest";
+    draw(
+      chars,
+      chars.map(() => false),
+      true,
+    );
+  };
+
+  const lookOf = (p: number): Look =>
+    s.feel === "sharp"
+      ? INK
+      : s.feel === "soft"
+        ? // Ink rises as it nears landing; with the post-land fade it's one S-curve.
+          { o: 0.28 + 0.37 * p * p, b: 0 }
+        : // Lands slightly blurred to hide the swap, then sharpens.
+          { o: 0.35 + 0.3 * p, b: 0.02 + 0.045 * (1 - p) ** 2 };
+  const gapOf = (p: number) =>
+    s.feel === "sharp" ? 0 : s.feel === "soft" ? 1 + 2 * p * p : 2;
+
+  let shown: string[] = [];
+  let next: number[] = [];
+  let was: boolean[] = [];
+  let landed: number[] = [];
+  let left: Look[] = [];
+
+  const tick = (now: number) => {
+    raf = 0;
+    const dt = last ? Math.min(FRAME * 3, now - last) : FRAME;
+    last = now;
+    const before = Math.floor(t / FRAME);
+    t += dt;
+    const frame = t / FRAME;
+
+    let live: boolean[];
+    let progress: (i: number) => number;
+    if (mode === "decode") {
+      const at = (i: number) => i * s.stagger + s.hold;
+      live = chars.map((_, i) => pools[i] !== null && frame < at(i));
+      progress = (i) => Math.min(1, frame / at(i));
+    } else if (mode === "graze") {
+      const cooled = Math.floor(frame) - before;
+      for (let i = 0; i < heat.length; i++)
+        heat[i] = Math.max(0, heat[i] - cooled);
+      live = chars.map((_, i) => pools[i] !== null && heat[i] > 0);
+      progress = (i) => 1 - Math.min(1, heat[i] / Math.max(1, s.heat));
+    } else return;
+
+    live.forEach((on, i) => {
+      if (on && !was[i]) next[i] = frame;
+      if (!on && was[i]) {
+        landed[i] = frame;
+        left[i] = lookOf(progress(i));
+      }
+    });
+    was = live;
+    const fade = FADE[s.feel];
+    const fading = (i: number) => frame - landed[i] < fade;
+    if (!live.includes(true) && !chars.some((_, i) => fading(i))) return rest();
+
+    if (fresh || t - wrote >= DUE) {
+      fresh = false;
+      wrote = t;
+      const looks = chars.map((ch, i) => {
+        if (live[i]) {
+          const p = progress(i);
+          if (frame >= next[i]) {
+            shown[i] = pick(pools[i]!);
+            next[i] = frame + gapOf(p);
+          }
+          return lookOf(p);
+        }
+        shown[i] = ch;
+        if (!fading(i)) return INK;
+        const e = 1 - (1 - (frame - landed[i]) / fade) ** 3;
+        return { o: left[i].o + (1 - left[i].o) * e, b: left[i].b * (1 - e) };
+      });
+      draw(shown, live, false, s.feel === "sharp" ? undefined : looks);
+    }
+    raf = requestAnimationFrame(tick);
+  };
+
+  const start = () => {
+    cancelAnimationFrame(raf);
+    t = 0;
+    last = 0;
+    wrote = -Infinity;
+    shown = [...chars];
+    next = chars.map(() => 0);
+    was = chars.map(() => false);
+    landed = chars.map(() => -Infinity);
+    left = chars.map(() => INK);
+    tick(performance.now());
+  };
+
+  const letterAt = (e: PointerEvent) => {
+    const box = e.target;
+    if (box instanceof HTMLElement && box.parentNode === face && box.dataset.i)
+      return Number(box.dataset.i);
+    const doc = document as Document & {
+      caretPositionFromPoint?: (
+        x: number,
+        y: number,
+      ) => { offsetNode: Node; offset: number } | null;
+    };
+    let node: Node | undefined;
+    let offset = 0;
+    if (doc.caretPositionFromPoint) {
+      const p = doc.caretPositionFromPoint(e.clientX, e.clientY);
+      if (p) ({ offsetNode: node, offset } = p);
+    } else {
+      const r = doc.caretRangeFromPoint?.(e.clientX, e.clientY);
+      if (r) ({ startContainer: node, startOffset: offset } = r);
+    }
+    if (!node || node.parentNode !== face || !(node instanceof Text))
+      return null;
+    if (!chars.length) return null;
+    // The caret snaps to the nearer edge, so past a letter's middle it lands
+    // after it. Step back when the pointer is still over that letter.
+    let at = offset;
+    if (at > 0) {
+      const range = document.createRange();
+      range.setStart(node, at - 1);
+      range.setEnd(node, at);
+      if (e.clientX <= range.getBoundingClientRect().right) at -= 1;
+    }
+    const i = [...node.data.slice(0, at)].length;
+    return Math.min(chars.length - 1, i);
+  };
+
+  const heatAt = (i: number, hot: number, spill: number) => {
+    if (mode === "decode" || document.hidden || still()) return;
+    if (i < 0 || i >= chars.length) return;
+    const begin = mode !== "graze";
+    if (begin) {
+      mode = "graze";
+      heat = chars.map(() => 0);
+      measurePools();
+      measure();
+    }
+    heat[i] = Math.max(heat[i], hot);
+    if (i > 0) heat[i - 1] = Math.max(heat[i - 1], spill);
+    if (i < heat.length - 1) heat[i + 1] = Math.max(heat[i + 1], spill);
+    fresh = true;
+    if (begin) start();
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (mode === "decode") return;
+    const i = letterAt(e);
+    if (i !== null) heatAt(i, s.heat, s.spill);
+  };
+  if (options.graze) el.addEventListener("pointermove", onMove);
+
+  const settle = (to: string) => {
+    text = cased(to);
+    chars = [...text];
+    said.textContent = text;
+  };
+
+  measurePools();
+
+  return {
+    /** Decodes to `to`, or replays the current text. Interrupts any run. */
+    decode(to = text) {
+      settle(to);
+      measurePools();
+      if (still()) return rest();
+      mode = "decode";
+      measure();
+      start();
+    },
+    /** Writes `to` at once, no scramble. */
+    land(to: string) {
+      settle(to);
+      measurePools();
+      rest();
+    },
+    /** New settings. A run in flight picks them up. */
+    set(next: Settings) {
+      s = { ...next };
+      measurePools();
+      if (mode === "rest") rest();
+    },
+    /**
+     * Scrambles the letter at `i` as a graze would, for `heat` frames: alone,
+     * or with `spill` its neighbours too. Call it again before then to keep
+     * it going.
+     */
+    stir(i: number, spill = false) {
+      heatAt(i, s.heat, spill ? s.spill : 0);
+    },
+    /** Turns grazing on or off. */
+    graze(on: boolean) {
+      el.removeEventListener("pointermove", onMove);
+      if (on) el.addEventListener("pointermove", onMove);
+    },
+    get text() {
+      return text;
+    },
+    /** Stops, and puts the plain text back. */
+    teardown() {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("pointermove", onMove);
+      el.textContent = text;
+    },
+  };
+};
+
+export type Decoder = ReturnType<typeof decoder>;

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="artwork" viewBox="0 0 360 434" role="img" aria-label="Signal poster for Grateful Dead, Red Rocks, July 8, 1978">
+<g class="bloom"><circle cx="107" cy="145" r="122" fill="var(--gold)"/>
+<path fill="var(--red)" d="M-5 180L365 93V190L-5 277Z"/>
+<path fill="var(--print)" d="M213 -4L110 139L195 119L8 345L78 194L6 211L142 -4Z"/></g>
+<g fill="currentColor" font-family="Geist" text-anchor="end" font-weight="800" letter-spacing="-3.6" font-size="63"><text x="340" y="336">Grateful</text><text x="340" y="391">Dead</text></g>
+<g fill="currentColor" font-family="Mono" font-size="15"><text x="19" y="386">07.08.78</text><text x="19" y="414">RED ROCKS, COLORADO</text></g></svg>

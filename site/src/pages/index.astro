@@ -1,0 +1,156 @@
+---
+import { version } from "../../../package.json";
+import logo from "../../../skills/mach/board/mach.svg?url";
+import mark from "../../../skills/mach/board/mark.svg?url";
+import { posters } from "../scripts/posters";
+import Poster from "../components/Poster.astro";
+import Install from "../components/Install.astro";
+import "lenis/dist/lenis.css";
+import "../styles/base.scss";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mach | Explore ideas at Mach speed</title>
+    <meta
+      name="description"
+      content="Explore design ideas with your coding agent. Compare interactive mockups side by side on one canvas and leave comments for the next round."
+    />
+    <link rel="icon" href={mark} />
+
+    <script>
+      import "../scripts/site";
+    </script>
+  </head>
+  <body>
+    <nav>
+      <a href="#top" id="top">
+        <img alt="Mach" src={logo} />
+        <span>v{version}</span>
+      </a>
+      <a target="_blank" href="https://github.com/jsfowles/mach">
+        GitHub ↗
+      </a>
+    </nav>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <small>A design skill for coding agents</small>
+          <div>
+            <h1>
+              <span>Explore</span> <span>ideas at</span>
+              <span>
+                <em>Mach speed.</em>
+              </span>
+            </h1>
+            <p>
+              Ask your coding agent for a few takes on the same idea. Mach puts
+              the mockups side by side on one canvas so you can click through
+              each one and keep your favorites.
+            </p>
+            <Install id="install" />
+            <p class="requirements">
+              Run this in your project folder and pick your agent. You’ll need
+              Node.js 22+ and Git.
+            </p>
+          </div>
+        </div>
+        <div id="sleeves" class="studio dots">
+          <div class="bar">
+            <span>Red Rocks</span> <span>{posters.length} posters</span>
+          </div>
+          <div class="stack">
+            {posters.map((_, index) => (
+              <Poster index={index} location="stack" />
+            ))}
+          </div>
+          <div class="bar">
+            <strong class="current" aria-live="polite">
+              {posters[0].label}
+            </strong>
+            <div class="arrows">
+              <button data-step="-1" aria-label="Previous design">
+                ←
+              </button>
+              <button data-step="1" aria-label="Next design">
+                →
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="demo dots" id="demo">
+        <div class="bar">
+          <span class="label">On the board</span>
+          <span>Red Rocks / Round 01</span>
+        </div>
+        <h2>One show, three posters.</h2>
+        <div class="choices">
+          {posters.map(({ name, label }, index) => (
+            <figure>
+              <Poster index={index} location="choice" />
+              <figcaption>
+                <span>{label}</span>
+                <button
+                  aria-label={`Keep ${name}`}
+                  class="keep"
+                  aria-pressed="false"
+                >
+                  + Keep
+                </button>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <output aria-live="polite">You can keep more than one.</output>
+      </section>
+      <section class="compare">
+        <div>
+          <small>Example / {posters[0].name}</small>
+          <h2>Try a new palette.</h2>
+          <p>“{posters[0].request}”</p>
+          <button class="round" aria-expanded="false">
+            Show round 2 →
+          </button>
+        </div>
+        <div class="pair">
+          <Poster index={0} location="original" />
+          <Poster index={0} location="revision" />
+        </div>
+      </section>
+      <section class="end">
+        <div>
+          <small>Version history</small>
+          <h2>Compare every round.</h2>
+        </div>
+        <div>
+          <p>
+            Leave a comment right on the design. Ask your agent to try the
+            change and you’ll see the new version alongside the original.
+          </p>
+          <p>
+            Every round stays on the board. Go back to any version and try it at
+            phone, tablet, and desktop sizes.
+          </p>
+          <a
+            href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"
+            target="_blank"
+          >
+            Read the setup guide ↗
+          </a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <img alt="Mach" src={mark} />
+      <a href="#top">Back to top ↑</a>
+    </footer>
+  </body>
+</html>
+
+<style lang="scss">
+  @use "./index";
+</style>

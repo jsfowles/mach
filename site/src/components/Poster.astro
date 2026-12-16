@@ -1,0 +1,29 @@
+---
+import { posters } from "../scripts/posters";
+import vinyl from "../assets/vinyl.svg?raw";
+import eye from "../assets/eye.svg?raw";
+import signal from "../assets/signal.svg?raw";
+
+const prints = { Vinyl: vinyl, Eye: eye, Signal: signal };
+type Props = {
+  index: number;
+  location: "stack" | "choice" | "original" | "revision";
+};
+const { index, location, ...attrs } = Astro.props;
+const revision = location === "revision";
+const art = prints[posters[index].name].replaceAll(
+  "vinyl-arc",
+  "arc-" + location,
+);
+---
+
+<div
+  {...attrs}
+  class:list={["poster", "p" + index, { revision }]}
+  data-place={location === "stack" ? index : undefined}
+  hidden={revision}
+  set:html={art}
+/>
+<style lang="scss">
+  @use "./Poster";
+</style>
