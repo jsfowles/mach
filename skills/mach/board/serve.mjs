@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // The hub: one local server for every board on this machine.
 //   node serve.mjs [board-dir] [--port 4310]
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardBuild } from '../manifest.mjs';
+import { boardBuild, shellFiles } from '../manifest.mjs';
 import { boardLink, boards, home, hub, origin, place, register, stamp, stampFile } from './registry.mjs';
-import { edits, flaw, leadRound, optionStatus, roundSizes, roundStatus, safeRel, sizesDefault } from './shape.mjs';
+import { edits, flaw, leadRound, optionStatus, preview, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -35,30 +36,6 @@ if (live) {
   console.log(`${mine ? `Board: ${boardLink(live.port, mine)}` : `All boards: ${origin(live.port)}/`} (already running)`);
   process.exit(0);
 }
-
-const types = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-  '.gif': 'image/gif',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.otf': 'font/otf',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-};
 
 const send = (res, code, body, type = 'text/plain; charset=utf-8') => {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
@@ -265,24 +242,45 @@ const change = async (req, res, dir, apply, shared = false) => {
   sendJson(res, 200, shared ? preview(board) : board);
 };
 
-const shellFiles = [
-  'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2',
-  'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
-];
+// The board's published link, from what the last publish saved.
+const publishedLink = (dir) => {
+  try {
+    const { host, slug, signIn } = JSON.parse(readFileSync(join(dir, '.mach-share.json'), 'utf8'));
+    return { link: `${host}/b/${slug}/`, signIn: signIn === true };
+  } catch {
+    return null;
+  }
+};
 
-// GET and save responses expose the same review fields.
-const preview = ({ title, sizes, polish, options }) => ({
-  title, sizes, polish,
-  options: options.filter((o) => !o.hidden).map((o) => ({
-    id: o.id, name: o.name, axis: o.axis,
-    rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot }, i) => ({
-      src, note, said, polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
-    })),
-  })),
-});
+// Publish runs the same command an agent would, one at a time per board.
+const publishing = new Map();
+const publishBoard = async (req, res, dir) => {
+  if (!hosts().some((h) => req.headers.origin === `http://${h}`) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
+  let input;
+  try {
+    input = await body(req);
+  } catch {
+    return send(res, 400, 'The request did not parse');
+  }
+  const command = input?.remove === true ? 'unpublish' : 'publish';
+  const run = () => new Promise((done) => {
+    const child = spawn(process.execPath, [join(shell, 'mock.mjs'), command, dir], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, MACH_NO_UPDATE_CHECK: '1' } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', (err) => done({ code: 1, out: err.message }));
+    child.on('close', (code) => done({ code, out: out.trim() }));
+  });
+  const turn = (publishing.get(dir) ?? Promise.resolve()).then(run);
+  publishing.set(dir, turn.catch(() => {}));
+  const { code, out } = await turn;
+  if (code !== 0) return send(res, 400, out || `Could not ${command}.`);
+  sendJson(res, 200, publishedLink(dir) ?? { link: null });
+};
 
 const boardRoute = async (req, res, { id, dir }, path, shared) => {
   if (req.method === 'POST') {
+    if (path === '/api/publish') return shared ? send(res, 403, 'Forbidden') : publishBoard(req, res, dir);
     if (path === '/api/pick') return change(req, res, dir, edits.pick, shared);
     if (path === '/api/comment') return change(req, res, dir, edits.comment, shared);
     if (shared) return send(res, 403, 'Forbidden');
@@ -295,8 +293,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
     const file = path.match(/^\/(f|still)\/(.*)$/);
     if (file) {
       const [, route, rel] = file;
-      const ext = extname(rel).toLowerCase();
-      if (!safeRel(rel) || !types[ext] || ['.txt', '.map', '.json'].includes(ext) || (route === 'still' && ext !== '.html')) return send(res, 404, 'Not found');
+      if (!reviewFile(rel) || (route === 'still' && !/\.html$/i.test(rel))) return send(res, 404, 'Not found');
       const real = await realpath(join(dir, rel)).catch(() => '');
       if (!real.startsWith(await realpath(dir) + sep)) return send(res, 404, 'Not found');
     }
@@ -310,6 +307,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
   // Older tabs switch to live frames on 204.
   if (path.startsWith('/still/')) return send(res, 204, '');
   if (path === '/api/board') return sendFile(res, dir, 'board.json');
+  if (path === '/api/published') return sendJson(res, 200, publishedLink(dir) ?? { link: null });
   if (path === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.write('retry: 1000\n\n');

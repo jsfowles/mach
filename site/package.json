@@ -9,6 +9,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "output": "rm -rf ../.vercel/output && mkdir -p ../.vercel/output && cp -R vercel/. ../.vercel/output/ && cp -R dist ../.vercel/output/static && cp ../skills/mach/board/shape.mjs ../.vercel/output/functions/board.func/",
     "typecheck": "astro check",
     "check": "astro check && astro build",
     "format": "prettier --plugin prettier-plugin-astro --write src astro.config.mjs",

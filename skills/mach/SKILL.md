@@ -19,7 +19,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | Check or critique a mock | [review](reference/review.md) |
-| Share or stop sharing | [share](reference/share.md) |
+| Share, publish a link or stop sharing | [share](reference/share.md) |
 | Open, list, inspect feedback or usage | [status](reference/status.md) |
 | Choose, create from a project or troubleshoot a design skill | [brand](reference/brands.md) |
 

@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // The agent's one command for a board. `node mock.mjs help` lists the commands.
-import { spawn } from 'node:child_process';
-import { accessSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
-import { dirname, join, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { boardLink, boards, checkUpdate, home, hub, logFile, origin, register, savedView, saveView, setShare, stampFile, startingViews, unregister, withLock } from './registry.mjs';
-import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, problems, remote, resolveRound, roundSizes, roundStatus, safeRel, sizesDefault } from './shape.mjs';
+import { boardLink, boards, checkUpdate, home, hub, logFile, origin, register, savedView, saveTargets, saveView, setShare, shareTargets, stampFile, startingViews, unregister, withLock } from './registry.mjs';
+import { shellFiles } from '../manifest.mjs';
+import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +30,11 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   report <dir> 01/1,02/1 --start MS --data JSON   save one run for these exact rounds
   doctor --preflight            check local server access
   offline <dir> [--only IDs]    local HTML comparison of visible uncut rounds, without feedback
+  export <dir> [out-dir]        read-only copy of the board for any static host
+  target <https://host> [--default] [--owner NAME] [--sign-in]   save a publish host with the store token in BLOB_READ_WRITE_TOKEN.
+                                --owner sends boards from that GitHub owner's repos there. --sign-in: the host requires sign-in
+  publish <dir> [--to https://host]   upload a read-only copy and print its link. Later runs update the same link
+  unpublish <dir>               take the published copy down
   doctor                        check this installation
   demo [--port N]               open a local copy of the example and preserve feedback
   init <dir> --title T          make an empty board. Same view flags as start
@@ -91,12 +99,12 @@ if (command === 'start' && !args.length) {
 const parse = () => {
   const flags = {
     start: ['title', 'brief', 'prior', 'port', 'only', 'from', 'refs', 'brand', 'no-brand', 'local', 'view', 'tablet'], finish: ['start', 'data'],
-    doctor: ['preflight'], offline: ['only'],
+    doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], round: ['src', 'note', 'from', 'group'],
     quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions'].includes(key) ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in'].includes(key) ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -544,6 +552,165 @@ section{display:flex;gap:16px;overflow:auto}figure{margin:0}figcaption{margin-bo
   console.log(file);
 };
 
+// A read-only copy of the board that any static host can serve from any path.
+// It holds what a review link shows and nothing else.
+const exportTo = async (out) => {
+  const board = await readBoard(root);
+  validateLocal(board);
+  const view = preview(board);
+  for (const o of view.options) {
+    o.rounds.forEach((r, i) => {
+      if (remote(r.src)) fail(`Round ${o.id}/${i + 1} loads from a dev server. Save it as a file in the board folder first.`);
+    });
+  }
+  if (out === root || root.startsWith(out + sep)) fail('Choose a folder outside the board files.');
+  if (existsSync(out)) {
+    // Only replace a folder that an earlier export made.
+    if (readdirSync(out).length && !existsSync(join(out, 'api', 'board'))) fail(`${out} holds other files. Choose an empty folder.`);
+    rmSync(out, { recursive: true });
+  }
+  const page = readFileSync(join(here, 'index.html'), 'utf8');
+  const frozen = page.replace('<html lang="en">', '<html lang="en" data-frozen>').replaceAll('"/_shell/', '"_shell/');
+  if (frozen === page || frozen.includes('"/_shell/')) fail('This copy of Mach cannot export. Update Mach and retry.');
+  const put = (rel, from) => {
+    mkdirSync(dirname(join(out, rel)), { recursive: true });
+    copyFileSync(from, join(out, rel));
+  };
+  mkdirSync(join(out, 'api'), { recursive: true });
+  writeFileSync(join(out, 'index.html'), frozen);
+  writeFileSync(join(out, 'api', 'board'), JSON.stringify(view));
+  for (const file of shellFiles) put(`_shell/${file}`, join(here, file));
+  const inside = realpathSync(root) + sep;
+  let count = 0;
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const file = join(entry.parentPath, entry.name);
+    const rel = relative(root, file).split(sep).join('/');
+    if (file.startsWith(out + sep) || !reviewFile(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile() || !realpathSync(file).startsWith(inside)) continue;
+    put(`f/${rel}`, file);
+    count += 1;
+  }
+  return count;
+};
+
+const exportBoard = async () => {
+  if (rest.length > 1) fail(usage, 2);
+  const out = resolve(rest[0] ?? join(root, '.mach-export'));
+  const count = await exportTo(out);
+  console.log(`Exported: ${out}`);
+  console.log(`${count} board file${count === 1 ? '' : 's'}, read-only. Serve the folder over HTTP to view it.`);
+};
+
+const hostOf = (text) => {
+  const url = URL.parse(text ?? '');
+  if (url?.protocol !== 'https:' || ![url.origin, url.origin + '/'].includes(text)) fail('Use the host address alone, such as https://boards.example.com', 2);
+  return url.origin;
+};
+
+const target = () => {
+  if (rest.length) fail(usage, 2);
+  const host = hostOf(dirArg);
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  const saved = shareTargets();
+  if (!token && !saved.targets[host]) fail('Set BLOB_READ_WRITE_TOKEN to the token of the Blob store behind this host, then run target again.');
+  if (opts.owner !== undefined && !/^[A-Za-z0-9-]+$/.test(opts.owner)) fail('--owner needs a GitHub user or organization name.', 2);
+  saved.targets[host] = { ...saved.targets[host], ...(token && { token }), ...(opts['sign-in'] && { signIn: true }) };
+  if (opts.owner) saved.owners = { ...saved.owners, [opts.owner.toLowerCase()]: host };
+  else if (opts.default || !saved.default) saved.default = host;
+  saveTargets(saved);
+  const notes = [saved.default === host && 'default', opts.owner && `boards in ${opts.owner} repos`, saved.targets[host].signIn && 'sign-in required'].filter(Boolean);
+  console.log(`Publish host saved: ${host}${notes.length ? ` (${notes.join(', ')})` : ''}`);
+};
+
+// The GitHub owner of the repo holding this board, from its origin remote.
+const repoOwner = () => {
+  const { stdout } = spawnSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+  return stdout?.trim().match(/github\.com[:/]([^/]+)\//)?.[1]?.toLowerCase();
+};
+
+// A project's .mach/share wins, then a host saved for the repo's owner, then the personal default.
+const projectHost = (saved) => {
+  for (let dir = root; dir !== dirname(dir); dir = dirname(dir)) {
+    const file = join(dir, '.mach', 'share');
+    if (existsSync(file)) return readFileSync(file, 'utf8').trim();
+  }
+  return saved.owners?.[repoOwner()];
+};
+
+const shareFile = () => join(root, '.mach-share.json');
+const published = () => {
+  try {
+    return JSON.parse(readFileSync(shareFile(), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+const blobApi = 'https://vercel.com/api/blob';
+const blobCall = async (token, path, init) => {
+  const res = await fetch(blobApi + path, { ...init, headers: { authorization: `Bearer ${token}`, 'x-api-version': '12', ...init.headers } });
+  if (!res.ok) throw new Error(`The board store refused (${res.status}). ${(await res.text()).slice(0, 200)}`);
+};
+// A store's address is its id, which the token carries. Hosts that require
+// sign-in keep their files private, so only the host can read them.
+const access = (signIn) => (signIn ? 'private' : 'public');
+const blobUrl = (token, path, signIn) => `https://${token.split('_')[3].toLowerCase()}.${access(signIn)}.blob.vercel-storage.com/${path}`;
+const blobDelete = (token, paths, signIn) => paths.length === 0 ? null : blobCall(token, '/delete', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ urls: paths.map((path) => blobUrl(token, path, signIn)) }),
+});
+const inBatches = async (items, work) => {
+  for (let i = 0; i < items.length; i += 8) await Promise.all(items.slice(i, i + 8).map(work));
+};
+
+// Uploads a read-only copy to the host's store. The board keeps its link, and
+// a later run sends only the files that changed.
+const publish = async () => {
+  if (rest.length) fail(usage, 2);
+  const was = published();
+  const saved = shareTargets();
+  const host = opts.to !== undefined ? hostOf(opts.to) : was?.host ?? projectHost(saved) ?? saved.default;
+  if (!host) fail('No publish host yet. Run target https://your-host first.');
+  const token = saved.targets[host]?.token;
+  if (!token) fail(`No store token saved for ${host}. Run target ${host} first.`);
+  const signIn = saved.targets[host].signIn === true;
+  const again = was?.host === host;
+  const slug = again ? was.slug : `${basename(root).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'board'}-${randomBytes(5).toString('hex')}`;
+  const out = mkdtempSync(join(tmpdir(), 'mach-publish-'));
+  try {
+    await exportTo(out);
+    const files = Object.fromEntries(readdirSync(out, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => {
+      const file = join(e.parentPath, e.name);
+      return [relative(out, file).split(sep).join('/'), createHash('sha256').update(readFileSync(file)).digest('hex')];
+    }));
+    const before = again ? was.files : {};
+    const changed = Object.keys(files).filter((rel) => before[rel] !== files[rel]);
+    await inBatches(changed, (rel) => blobCall(token, `/?${new URLSearchParams({ pathname: `b/${slug}/${rel}` })}`, {
+      method: 'PUT',
+      headers: {
+        'x-vercel-blob-access': access(signIn), 'x-add-random-suffix': '0', 'x-allow-overwrite': '1', 'x-cache-control-max-age': '60',
+        'x-content-type': rel === 'api/board' ? types['.json'] : types[rel.slice(rel.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream',
+      },
+      body: readFileSync(join(out, rel)),
+    }));
+    await blobDelete(token, Object.keys(before).filter((rel) => !Object.hasOwn(files, rel)).map((rel) => `b/${slug}/${rel}`), signIn);
+    writeFileSync(shareFile(), `${JSON.stringify({ host, slug, signIn, files }, null, 2)}\n`);
+    console.log(`Share link: ${host}/b/${slug}/`);
+    console.log(`${changed.length} file${changed.length === 1 ? '' : 's'} uploaded, ${Object.keys(files).length - changed.length} unchanged, in ${((Date.now() - began) / 1000).toFixed(1)}s. ${signIn ? `Viewers sign in to ${new URL(host).host} to see it. Changes show right away.` : 'Anyone with the link can view it. Changes show within about a minute.'}`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+};
+
+const unpublish = async () => {
+  if (rest.length) fail(usage, 2);
+  const was = published();
+  if (!was) fail('This board is not published.');
+  const token = shareTargets().targets[was.host]?.token;
+  if (!token) fail(`No store token saved for ${was.host}. Run target ${was.host} first.`);
+  await blobDelete(token, Object.keys(was.files).map((rel) => `b/${was.slug}/${rel}`), was.signIn === true);
+  rmSync(shareFile());
+  console.log(`Unpublished: ${was.host}/b/${was.slug}/ stops working within about a minute.`);
+};
+
 const report = () => {
   if (rest.length !== 1) fail('Give exact rounds, e.g. 01/1,02/1', 2);
   let data;
@@ -572,6 +739,10 @@ const commands = {
   finish: report,
   doctor,
   offline,
+  export: exportBoard,
+  target,
+  publish,
+  unpublish,
   demo,
   init,
   serve,
@@ -599,7 +770,7 @@ const commands = {
 };
 
 if (!Object.hasOwn(commands, command)) fail(`Unknown command ${command}.\n\n${usage}`, 2);
-if (!['start', 'doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
+if (!['start', 'doctor', 'demo', 'init', 'list', 'share', 'unshare', 'stop', 'forget', 'target'].includes(command) && !existsSync(boardFile)) fail(`No board.json in ${root}. Run init first.`);
 let result;
 try {
   result = await commands[command]();
@@ -610,4 +781,4 @@ if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}`);
 }
-if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish'].includes(command)) console.log('Saved.');

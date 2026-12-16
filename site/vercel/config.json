@@ -1,0 +1,4 @@
+{
+  "version": 3,
+  "routes": [{ "src": "^/b/(.*)$", "dest": "/board?path=$1" }]
+}

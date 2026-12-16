@@ -12,7 +12,8 @@ export const el = (tag, attrs = {}, kids = []) => {
   return node;
 };
 
-// A board's page sits at /b/<id>/ on the shared server.
-export const here = new URL('.', location.href).pathname;
+// A board's page sits at /b/<id>/ on the shared server. A host that serves the
+// page at /b/<id> sets a base element to keep its files under /b/<id>/.
+export const here = new URL('.', document.baseURI).pathname;
 
 export const url = (src, base = here) => pageUrl(src, base);

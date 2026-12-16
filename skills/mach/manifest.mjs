@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 export const version = '1.0.0';
 export const source = dirname(fileURLToPath(import.meta.url));
 export const sample = ['board.json', '01.html', '01-r2.html', '02.html', 'system/tokens.css', 'room.css', 'room.js'];
+// The board page's own files, which the hub serves and an export copies.
+export const shellFiles = [
+  'mach.svg', 'mark.svg', 'geist.woff2', 'geist-mono.woff2',
+  'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
+];
 export const files = [
   'SKILL.md', 'manifest.mjs', 'agents/openai.yaml', 'brand.mjs', 'brand-template.md',
   ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands']

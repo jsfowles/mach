@@ -2,7 +2,7 @@
 // One hub serves every board, so the reviewer has one address for all of them.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -34,6 +34,14 @@ export const savedView = () => {
   return startingViews.includes(view) ? view : undefined;
 };
 export const saveView = (view) => saveJson(viewFile, { view });
+
+// Where publish sends boards: each host's address with the token for its store.
+const targetsFile = join(home, 'share.json');
+export const shareTargets = () => readJson(targetsFile, { targets: {} });
+export const saveTargets = (data) => {
+  saveJson(targetsFile, data);
+  chmodSync(targetsFile, 0o600);
+};
 
 const updateFile = join(home, 'update.json');
 const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * 86400000;

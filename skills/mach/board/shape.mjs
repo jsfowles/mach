@@ -11,6 +11,37 @@ export const largest = 8000;
 export const remote = (src) => /^https?:\/\//.test(src);
 export const filePart = (src) => src.split(/[?#]/)[0];
 export const safeRel = (rel) => rel !== '' && rel.split('/').every((part) => part !== '' && !part.startsWith('.'));
+
+// What the hub serves, by extension.
+export const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
+// A board file a reviewer outside this machine may load.
+export const reviewFile = (rel) => {
+  const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();
+  return safeRel(rel) && Object.hasOwn(types, ext) && !['.txt', '.map', '.json'].includes(ext);
+};
 export const pageUrl = (src, base) => {
   if (remote(src)) return src;
   const path = filePart(src);
@@ -375,3 +406,14 @@ export const edits = {
     return null;
   },
 };
+
+// GET and save responses expose the same review fields.
+export const preview = ({ title, sizes, polish, options }) => ({
+  title, sizes, polish,
+  options: options.filter((o) => !o.hidden).map((o) => ({
+    id: o.id, name: o.name, axis: o.axis,
+    rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot }, i) => ({
+      src, note, said, polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
+    })),
+  })),
+});

@@ -145,7 +145,8 @@ button {
   height: 18px;
 }
 
-#settings {
+#settings,
+#share-panel {
   inset: 56px clamp(10px, 2vw, 28px) auto auto;
   margin: 0;
   width: min(304px, 100% - 20px);
@@ -154,6 +155,73 @@ button {
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px #0002;
   background: var(--surface);
+  color: var(--ink);
+}
+
+#share-panel {
+  display: none;
+  gap: 12px;
+}
+
+#share-panel:popover-open {
+  display: grid;
+}
+
+/* The panel sits in the bar, so it undoes the bar's one-line mono text. */
+#share-panel p {
+  margin: 0;
+  overflow: visible;
+  white-space: normal;
+  font-family: inherit;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#share-panel .link {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#share-panel .actions {
+  display: flex;
+  gap: 8px;
+}
+
+#share-panel button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#share-panel .main {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--surface);
+}
+
+#share-panel .quiet {
+  justify-self: start;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+#share-panel button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+#share-panel .status {
   color: var(--ink);
 }
 
@@ -478,10 +546,12 @@ svg {
   color: var(--ink);
 }
 
-#full {
+#full,
+#share {
   padding: 0 14px;
 }
 
+#share,
 #full,
 #gear,
 #report {
@@ -494,10 +564,15 @@ svg {
   cursor: pointer;
 }
 
+#share:hover,
 #full:hover,
 #gear:hover,
 #report:enabled:hover {
   background: color-mix(in oklch, var(--ink) 7%, var(--surface));
+}
+
+#share.live:not(:has(+ :popover-open)) {
+  color: var(--keep);
 }
 
 #report:disabled {
@@ -507,6 +582,7 @@ svg {
 }
 
 #full[aria-pressed="true"],
+#share:has(+ :popover-open),
 #gear:has(+ :popover-open),
 #report[aria-expanded="true"] {
   border-color: transparent;
@@ -766,6 +842,7 @@ svg {
   color: var(--surface);
 }
 
+[data-frozen] :is(.seg, .say, .talk[title=""]),
 .world[data-shared] .head :is(.cut, .back),
 .round[data-status="cut"] :is(.seg, .talk),
 .round:not([data-status="cut"]) .back {

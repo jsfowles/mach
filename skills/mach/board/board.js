@@ -9,8 +9,10 @@ const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
 const pane = byId('pane');
 const world = byId('world');
+// An exported copy is read-only: nothing behind it saves a pick or a comment.
+const frozen = document.documentElement.hasAttribute('data-frozen');
 // The local hub speaks HTTP. Only the review tunnel uses HTTPS.
-const shared = location.protocol === 'https:';
+const shared = frozen || location.protocol === 'https:';
 world.toggleAttribute('data-shared', shared);
 let reviewOrigin = null;
 const notes = byId('comments');
@@ -751,7 +753,71 @@ const startSwitcher = () => {
   setInterval(() => document.hidden || refresh(), 4000);
   document.addEventListener('visibilitychange', () => document.hidden || refresh());
 };
+// Share: publish a read-only copy and hand back its link. Only the local board
+// has it; a published or tunnelled copy cannot publish.
+const addShare = () => {
+  const button = el('button', { id: 'share', type: 'button', popovertarget: 'share-panel', text: 'Share' });
+  const panel = el('div', { id: 'share-panel', popover: true, role: 'group', 'aria-label': 'Share' });
+  let link = null;
+  let signIn = false;
+  let busy = false;
+  const keep = (data) => {
+    link = data.link;
+    signIn = data.signIn === true;
+  };
+
+  const call = async (remove) => {
+    busy = true;
+    draw(remove ? 'Taking it down…' : link ? 'Updating…' : 'Publishing…');
+    try {
+      const res = await fetch('api/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remove }) });
+      if (!res.ok) throw new Error(await res.text());
+      keep(await res.json());
+      busy = false;
+      draw(remove ? 'Unpublished. The old link stops working within a minute.' : '');
+      if (link) copy(link).then((done) => tell(done ? 'Share link copied' : 'Share link ready'));
+    } catch (err) {
+      busy = false;
+      draw(err.message);
+    }
+  };
+
+  const draw = (status = '') => {
+    button.textContent = link ? 'Shared' : 'Share';
+    button.classList.toggle('live', Boolean(link));
+    const action = (text, onClick, cls) => {
+      const b = el('button', { type: 'button', class: cls, text, disabled: busy });
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const parts = link
+      ? [
+        el('p', { text: `${signIn ? `Only people who can sign in to ${new URL(link).host} can view it.` : 'Anyone with this link can view the board.'} Keep and comments stay here.` }),
+        el('a', { class: 'link', href: link, target: '_blank', rel: 'noopener', text: link.replace(/^https:\/\//, '') }),
+        el('div', { class: 'actions' }, [
+          action('Update link', () => call(false), 'main'),
+          action('Copy', () => copy(link).then((done) => tell(done ? 'Share link copied' : link))),
+        ]),
+        action('Unpublish', () => call(true), 'quiet'),
+      ]
+      : [
+        el('p', { text: 'Publish a read-only copy and get a link to share. Keep and comments stay here.' }),
+        el('div', { class: 'actions' }, [action('Publish', () => call(false), 'main')]),
+      ];
+    if (status) parts.push(el('p', { class: 'status', role: 'status', text: status }));
+    panel.replaceChildren(...parts);
+  };
+
+  fullButton.before(button, panel);
+  fetch('api/published').then((res) => res.json()).then((data) => {
+    keep(data);
+    draw();
+  }).catch(() => draw());
+  draw();
+};
+
 addSettings();
-if (me) startSwitcher();
+if (!shared) addShare();
+if (me && !frozen) startSwitcher();
 
 load();

@@ -152,7 +152,9 @@ test('a mobile-first pick adds desktop only to the pick and its edits, preservin
 
 // frames.js runs in a page, where it reads the page's address as it loads.
 globalThis.location ??= new URL('http://127.0.0.1/b/test/');
+globalThis.document = { baseURI: location.href };
 const { plan } = await import('../skills/mach/board/frames.js');
+delete globalThis.document;
 
 test('drawing skips hidden history, opens a single link and leaves unchanged frames mounted', async (t) => {
   const { drawRows } = await import('../skills/mach/board/rows.js');
