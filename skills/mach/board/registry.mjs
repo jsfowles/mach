@@ -1,16 +1,59 @@
-// The list of boards on this machine, shared by the hub server and mock.mjs.
-// One hub serves every board, so the reviewer has one address for all of them.
-import { spawn } from 'node:child_process';
+// The lists of boards on this machine, shared by the hub servers and mock.mjs.
+// Boards split into workspaces, one per GitHub owner, and each workspace has its
+// own list and hub. A hub, its home page and any tunnel to it never show
+// another workspace's boards.
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
-export const home = process.env.MOCK_HOME ?? join(homedir(), '.mocks');
-const listFile = join(home, 'boards.json');
-export const stampFile = join(home, 'hub.json');
-export const logFile = join(home, 'hub.log');
+// Settings, publish hosts and examples live in the base folder. The local
+// workspace, for boards outside any GitHub repo, keeps its list there too.
+export const base = process.env.MOCK_HOME ?? join(homedir(), '.mocks');
+export const local = 'local';
+export let workspace;
+export let home;
+let listFile;
+export let stampFile;
+export let logFile;
+const folder = (name) => (name === local ? base : join(base, 'workspaces', name));
+export const useWorkspace = (name) => {
+  workspace = name;
+  home = folder(name);
+  listFile = join(home, 'boards.json');
+  stampFile = join(home, 'hub.json');
+  logFile = join(home, 'hub.log');
+};
+useWorkspace(process.env.MACH_WORKSPACE ?? local);
+
+const validName = (name) => /^[a-z0-9][a-z0-9-]{0,63}$/.test(name);
+
+// A .mach/workspace file names the workspace for every board below it. Otherwise
+// the GitHub owner of the repo's origin remote does, and other boards stay local.
+export const workspaceOf = (dir) => {
+  let at = dir;
+  while (!existsSync(at) && at !== dirname(at)) at = dirname(at);
+  for (let up = at; up !== dirname(up); up = dirname(up)) {
+    const file = join(up, '.mach', 'workspace');
+    if (!existsSync(file)) continue;
+    const name = readFileSync(file, 'utf8').trim().toLowerCase();
+    if (validName(name)) return name;
+    throw new Error(`${file} needs a name of lowercase letters, numbers and dashes.`);
+  }
+  const { stdout } = spawnSync('git', ['-C', at, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+  const owner = stdout?.trim().match(/github\.com[:/]([^/]+)\//)?.[1]?.toLowerCase();
+  return owner && validName(owner) ? owner : local;
+};
+
+export const workspaces = () => {
+  try {
+    return [local, ...readdirSync(join(base, 'workspaces')).filter(validName).sort()];
+  } catch {
+    return [local];
+  }
+};
 
 const readJson = (file, fallback) => {
   try {
@@ -21,13 +64,13 @@ const readJson = (file, fallback) => {
 };
 
 const saveJson = (file, data) => {
-  mkdirSync(home, { recursive: true });
+  mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
   writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
   renameSync(tmp, file);
 };
 
-const viewFile = join(home, 'view.json');
+const viewFile = join(base, 'view.json');
 export const startingViews = ['desktop', 'mobile', 'both'];
 export const savedView = () => {
   const view = readJson(viewFile, null)?.view;
@@ -36,14 +79,14 @@ export const savedView = () => {
 export const saveView = (view) => saveJson(viewFile, { view });
 
 // Where publish sends boards: each host's address with the token for its store.
-const targetsFile = join(home, 'share.json');
+const targetsFile = join(base, 'share.json');
 export const shareTargets = () => readJson(targetsFile, { targets: {} });
 export const saveTargets = (data) => {
   saveJson(targetsFile, data);
   chmodSync(targetsFile, 0o600);
 };
 
-const updateFile = join(home, 'update.json');
+const updateFile = join(base, 'update.json');
 const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * 86400000;
 const cached = () => readJson(updateFile, null) ?? {};
 const validRelease = (value) => typeof value === 'string' && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value);
@@ -92,12 +135,20 @@ export const checkUpdate = async () => {
   }
 };
 
-const save = (boards) => saveJson(listFile, { boards });
+const listOf = (name) => join(folder(name), 'boards.json');
+const read = (file) => readJson(file, { boards: [] }).boards;
+const save = (boards, file = listFile) => saveJson(file, { boards, split: true });
 
 // Boards whose folder still holds a board.json, as [{ id, dir }].
-export const boards = () => readJson(listFile, { boards: [] }).boards.filter((b) => existsSync(join(b.dir, 'board.json')));
+export const boards = () => read(listFile).filter((b) => existsSync(join(b.dir, 'board.json')));
 
 const slug = (dir) => basename(dir).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'board';
+const freeId = (list, dir) => {
+  const base = slug(dir);
+  let id = base;
+  for (let n = 2; list.some((b) => b.id === id); n += 1) id = `${base}-${n}`;
+  return id;
+};
 
 // A rename protects readers. The lock also keeps two CLI processes from
 // assigning the same link or starting a second hub before the first is ready.
@@ -122,16 +173,56 @@ export const withLock = async (file, work) => {
   }
 };
 
+// Before workspaces, every board sat in one list. Move each board in it to its
+// own workspace once, and keep boards outside GitHub repos where they are.
+export const sortBoards = async () => {
+  const file = listOf(local);
+  if (!existsSync(file) || readJson(file, {}).split) return;
+  await withLock(file, async () => {
+    const data = readJson(file, { boards: [] });
+    if (data.split) return;
+    const moving = {};
+    const stay = [];
+    for (const b of data.boards) {
+      const name = existsSync(b.dir) ? workspaceOf(b.dir) : local;
+      if (name === local) stay.push(b);
+      else (moving[name] ??= []).push(b);
+    }
+    for (const [name, moved] of Object.entries(moving)) {
+      await withLock(listOf(name), () => {
+        const list = read(listOf(name));
+        for (const b of moved) if (!list.some((x) => x.dir === b.dir)) list.push({ id: list.some((x) => x.id === b.id) ? freeId(list, b.dir) : b.id, dir: b.dir });
+        save(list, listOf(name));
+      });
+    }
+    save(stay, file);
+  });
+};
+
 // Adds the board and returns its id. A board keeps its id for as long as it is listed.
-export const register = (dir) => withLock(listFile, () => {
+// A board that moved workspace leaves its old list.
+export const register = (dir) => withLock(listFile, async () => {
   const list = boards();
   const known = list.find((b) => b.dir === dir);
   if (known) return known.id;
-  const base = slug(dir);
-  let id = base;
-  for (let n = 2; list.some((b) => b.id === id); n += 1) id = `${base}-${n}`;
+  for (const name of workspaces()) {
+    if (name === workspace || !read(listOf(name)).some((b) => b.dir === dir)) continue;
+    await withLock(listOf(name), () => save(read(listOf(name)).filter((b) => b.dir !== dir), listOf(name)));
+  }
+  const id = freeId(list, dir);
   save([...list, { id, dir }]);
   return id;
+});
+
+// Each workspace keeps one port, so its links and browser state survive restarts.
+const portsFile = join(base, 'ports.json');
+export const workspacePort = () => withLock(portsFile, () => {
+  const ports = readJson(portsFile, { [local]: 4310 });
+  if (!ports[workspace]) {
+    ports[workspace] = Math.max(4310, ...Object.values(ports)) + 1;
+    saveJson(portsFile, ports);
+  }
+  return ports[workspace];
 });
 
 export const unregister = (dir) => withLock(listFile, () => save(boards().filter((b) => b.dir !== dir)));
@@ -172,6 +263,7 @@ export const setShare = (url, build) => withLock(stampFile, async () => {
 });
 
 export const origin = (port) => `http://127.0.0.1:${port}`;
+export const allBoards = (port) => `All ${workspace === local ? '' : `${workspace} `}boards: ${origin(port)}/`;
 export const boardLink = (port, id) => `${origin(port)}/b/${id}/`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await refresh().catch(() => {});

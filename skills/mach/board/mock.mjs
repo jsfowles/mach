@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { boardLink, boards, checkUpdate, home, hub, logFile, origin, register, savedView, saveTargets, saveView, setShare, shareTargets, stampFile, startingViews, unregister, withLock } from './registry.mjs';
+import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, origin, register, savedView, saveTargets, saveView, setShare, shareTargets, sortBoards, stampFile, startingViews, unregister, useWorkspace, withLock, workspace, workspaceOf, workspaces } from './registry.mjs';
 import { shellFiles } from '../manifest.mjs';
 import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
@@ -38,12 +38,12 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   doctor                        check this installation
   demo [--port N]               open a local copy of the example and preserve feedback
   init <dir> --title T          make an empty board. Same view flags as start
-  serve <dir> [--port N]        put the board on the shared server, print its link and the home link
-  list                          every board on the server, with its link and folder
-  share <https://host>          let anyone with the link comment and toggle Keep on all boards until restart
-  unshare                       turn off tunnel access without stopping local boards
-  forget <dir>                  take the board off the server's list; its files stay
-  stop                          stop the shared server for every board
+  serve <dir> [--port N]        put the board on its workspace's server, print its link and the home link
+  list                          every board, by workspace, with its link and folder
+  share <https://host> [dir]    let anyone with the link comment and toggle Keep on the boards in dir's workspace until restart
+  unshare [dir]                 turn off tunnel access for dir's workspace without stopping local boards
+  forget <dir>                  take the board off its server's list; its files stay
+  stop                          stop every board server
   summary <dir> [--local] [--only IDs | --refs 01/1,02/2]  show history or exact rounds
   summary <dir> --decisions     read the brief and up to four decisions locally
   check <dir>                   list every problem in board.json
@@ -121,7 +121,27 @@ if ((command === 'choose' && rest.length !== 1) || (command === 'tablet' && rest
 if (['doctor', 'demo'].includes(command) && dirArg !== undefined) fail(usage, 2);
 if (!dirArg && !['list', 'stop', 'doctor', 'demo', 'unshare'].includes(command)) fail(usage, 2);
 
-const root = command === 'demo' ? resolve(home, 'examples', 'listening-room') : resolve(dirArg ?? '.');
+// share and unshare with no folder act on the only running hub.
+async function useRunning() {
+  const running = [];
+  for (const name of workspaces()) {
+    useWorkspace(name);
+    if (await hub()) running.push(name);
+  }
+  if (running.length > 1) throw new Error(`Board servers are running for ${running.join(', ')}. Name a board folder to choose one.`);
+  useWorkspace(running[0] ?? local);
+}
+
+const root = command === 'demo' ? resolve(base, 'examples', 'listening-room') : resolve(dirArg ?? '.');
+// Each GitHub owner's boards get their own list and server. See registry.mjs.
+try {
+  await sortBoards();
+  const folder = command === 'share' ? rest[0] : dirArg;
+  if (['share', 'unshare'].includes(command) && folder === undefined) await useRunning();
+  else if (!['list', 'stop', 'doctor'].includes(command)) useWorkspace(workspaceOf(resolve(folder ?? root)));
+} catch (err) {
+  fail(err.message);
+}
 const boardFile = join(root, 'board.json');
 const exists = (rel) => hasFile(root, rel);
 const listed = () => boards().find((b) => b.dir === root);
@@ -205,15 +225,15 @@ const serve = () => withLock(stampFile, async () => {
   const live = await hub();
   await checkHub(live);
   if (live?.share) console.log(`Review link: ${live.share}/b/${id}/ (Comment and Keep on all boards)`);
-  if (live) return console.log(`Board: ${boardLink(live.port, id)} (already running)\nAll boards: ${origin(live.port)}/`);
+  if (live) return console.log(`Board: ${boardLink(live.port, id)} (already running)\n${allBoards(live.port)}`);
   const log = openSync(logFile, 'a');
   const extra = opts.port ? ['--port', opts.port] : [];
-  const child = spawn(process.execPath, [join(here, 'serve.mjs'), ...extra], { detached: true, stdio: ['ignore', log, log] });
+  const child = spawn(process.execPath, [join(here, 'serve.mjs'), ...extra], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, MACH_WORKSPACE: workspace } });
   child.unref();
   for (let i = 0; i < 50; i += 1) {
     await new Promise((done) => setTimeout(done, 100));
     const up = await hub();
-    if (up) return console.log(`Board: ${boardLink(up.port, id)}\nAll boards: ${origin(up.port)}/`);
+    if (up) return console.log(`Board: ${boardLink(up.port, id)}\n${allBoards(up.port)}`);
   }
   throw new Error(`The server did not start. See ${logFile}.`);
 });
@@ -253,8 +273,11 @@ const doctor = async () => {
     try {
       const { checkFiles } = await import('../manifest.mjs');
       checkFiles();
-      await checkHub(await hub());
-      let dir = resolve(home);
+      for (const name of workspaces()) {
+        useWorkspace(name);
+        await checkHub(await hub());
+      }
+      let dir = resolve(base);
       while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir);
       if (!statSync(dir).isDirectory()) throw new Error(`Expected a folder at ${dir}.`);
       accessSync(dir, constants.R_OK | constants.W_OK | constants.X_OK);
@@ -271,14 +294,20 @@ const forget = async () => {
 };
 
 const list = async () => {
-  const live = await hub();
-  console.log(live ? `All boards: ${origin(live.port)}/` : 'The board server is not running (mock.mjs serve <dir>).');
-  if (live?.share) console.log(`All boards shared for review: ${live.share}/ (Comment and Keep)`);
-  for (const b of boards()) console.log(`${live ? boardLink(live.port, b.id) : b.id}  ${b.dir}`);
+  for (const name of workspaces()) {
+    useWorkspace(name);
+    const listed = boards();
+    if (!listed.length) continue;
+    const live = await hub();
+    console.log(`\n${name === local ? 'Local boards, outside GitHub repos' : `Workspace ${name}`}`);
+    console.log(live ? allBoards(live.port) : 'Its board server is not running (mock.mjs serve <dir>).');
+    if (live?.share) console.log(`Shared for review: ${live.share}/ (Comment and Keep)`);
+    for (const b of listed) console.log(`${live ? boardLink(live.port, b.id) : b.id}  ${b.dir}`);
+  }
 };
 
 const share = async () => {
-  if (rest.length || (command === 'unshare' && dirArg)) fail(usage, 2);
+  if (rest.length > (command === 'share' ? 1 : 0)) fail(usage, 2);
   const url = command === 'share' ? URL.parse(dirArg) : null;
   if (command === 'share' && (url?.protocol !== 'https:' || ![url.origin, url.origin + '/'].includes(dirArg))) {
     fail('Use the HTTPS origin only, such as https://example.ngrok.app');
@@ -286,17 +315,24 @@ const share = async () => {
   try {
     const { boardBuild } = await import('../manifest.mjs');
     const port = await setShare(url?.origin, url && boardBuild());
-    console.log(url ? `Anyone at ${url.origin}/ can comment and toggle Keep on all boards through port ${port}. Use Copy link on a round. Run unshare to stop.` : 'Sharing off. Local boards are still running.');
+    const which = workspace === local ? 'local boards' : `${workspace} boards`;
+    console.log(url ? `Anyone at ${url.origin}/ can comment and toggle Keep on all ${which} through port ${port}. Point the tunnel at that port. Use Copy link on a round. Run unshare to stop.` : `Sharing off for ${which}. Boards are still running.`);
   } catch (err) {
     fail(err.message);
   }
 };
 
 const stop = async () => {
-  const live = await hub();
-  if (!live) return console.log('No board server is running.');
-  process.kill(live.pid, 'SIGTERM');
-  console.log(`Stopped ${origin(live.port)}/, which served every board.`);
+  let stopped = 0;
+  for (const name of workspaces()) {
+    useWorkspace(name);
+    const live = await hub();
+    if (!live) continue;
+    process.kill(live.pid, 'SIGTERM');
+    stopped += 1;
+    console.log(`Stopped ${origin(live.port)}/, which served the ${name === local ? 'local' : name} boards.`);
+  }
+  if (!stopped) console.log('No board server is running.');
 };
 
 const summary = async () => {

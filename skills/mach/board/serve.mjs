@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The hub: one local server for every board on this machine.
+// The hub: one local server for every board in one workspace on this machine.
 //   node serve.mjs [board-dir] [--port 4310]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -8,7 +8,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardBuild, shellFiles } from '../manifest.mjs';
-import { boardLink, boards, home, hub, origin, place, register, stamp, stampFile } from './registry.mjs';
+import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, workspaceOf, workspacePort } from './registry.mjs';
 import { edits, flaw, leadRound, optionStatus, preview, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
@@ -22,18 +22,20 @@ const dirArg = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--por
 const token = `${process.pid}-${Date.now()}`;
 
 let mine = null;
+await sortBoards();
 if (dirArg) {
   const dir = resolve(dirArg);
   if (!existsSync(join(dir, 'board.json'))) {
     console.error(`No board.json in ${dir}. Run mock.mjs init first.`);
     process.exit(1);
   }
+  if (!process.env.MACH_WORKSPACE) useWorkspace(workspaceOf(dir));
   mine = await register(dir);
 }
 
 const live = await hub();
 if (live) {
-  console.log(`${mine ? `Board: ${boardLink(live.port, mine)}` : `All boards: ${origin(live.port)}/`} (already running)`);
+  console.log(`${mine ? `Board: ${boardLink(live.port, mine)}` : allBoards(live.port)} (already running)`);
   process.exit(0);
 }
 
@@ -216,7 +218,7 @@ const card = async ({ id, dir }, shared) => {
   }
 };
 
-let port = Number(opt('port') ?? 4310);
+let port = Number(opt('port') ?? await workspacePort());
 const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
 const change = async (req, res, dir, apply, shared = false) => {
@@ -391,7 +393,7 @@ server.listen(port, '127.0.0.1', () => {
   mkdirSync(home, { recursive: true });
   writeFileSync(stampFile, JSON.stringify({ port, token, pid: process.pid, build: boardBuild() }));
   if (mine) console.log(`Board: ${boardLink(port, mine)}`);
-  console.log(`All boards: ${origin(port)}/`);
+  console.log(allBoards(port));
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

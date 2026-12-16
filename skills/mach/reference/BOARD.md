@@ -83,12 +83,12 @@ node "$M" forget <dir>
 - `init` makes the folder, `system/` and a `board.json` with the title, the default sizes and no options.
 - `view desktop`, `view mobile` or `view both` saves a starting view in `$MOCK_HOME/view.json` (default `~/.mocks/view.json`). Use `--view` for a single new board. `tablet <dir>` adds tablet on request.
 - Use `--group "$T"` on each alternative in a batch. `choose <dir> 01/2` archives just its siblings. See [iterate](iterate.md) for revisions, comparisons and new directions.
-- `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. That one server holds every board on the machine, so the link's port stays the same across chats. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
+- `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310, and its home link prints as `All boards:`; other workspaces print their name, such as `All mangomint boards: http://127.0.0.1:4311/`. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
-- `list` prints every board on the server with its link and folder.
-- `forget` takes a board off the server's list and leaves its files. `stop` stops the server for every board, so run it only when the user asks.
+- `list` prints every board, grouped by workspace, with its link and folder.
+- `forget` takes a board off the server's list and leaves its files. `stop` stops every workspace's server, so run it only when the user asks.
 
 The board redraws when `board.json` changes. Loaded frames reload when their page or an asset changes. Each page is available at `f/<src>` under the board link. Send the link for the user to open. Previews load in their tab. The hub never starts a browser.
 
@@ -123,7 +123,7 @@ The CLI saves the report once in `board.json` under `runs` and sets each named r
 
 ## Many boards
 
-The home link lists every board, grouped by repo, each with a picture of its leading option. A board's title is a button that opens a menu of every board, this repo's first, with a link back to home. A dot and the word New mark a board that changed since the reviewer last opened it. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs.
+The home link lists every board in its workspace, grouped by repo, each with a picture of its leading option. A board's title is a button that opens a menu of every board, this repo's first, with a link back to home. A dot and the word New mark a board that changed since the reviewer last opened it. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs.
 
 ## Reviewing options
 

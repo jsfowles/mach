@@ -52,7 +52,7 @@ A host is a Vercel project with a public Blob store and the small function in Ma
 
 ## Share through ngrok
 
-**Anyone with the link can browse all current and future boards on this hub.** They can try the mockups, read and add comments, and turn Keep on or off. Everyone shares the same picks. Cut, Restore and editing stay local. Use a separate `MOCK_HOME` to isolate a project.
+**Anyone with the link can browse all current and future boards in that hub's workspace.** They can try the mockups, read and add comments, and turn Keep on or off. Everyone shares the same picks. Cut, Restore and editing stay local. Boards from other GitHub owners run on other hubs and stay hidden. When more than one hub runs, name a board folder after the URL, such as `share https://example.ngrok.app path/to/board`, and point the tunnel at the port it prints.
 
 Point ngrok at the port printed by `list` and keep its original Host header. From this folder, use the exact HTTPS address ngrok gave you, without a board path.
 
