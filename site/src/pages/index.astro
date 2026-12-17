@@ -7,6 +7,22 @@ import Poster from "../components/Poster.astro";
 import Install from "../components/Install.astro";
 import "lenis/dist/lenis.css";
 import "../styles/base.scss";
+
+// The published board this site was designed on, opened at its System row.
+const board = "https://mach.jsfowles.com/b/mach-site-87be418715/#S/1";
+const chips = [
+  ["page", "--bg", true],
+  ["tile", "--tile", true],
+  ["ink", "--text", false],
+  ["body", "--text-2", false],
+  ["line", "--seam", true],
+  ["accent", "--accent", false],
+];
+const counts = [
+  ["30", "12", "Colours"],
+  ["36", "7", "Font sizes"],
+  ["44", "9", "Gaps"],
+];
 ---
 
 <!doctype html>
@@ -139,6 +155,88 @@ import "../styles/base.scss";
             <Poster index={0} location="revision" />
           </div>
         </figure>
+      </section>
+      <section class="system" id="system">
+        <div class="pitch">
+          <small>Design system</small>
+          <h2>Turn the keeper into a system.</h2>
+          <p>
+            Kept a mock you like? Ask for <code>$mach system</code>. Mach
+            measures every colour, size and gap the mock uses. Your agent
+            tightens them into tokens and adds a System row to the board for you
+            to review.
+          </p>
+          <a href={board} target="_blank">
+            See this site’s design system ↗
+          </a>
+        </div>
+        <figure class="sheet">
+          <figcaption class="label top">
+            <span>
+              <b>S</b> System · Round 1
+            </span>
+            <span>+ Keep</span>
+          </figcaption>
+          <div class="chips">
+            {chips.map(([name, token, light]) => (
+              <span
+                style={`background:var(${token})${light ? "" : ";color:var(--tile)"}`}
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+          <div class="ladder">
+            <span>Aa</span>
+            <span>Aa</span>
+            <span>Body text</span>
+          </div>
+          <div class="counts">
+            {counts.map(([from, to, kind]) => (
+              <p>
+                <strong>
+                  {from}
+                  <span>→</span>
+                  {to}
+                </strong>
+                {kind}
+              </p>
+            ))}
+          </div>
+        </figure>
+        <ol class="steps">
+          <li>
+            <small>01 / Ask</small>
+            <h3>Ask your agent.</h3>
+            <p>Once you’ve pressed Keep on a round, say:</p>
+            <code class="ask">$mach system</code>
+            <p>Or in plain words: “Make a design system from 01 round 2.”</p>
+          </li>
+          <li>
+            <small>02 / Audit</small>
+            <h3>Measure, then tighten.</h3>
+            <p>
+              Mach counts every colour, font size, gap and timing the round uses
+              and flags near duplicates.
+            </p>
+            <p>
+              Your agent turns them into a short set of tokens, each with a note
+              on what it replaced.
+            </p>
+          </li>
+          <li>
+            <small>03 / Review</small>
+            <h3>Keep it like a mock.</h3>
+            <p>
+              A System row lands at the top of the board, with swatches,
+              contrast checks, type and motion you can watch.
+            </p>
+            <p>
+              Comment for another round. Press Keep to approve. Your project
+              code stays as it is until you ask.
+            </p>
+          </li>
+        </ol>
       </section>
       <section class="end">
         <div>

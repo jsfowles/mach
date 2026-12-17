@@ -259,7 +259,8 @@ footer img {
   align-self: center;
   max-width: 28rem;
 }
-.compare h2 {
+.compare h2,
+.system h2 {
   font-size: clamp(2rem, 3.15vw, 3.5rem);
   margin-bottom: 20px;
 }
@@ -338,7 +339,8 @@ footer img {
   align-items: start;
   gap: 32px;
 }
-.end a {
+.end a,
+.pitch > a {
   font-weight: 500;
   display: inline-block;
   margin-top: 38px;
@@ -347,6 +349,163 @@ footer img {
 }
 .end h2 {
   margin-top: 24px;
+}
+
+.system {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: 32px 5vw;
+  padding: clamp(48px, 5vw, 108px) var(--pad);
+  border-top: 1px solid var(--seam);
+}
+.system h2 {
+  margin-top: 24px;
+}
+.system code {
+  font:
+    0.92em Mono,
+    monospace;
+  color: var(--text);
+  white-space: nowrap;
+}
+.pitch > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 22px;
+}
+.sheet {
+  border: 1px solid var(--seam);
+  background: var(--tile);
+  box-shadow:
+    0 2px 4px #17150816,
+    0 20px 30px -16px #17150855;
+}
+.sheet .top {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--seam);
+  color: var(--accent);
+}
+.sheet b {
+  margin-right: 6px;
+  padding: 0 6px;
+  background: var(--accent);
+  color: var(--tile);
+}
+.chips {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border-bottom: 1px solid var(--seam);
+}
+.chips span {
+  display: flex;
+  align-items: end;
+  aspect-ratio: 1;
+  padding: 8px;
+  border-right: 1px solid var(--seam);
+  font:
+    500 0.6875rem Mono,
+    monospace;
+}
+.chips span:last-child {
+  border-right: 0;
+}
+.ladder {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+  padding: 18px 16px;
+  border-bottom: 1px solid var(--seam);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 0.96;
+}
+.ladder span:nth-child(1) {
+  font-size: clamp(2.5rem, 4.4vw, 4.5rem);
+}
+.ladder span:nth-child(2) {
+  font-size: clamp(1.625rem, 2.4vw, 2.5rem);
+}
+.ladder span:nth-child(3) {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.counts p {
+  max-width: none;
+  margin: 0;
+  padding: 14px 16px;
+  border-right: 1px solid var(--seam);
+  font:
+    500 0.75rem/1.5 Mono,
+    monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.counts p:last-child {
+  border-right: 0;
+}
+.counts strong {
+  display: block;
+  font:
+    600 1.375rem Geist,
+    sans-serif;
+  letter-spacing: -0.03em;
+  text-transform: none;
+  color: var(--text);
+}
+.counts span {
+  margin-inline: 0.2em;
+  color: var(--text-2);
+  font-weight: 400;
+}
+.steps {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--seam);
+}
+.steps li {
+  padding: 24px 28px 8px 0;
+  margin-right: 28px;
+  border-right: 1px solid var(--seam);
+}
+.steps li:last-child {
+  margin-right: 0;
+  border-right: 0;
+}
+.steps small {
+  color: var(--accent);
+}
+.steps h3 {
+  margin: 12px 0 10px;
+  font-size: clamp(1.375rem, 1.9vw, 2rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.steps p {
+  margin: 0 0 12px;
+  font-size: 1.0625rem;
+  max-width: 34ch;
+}
+.steps .ask {
+  display: block;
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--seam);
+  background: var(--bg);
+  font-size: 0.875rem;
 }
 
 @media (max-width: 1000px) {
@@ -395,7 +554,8 @@ footer img {
     grid-column: 1 / -1;
     max-width: 42rem;
   }
-  .compare h2 {
+  .compare h2,
+  .system h2 {
     max-width: 28ch;
     font-size: clamp(1.875rem, 5vw, 2.5rem);
     margin-bottom: 24px;
@@ -431,6 +591,33 @@ footer img {
 
   .demo output {
     margin-top: 16px;
+  }
+}
+
+@media (max-width: 800px) {
+  .system,
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .steps li {
+    margin-right: 0;
+    padding: 22px 0 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--seam);
+  }
+  .steps li:last-child {
+    border-bottom: 0;
+  }
+  .chips span {
+    padding: 5px;
+    font-size: 0.625rem;
+  }
+  .counts p {
+    padding: 12px 10px;
+    font-size: 0.625rem;
+  }
+  .counts strong {
+    font-size: 1.125rem;
   }
 }
 
