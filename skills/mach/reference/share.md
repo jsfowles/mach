@@ -10,7 +10,7 @@ Use this when a reviewer needs to look without a tunnel or a running hub.
 node "$M" export "$D" [out-dir]
 ```
 
-The copy lands in `.mach-export` inside the board folder, or in `out-dir`. It holds the board page, every reviewable file in the board folder and the fields a review link shows. The brief, run reports and hidden options stay behind. Viewers can try each mockup and read existing comments. Keep and Comment are off, and later edits need a fresh export.
+The copy lands in `.mach-export` inside the board folder, or in `out-dir`. It holds the board page and the files viewers need to try each mockup. Comment history, the brief, run reports and hidden options stay on the working board. Export again to share later edits.
 
 Any static host can serve the folder from any path. It needs HTTP, so a `file://` link will not open it. A round that loads from a dev server blocks the export until it is saved as a file. Uploading the folder anywhere is external sharing, so the rule above applies.
 
@@ -25,6 +25,8 @@ node "$M" publish "$D"
 Publish uploads the read-only copy from [export](#export-a-read-only-copy) and prints `Share link: https://host/b/<board>-<id>/`. Give that link. Each later run sends only changed files to the same link, usually in under a second. Changes show within about a minute. `node "$M" unpublish "$D"` takes it down.
 
 The board's link and file list live in `.mach-share.json` in the board folder. Delete that file to get a fresh link on the next publish.
+
+To share one version, use **Copy link** on that round in the published board. Keep the full URL, including `?at=05/2`, so hosts that preserve the query through sign-in can restore the selection. Copy from the shared board to confirm the round is in that snapshot. Label local-only links when the round is available only in the working board.
 
 ### Choose the host
 

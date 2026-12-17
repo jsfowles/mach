@@ -393,6 +393,19 @@ test('start, add and finish serve a responsive example and track only the reques
   assert.deepEqual(board.options[0].rounds[0].said, ['Keep the sleeve']);
 }));
 
+test('published snapshots retain the exact round but leave feedback on the working board', inWorld(async (w) => {
+  w.cli('quote', w.nav, '05', 'Working-board feedback', '--round', '2');
+  const out = join(w.root, 'snapshot');
+  w.cli('export', w.nav, out);
+  const snapshot = JSON.parse(readFileSync(join(out, 'api', 'board'), 'utf8'));
+  const chosen = snapshot.options.find((option) => option.id === '05').rounds[1];
+  assert.equal(chosen.src, '05-r2.html');
+  assert.ok(!Object.hasOwn(chosen, 'said'));
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /data-frozen/);
+  const saved = await w.read(w.nav);
+  assert.deepEqual(saved.options[1].rounds[1].said, ['Working-board feedback']);
+}));
+
 test('editing brings only the selected round and named references, with full history on request', inWorld(async (w) => {
   const dir = w.nav;
   w.cli('quote', dir, '05', 'Old note', '--round', '1');

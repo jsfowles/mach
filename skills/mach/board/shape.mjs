@@ -408,12 +408,12 @@ export const edits = {
 };
 
 // GET and save responses expose the same review fields.
-export const preview = ({ title, sizes, polish, options }) => ({
+export const preview = ({ title, sizes, polish, options }, { comments = true } = {}) => ({
   title, sizes, polish,
   options: options.filter((o) => !o.hidden).map((o) => ({
     id: o.id, name: o.name, axis: o.axis,
     rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot }, i) => ({
-      src, note, said, polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
+      src, note, ...(comments ? { said } : {}), polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
     })),
   })),
 });

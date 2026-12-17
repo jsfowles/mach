@@ -594,7 +594,7 @@ section{display:flex;gap:16px;overflow:auto}figure{margin:0}figcaption{margin-bo
 const exportTo = async (out) => {
   const board = await readBoard(root);
   validateLocal(board);
-  const view = preview(board);
+  const view = preview(board, { comments: false });
   for (const o of view.options) {
     o.rounds.forEach((r, i) => {
       if (remote(r.src)) fail(`Round ${o.id}/${i + 1} loads from a dev server. Save it as a file in the board folder first.`);
