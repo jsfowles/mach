@@ -679,6 +679,14 @@ svg {
   font-weight: 500;
 }
 
+/* The System row: design tokens drawn from a kept round. */
+.row[data-kind="system"] .opt .id {
+  padding: 0 0.45em;
+  border-radius: 0.3em;
+  background: var(--accent);
+  color: var(--surface);
+}
+
 .opt h2 {
   margin: 0;
   font-size: 1.55em;

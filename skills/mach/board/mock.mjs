@@ -50,6 +50,8 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   check <dir>                   list every problem in board.json
   brief <dir> "text"            set the brief
   system <dir> FILE             record the board's existing design tokens file
+  audit <dir> 01/2              measure a round's colours, sizes, gaps and timings into system/audit.md
+  sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
   add <dir> <id> --name N --axis A --src FILE [--note T] [--from 01/1] [--group ID]
   round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
   choose <dir> 01/2             keep this round and archive only its comparison siblings
@@ -102,7 +104,7 @@ const parse = () => {
     start: ['title', 'brief', 'prior', 'port', 'only', 'from', 'refs', 'brand', 'no-brand', 'local', 'view', 'tablet'], finish: ['start', 'data'],
     doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
-    add: ['name', 'axis', 'src', 'note', 'from', 'group'], round: ['src', 'note', 'from', 'group'],
+    add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
     quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
   const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in'].includes(key) ? 'boolean' : 'string' }]));
@@ -789,6 +791,52 @@ const report = () => {
   return change('report', { refs: rest[0].split(','), start, data });
 };
 
+// Measure one round and save the table where the system guide expects it.
+const auditRound = async () => {
+  const ref = need(rest[0], 'a round such as 01/2');
+  const found = resolveRound(await readBoard(root), ref);
+  if (!found) fail(`No round ${ref}`);
+  if (remote(found.round.src)) fail('Audit needs a round saved in the board folder.');
+  const { audit } = await import('./audit.mjs');
+  const { markdown, summary: counts } = audit(root, found.round.src, `${found.option.id} ${found.option.name}, round ${found.index + 1}`);
+  mkdirSync(join(root, 'system'), { recursive: true });
+  writeFileSync(join(root, 'system', 'audit.md'), `${markdown}\n`);
+  console.log(`Audit: ${join(root, 'system', 'audit.md')}\n${counts || 'No styles found.'}`);
+};
+
+// Copy the system page template for one tokens file and register it as the
+// System row's next round. The first call makes the row, above the options.
+const sheet = async () => {
+  const tokens = need(opts.tokens, '--tokens');
+  if (!safeRel(tokens) || !exists(tokens)) fail(`${tokens} must be a file inside the board folder.`);
+  const board = await readBoard(root);
+  const row = board.options.find((o) => o.kind === 'system');
+  const source = opts.from ?? row?.source;
+  const based = source && resolveRound(board, source);
+  if (source && !based) fail(`No round ${source}`);
+  const n = (row?.rounds.length ?? 0) + 1;
+  const src = `system-r${n}.html`;
+  if (exists(src)) fail(`${src} already exists. Move it aside first.`);
+  const label = based ? `${based.option.id} ${based.option.name}, round ${based.index + 1}` : '';
+  // A later round keeps the logo of the round before it unless told otherwise.
+  const before = row && join(root, filePart(row.rounds.at(-1).src));
+  const logo = opts.logo ?? (before && existsSync(before) ? readFileSync(before, 'utf8').match(/data-logo="([^"_][^"]*)"/)?.[1] : undefined) ?? '';
+  if (opts.logo && (!safeRel(logo) || !exists(logo))) fail(`${logo} must be a file inside the board folder.`);
+  const attr = (value) => escape(value);
+  const page = readFileSync(join(here, 'system.html'), 'utf8')
+    .replaceAll('__TOKENS__', attr(tokens))
+    .replaceAll('__TITLE__', attr(board.title ?? ''))
+    .replaceAll('__SOURCE__', attr(label))
+    .replaceAll('__LOGO__', logo && opts.logo ? attr(logo) : logo);
+  writeFileSync(join(root, src), page);
+  const note = opts.note ?? (n === 1 ? 'Proposed tokens' : '');
+  const result = row
+    ? await change('round', { id: row.id, src, note, from: `${row.id}/${n - 1}` })
+    : await change('add', { id: 'S', name: 'System', axis: `Design tokens${label ? ` from ${label}` : ''}. Keep approves them.`, src, note, kind: 'system', source });
+  const id = row?.id ?? 'S';
+  if (result?.options) console.log(`Round: ${id}/${n}`);
+};
+
 const status = (value) => change('status', { id: need(rest[0], 'an option id'), round, status: value });
 const revision = () => ({ id: need(rest[0], 'an option id'), src: need(opts.src, '--src'), note: opts.note, from: opts.from, group: opts.group });
 const commands = {
@@ -814,6 +862,8 @@ const commands = {
   check,
   brief: () => change('brief', { text: need(rest[0], 'the brief text') }),
   system: () => change('system', { file: need(rest[0], 'a path inside the board folder') }),
+  audit: auditRound,
+  sheet,
   add: () => change('add', { ...revision(), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis') }),
   round: () => change('round', revision()),
   choose: () => change('choose', { ref: rest[0] }),
@@ -840,4 +890,4 @@ if (command === 'add' || command === 'round') {
   const slot = option?.rounds.at(-1).slot;
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}${slot ? `, shown in place of ${option.id}/${slot} as "Round ${slot} → ${option.rounds.length}"` : ''}`);
 }
-if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit'].includes(command)) console.log('Saved.');

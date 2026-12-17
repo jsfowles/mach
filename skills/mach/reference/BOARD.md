@@ -58,6 +58,7 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 - `status`: on a round, `open`, `kept` or `cut`. The board writes it when the reviewer presses Keep or Cut on that round. An option counts as kept when any of its rounds is kept, and as cut when every round is cut. An older board holds one `status` on the option instead: kept means its latest round and cut means every round. The first pick moves it onto the rounds.
 - `said`: words about one round, as a list of quotes. Name the speaker when someone else supplied the feedback. Comments the reviewer adds on the board land here. The round's Comment button shows how many there are and opens them.
 - `hidden`: true takes the option off the canvas. It stays in the file.
+- `kind`: `"system"` marks the System row, which `sheet` makes. It sits above the options, and `source` names the round its tokens came from. See [system](system.md).
 - `log`: the board appends each pick the reviewer makes. Leave it as it is.
 
 ## The command
@@ -73,6 +74,8 @@ node "$M" quote <dir> 01 "Reviewer liked the photo" --round 1
 node "$M" note <dir> 01 "Fork fades into the rust background"
 node "$M" keep <dir> 01 --round 2   # also cut, open. With no round, keep marks the latest round and cut or open marks every round
 node "$M" hide <dir> 09        # also show
+node "$M" audit <dir> 01/2                       # writes system/audit.md
+node "$M" sheet <dir> --tokens system/tokens-r1.css --from 01/2
 node "$M" summary <dir> [--only 01,05 | --refs 01/2,05/1]
 node "$M" check <dir>
 node "$M" list

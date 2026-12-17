@@ -550,3 +550,38 @@ test('newly visible frames start loading during movement and survive a quick ret
   assert.equal(box.dataset.level, 'awake');
   assert.equal(loads, 1);
 });
+
+test('audit measures a round, and sheet adds one System row above the options', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mock system '));
+  const dir = join(home, 'board');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, MOCK_HOME: join(home, '.mocks') };
+  const run = (...args) => execFileSync(process.execPath, [join(source, 'board/mock.mjs'), ...args], { env, encoding: 'utf8', stdio: 'pipe' });
+  try {
+    mkdirSync(join(dir, 'system'), { recursive: true });
+    writeFileSync(join(dir, 'site.css'), 'h1 { color: #a84e35; font-size: 32px; transition: opacity 0.3s ease-out; }\np { color: #a94f36; padding: 16px 15px; }');
+    writeFileSync(join(dir, '01.html'), '<link rel="stylesheet" href="site.css"><style>body { background: #f4f2ee; gap: 16px; }</style><h1 style="margin: 8px">Hi</h1>');
+    writeFileSync(join(dir, 'board.json'), JSON.stringify(board({ ...option('01', 1), rounds: [{ src: '01.html', status: 'kept' }] })));
+    assert.match(run('audit', dir, '01/1'), /colour/);
+    const audit = readFileSync(join(dir, 'system/audit.md'), 'utf8');
+    for (const value of ['#a84e35', '32px', '0.3s', 'ease-out', '16px']) assert.ok(audit.includes(`\`${value}\``), value);
+    assert.match(audit, /Near duplicates \(1\): `#a84e35` and `#a94f36`/);
+
+    writeFileSync(join(dir, 'system/tokens-r1.css'), ':root {\n  /* Colour. */\n  --ink: #111;\n}');
+    writeFileSync(join(dir, 'system/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    assert.match(run('sheet', dir, '--tokens', 'system/tokens-r1.css', '--from', '01/1', '--logo', 'system/logo.svg'), /Round: S\/1/);
+    writeFileSync(join(dir, 'system/tokens-r2.css'), ':root { --ink: #000; }');
+    assert.match(run('sheet', dir, '--tokens', 'system/tokens-r2.css'), /Round: S\/2/);
+    const saved = JSON.parse(readFileSync(join(dir, 'board.json'), 'utf8'));
+    const [row, first] = saved.options;
+    assert.deepEqual([row.id, row.kind, row.source, first.id], ['S', 'system', '01/1', '01']);
+    assert.deepEqual(row.rounds.map((r) => [r.src, r.from]), [['system-r1.html', undefined], ['system-r2.html', 'S/1']]);
+    assert.equal(first.rounds[0].archived, undefined);
+    assert.match(readFileSync(join(dir, 'system-r2.html'), 'utf8'), /data-tokens="system\/tokens-r2.css"/);
+    assert.match(readFileSync(join(dir, 'system-r2.html'), 'utf8'), /data-logo="system\/logo.svg"/);
+    assert.deepEqual(problems(saved, (rel) => existsSync(join(dir, rel))), []);
+    assert.match(edits.add(saved, { id: 'T', name: 'Again', axis: 'x', src: '01.html', kind: 'system' }, yes), /already has a system row/);
+    assert.match(problems({ ...saved, options: [{ ...row, kind: 'theme' }, first] }, yes).join(), /kind must be system/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

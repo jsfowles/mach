@@ -3,6 +3,8 @@
 export const statuses = ['open', 'kept', 'cut'];
 export const sizesDefault = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 const polishSizes = ['phone', 'desktop'];
+// A system row holds design-token pages drawn from a kept round.
+export const kinds = ['system'];
 export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
 export const commentMax = 2000;
 export const tallest = 20000;
@@ -170,6 +172,9 @@ export const problems = (board, exists) => {
     if (typeof o.axis !== 'string' || o.axis === '') out.push(`${at}: axis is missing`);
     if (o.status !== undefined && !statuses.includes(o.status)) out.push(`${at}: status must be open, kept or cut`);
     if (o.hidden !== undefined && typeof o.hidden !== 'boolean') out.push(`${at}: hidden must be true or false`);
+    if (o.kind !== undefined && !kinds.includes(o.kind)) out.push(`${at}: kind must be ${kinds.join(' or ')}`);
+    if (o.kind === 'system' && board.options.filter((x) => x.kind === 'system').length > 1) out.push(`${at}: a board has one system row`);
+    if (o.source !== undefined && !resolveRound(board, o.source)) out.push(`${at}: source must name a round such as "01/2"`);
     if (!Array.isArray(o.rounds) || o.rounds.length === 0) {
       out.push(`${at}: needs at least one round`);
       continue;
@@ -358,15 +363,22 @@ export const edits = {
     return null;
   },
 
-  add: (board, { id, name, axis, ...input }, exists) => {
+  add: (board, { id, name, axis, kind, source, ...input }, exists) => {
     if (typeof id !== 'string' || !idPattern.test(id)) return 'id must be a short string such as "01"';
     if (find(board, id)) return `Option ${id} already exists`;
     if (text(name) === '') return 'name is missing';
     if (text(axis) === '') return 'axis is missing';
+    if (kind !== undefined && !kinds.includes(kind)) return `kind must be ${kinds.join(' or ')}`;
+    if (kind === 'system' && board.options.some((o) => o.kind === 'system')) return 'This board already has a system row.';
+    if (source !== undefined && !resolveRound(board, source)) return `No round ${source}`;
     const option = { id, name: text(name), axis: text(axis), note: '', rounds: [] };
+    if (kind) option.kind = kind;
+    if (source) option.source = source;
     const why = appendRound(board, option, input, exists);
     if (why) return why;
-    board.options.push(option);
+    // The system row leads, above the options it was drawn from.
+    if (kind === 'system') board.options.unshift(option);
+    else board.options.push(option);
     return null;
   },
 

@@ -1,7 +1,7 @@
 ---
 name: mach
 description: Create and compare live HTML mockups, try animations, review a design, or revise saved feedback on a Mach board. Use for mockups and open design choices.
-argument-hint: "[explore | animate | iterate | compare | review | share | status | brand] [target]"
+argument-hint: "[explore | animate | iterate | compare | review | share | status | brand | system] [target]"
 ---
 
 # Mach 1.0
@@ -22,6 +22,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Share, publish a link or stop sharing | [share](reference/share.md) |
 | Open, list, inspect feedback or usage | [status](reference/status.md) |
 | Choose, create from a project or troubleshoot a design skill | [brand](reference/brands.md) |
+| Turn a kept round into a design system, or revise one | [system](reference/system.md) |
 
 ## Default: get the mocks on the board
 

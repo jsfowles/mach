@@ -14,14 +14,14 @@ export const shellFiles = [
 ];
 export const files = [
   'SKILL.md', 'manifest.mjs', 'agents/openai.yaml', 'brand.mjs', 'brand-template.md',
-  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands']
+  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system']
     .map((file) => `reference/${file}.md`),
   ...sample.map((file) => `example/${file}`),
   ...[
     'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
     'home.js', 'index.html', 'mock.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
-    'shape.mjs', 'store.mjs',
+    'shape.mjs', 'store.mjs', 'audit.mjs', 'system.html',
   ].map((file) => `board/${file}`),
 ];
 

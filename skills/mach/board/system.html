@@ -1,0 +1,411 @@
+<!doctype html>
+<!-- Mach system page. `sheet` copies this file into a board and fills the
+     three data-* values on <html>. It reads the tokens file at load, so the
+     page always shows the file as it is now. -->
+<html lang="en" data-tokens="__TOKENS__" data-title="__TITLE__" data-source="__SOURCE__" data-logo="__LOGO__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Design system</title>
+<link rel="stylesheet" href="__TOKENS__">
+<style>
+  .mach-sys {
+    --sys-ink: #111;
+    --sys-soft: #666;
+    --sys-hair: #e3e1dc;
+    --sys-card: #fff;
+    --sys-page: #f6f5f2;
+    --sys-hi: #2f6fed;
+    all: initial;
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    min-height: 100vh;
+    background: var(--sys-page);
+    color: var(--sys-ink);
+    font: 15px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  .mach-sys * { box-sizing: border-box; }
+  .mach-sys aside {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow: auto;
+    padding: 28px 22px;
+    border-right: 1px solid var(--sys-hair);
+  }
+  .mach-sys .logo { display: block; max-width: 100%; max-height: 40px; margin-bottom: 20px; }
+  .mach-sys h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; }
+  .mach-sys .from { margin: 0 0 24px; color: var(--sys-soft); font-size: 13px; }
+  .mach-sys nav a {
+    display: flex;
+    justify-content: space-between;
+    padding: 7px 0;
+    border-top: 1px solid var(--sys-hair);
+    color: inherit;
+    text-decoration: none;
+  }
+  .mach-sys nav a:hover, .mach-sys nav a[aria-current] { color: var(--sys-hi); }
+  .mach-sys nav span { color: var(--sys-soft); font: 12px ui-monospace, monospace; }
+  .mach-sys main { padding: 28px clamp(18px, 4vw, 56px) 80px; }
+  .mach-sys .intro { max-width: 60ch; margin: 0 0 28px; color: var(--sys-soft); white-space: pre-line; }
+  .mach-sys section { padding-top: 28px; scroll-margin-top: 12px; }
+  .mach-sys section > header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+  .mach-sys h2 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  .mach-sys section > header p { margin: 0; color: var(--sys-soft); }
+  .mach-sys ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .mach-sys li { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sys-hair); border-radius: 10px; background: var(--sys-card); }
+  .mach-sys li.wide { grid-column: 1 / -1; }
+  .mach-sys li:target { outline: 2px solid var(--sys-hi); }
+  .mach-sys .spec { display: grid; place-items: center start; min-height: 88px; padding: 14px; overflow: hidden; }
+  .mach-sys .meta { display: grid; gap: 2px; padding: 10px 14px 12px; border-top: 1px solid var(--sys-hair); font: 12px/1.4 ui-monospace, monospace; }
+  .mach-sys .meta button { all: unset; cursor: copy; font-weight: 600; font-size: 13px; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .mach-sys .meta button:hover { text-decoration-style: solid; }
+  .mach-sys .meta button:focus-visible { outline: 2px solid var(--sys-hi); outline-offset: 2px; }
+  .mach-sys .meta small { color: var(--sys-soft); font-size: 12px; }
+  .mach-sys .meta em { font: 13px/1.4 system-ui, sans-serif; color: var(--sys-soft); font-style: normal; }
+  .mach-sys .swatch { min-height: 96px; place-items: end start; }
+  .mach-sys .chips { display: flex; gap: 4px; flex-wrap: wrap; }
+  .mach-sys .chip { padding: 1px 6px; border-radius: 99px; background: #fff; color: #111; font: 600 11px ui-monospace, monospace; }
+  .mach-sys .chip.fail { background: transparent; color: inherit; opacity: 0.7; font-weight: 400; }
+  .mach-sys .bar { height: 12px; max-width: 100%; border-radius: 3px; background: var(--sys-hi); }
+  .mach-sys .box { width: 56px; height: 56px; background: var(--sys-hair); }
+  .mach-sys .shadowed { width: 64px; height: 44px; border-radius: 6px; background: var(--sys-card); }
+  .mach-sys .rule { width: 100%; background: var(--sys-ink); }
+  .mach-sys .text { max-width: 100%; overflow-wrap: anywhere; color: var(--sys-ink); font-family: var(--sys-sample, inherit); }
+  .mach-sys .motion { display: grid; gap: 10px; width: 100%; place-items: stretch; }
+  .mach-sys .plot { display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; align-items: end; max-width: 200px; }
+  .mach-sys .plot .y { writing-mode: vertical-rl; rotate: 180deg; justify-self: end; }
+  .mach-sys .plot .x { grid-column: 2; }
+  .mach-sys .axis { color: var(--sys-soft); font-size: 11px; }
+  .mach-sys .curve { width: 100%; height: auto; overflow: visible; border-left: 1px solid var(--sys-hair); border-bottom: 1px solid var(--sys-hair); }
+  .mach-sys .curve path { fill: none; stroke: var(--sys-hi); stroke-width: 0.03; }
+  .mach-sys .curve line { stroke: var(--sys-soft); stroke-width: 0.01; stroke-dasharray: 0.04 0.04; }
+  .mach-sys .lane { display: grid; grid-template-columns: 4.5em 1fr; align-items: center; gap: 8px; font-size: 11px; color: var(--sys-soft); }
+  .mach-sys .track { position: relative; height: 12px; border-radius: 6px; background: var(--sys-page); }
+  .mach-sys .dot { position: absolute; left: 0; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--sys-hi); animation: mach-sys-go var(--d, 1s) var(--e, ease) infinite alternate; }
+  .mach-sys .dot.plain { background: var(--sys-soft); }
+  .mach-sys .spec.type { display: grid; gap: 8px; place-items: start; }
+  .mach-sys .caption { margin: 0; color: var(--sys-soft); font-size: 12px; }
+  @keyframes mach-sys-go { from { left: 0; } to { left: calc(100% - 12px); } }
+  @media (prefers-reduced-motion: reduce) { .mach-sys .dot { animation: none; } }
+  .mach-sys .toast { position: fixed; bottom: 18px; left: 50%; translate: -50% 0; padding: 8px 14px; border-radius: 8px; background: var(--sys-ink); color: #fff; font-size: 13px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .mach-sys .toast.on { opacity: 1; }
+  .mach-sys .empty { color: var(--sys-soft); }
+  @media (max-width: 720px) {
+    .mach-sys { grid-template-columns: 1fr; }
+    .mach-sys aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--sys-hair); }
+  }
+</style>
+</head>
+<body style="margin:0">
+<div class="mach-sys">
+  <aside>
+    <h1></h1>
+    <p class="from"></p>
+    <nav aria-label="Sections"></nav>
+  </aside>
+  <main>
+    <p class="intro" hidden></p>
+    <div class="sections"><p class="empty">Reading tokens…</p></div>
+  </main>
+  <p class="toast" role="status"></p>
+</div>
+<script type="module">
+const doc = document.documentElement;
+const root = document.querySelector('.mach-sys');
+const $ = (sel) => root.querySelector(sel);
+const el = (tag, attrs = {}, kids = []) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === false) continue;
+    if (k === 'text') node.textContent = v;
+    else if (k === 'style') node.style.cssText = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...kids.filter(Boolean));
+  return node;
+};
+
+// Comments inside a block start a section when a blank line or the block's
+// opening brace comes before them; a comment on a token's line, or right
+// above it, is that token's note. Comments outside any block are the intro.
+const parse = (css) => {
+  const intro = [];
+  const sections = [];
+  const seen = new Set();
+  let current = null;
+  let pendingNote = '';
+  let depth = 0;
+  let last = 0;
+  let lastToken = null;
+  const items = /\/\*([\s\S]*?)\*\/|(--[\w-]+)\s*:\s*([^;}]+)/g;
+  for (const m of css.matchAll(items)) {
+    const gap = css.slice(last, m.index);
+    depth += (gap.match(/{/g) ?? []).length - (gap.match(/}/g) ?? []).length;
+    const opened = /{\s*$/.test(gap);
+    const blank = /\n[ \t]*\n/.test(gap);
+    last = m.index + m[0].length;
+    if (m[1] !== undefined) {
+      const words = m[1].replace(/^\s*\*?\s*/gm, '').trim();
+      if (!words) continue;
+      if (depth <= 0) intro.push(words);
+      else if (lastToken && !gap.includes('\n') && !opened) lastToken.note = [lastToken.note, words].filter(Boolean).join(' ');
+      else if (blank || opened) {
+        const [title, ...rest] = words.split(/\n|(?<=[.:])\s/);
+        current = { title: title.replace(/[.:]$/, ''), note: rest.join(' ').trim(), tokens: [] };
+        sections.push(current);
+        pendingNote = '';
+      } else pendingNote = [pendingNote, words].filter(Boolean).join(' ');
+      continue;
+    }
+    if (seen.has(m[2])) continue;
+    seen.add(m[2]);
+    if (!current) {
+      current = { title: '', note: '', tokens: [] };
+      sections.push(current);
+    }
+    lastToken = { name: m[2], value: m[3].trim(), note: pendingNote };
+    pendingNote = '';
+    current.tokens.push(lastToken);
+  }
+  return { intro: intro.join('\n\n'), sections: sections.filter((s) => s.tokens.length) };
+};
+
+const probe = el('div', { style: 'position:absolute;visibility:hidden;pointer-events:none' });
+document.body.append(probe);
+const computed = (prop, value) => {
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+  probe.style.setProperty(prop, value);
+  return getComputedStyle(probe).getPropertyValue(prop);
+};
+const resolved = (name) => getComputedStyle(doc).getPropertyValue(name).trim();
+
+const kindOf = ({ name, value }) => {
+  const v = resolved(name) || value;
+  const n = name.toLowerCase();
+  if (/^url\(/.test(v)) return 'image';
+  if (/cubic-bezier|steps\(|linear\(|^ease(-in|-out|-in-out)?$|^linear$/.test(v)) return 'easing';
+  if (/^-?[\d.]+m?s$/.test(v)) return 'duration';
+  if (/shadow/.test(n) || (/\d+px/.test(v) && /rgba?\(|#|oklch|hsl/.test(v) && v.split(/\s+/).length > 2)) return 'shadow';
+  if (CSS.supports('color', v) && !/^-?[\d.]/.test(v)) return 'colour';
+  if (/font|family|face|^--(sans|serif|mono|display)$/.test(n) && !CSS.supports('width', v)) return 'family';
+  if ((/weight|^--w-|^--fw/.test(n) || /^[1-9]00$/.test(v)) && /^\d{3}$/.test(v)) return 'weight';
+  if (/leading|line-height|^--lh/.test(n)) return 'leading';
+  if (/tracking|letter|^--ls/.test(n)) return 'tracking';
+  if (CSS.supports('width', v) || CSS.supports('width', `calc(${v})`)) {
+    if (/radius|round|corner/.test(n)) return 'radius';
+    if (/line|border|stroke|hair|rule|outline/.test(n)) return 'line';
+    if (/size|text|type|font|^--t-|^--fs|title|heading|body|caption|label|display|hero|lead/.test(n)) return 'size';
+    return 'length';
+  }
+  return 'other';
+};
+
+const kindTitles = { colour: 'Colour', family: 'Type', size: 'Type', weight: 'Type', leading: 'Type', tracking: 'Type', length: 'Space and size', radius: 'Shape', line: 'Shape', shadow: 'Shape', duration: 'Motion', easing: 'Motion', image: 'Images', other: 'Other' };
+
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const rgbOf = (name) => {
+  const m = computed('color', `var(${name})`).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+  return m ? m.slice(1, 4).map(Number) : null;
+};
+const ratio = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+
+const sample = doc.dataset.title && !doc.dataset.title.startsWith('__') ? doc.dataset.title : 'The quick brown fox';
+const longest = (tokens) => Math.max(1, ...tokens.filter((t) => t.kind === 'duration').map((t) => (/ms$/.test(t.res) ? parseFloat(t.res) : parseFloat(t.res) * 1000)));
+const bezier = (v) => {
+  const named = { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+  const m = v.match(/cubic-bezier\(([^)]*)\)/);
+  return m ? m[1].split(',').map(Number) : named[v] ?? null;
+};
+const svg = (tag, attrs) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+};
+
+const specimen = (t, ctx) => {
+  const ref = `var(${t.name})`;
+  switch (t.kind) {
+    case 'colour': {
+      const own = rgbOf(t.name);
+      const chips = own ? ctx.bases.filter((b) => b.name !== t.name).map((b) => {
+        const r = ratio(own, b.rgb);
+        return el('span', { class: `chip${r < 4.5 ? ' fail' : ''}`, style: r >= 4.5 ? `background:var(${b.name});color:${ref}` : '', text: `${b.name.slice(2)} ${r.toFixed(1)}${r >= 4.5 ? ' AA' : ' fails'}` });
+      }) : [];
+      const light = own && luminance(own) > 0.4;
+      return el('div', { class: 'spec swatch', style: `background:${ref};color:${light ? '#111' : '#fff'}` }, [el('div', { class: 'chips' }, chips)]);
+    }
+    case 'family':
+      return el('div', { class: 'spec' }, [el('span', { class: 'text', style: `font-family:${ref};font-size:28px`, text: `Aa ${sample}` })]);
+    case 'size': {
+      // Big sizes wear the system's heading style, small ones its body style,
+      // so a size reads the way the site sets it.
+      const big = parseFloat(computed('font-size', ref)) >= 28;
+      const pair = big ? ctx.type.display : ctx.type.text;
+      const css = [`font-size:${ref}`, ...pair.map(([prop, tok]) => `${prop}:var(${tok})`)].join(';');
+      return el('div', { class: 'spec type' }, [
+        el('span', { class: 'text', style: big ? css : `${css};max-width:60ch`, text: big ? sample : `${sample}. ${sample}.` }),
+        pair.length ? el('p', { class: 'caption', text: `Shown with ${pair.map(([, tok]) => tok).join(', ')}` }) : null,
+      ]);
+    }
+    case 'weight':
+      return el('div', { class: 'spec' }, [el('span', { class: 'text', style: `font-weight:${ref};font-size:24px`, text: sample })]);
+    case 'leading':
+      return el('div', { class: 'spec' }, [el('p', { class: 'text', style: `line-height:${ref};margin:0;max-width:32ch`, text: `${sample}. ${sample}. ${sample}.` })]);
+    case 'tracking':
+      return el('div', { class: 'spec' }, [el('span', { class: 'text', style: `letter-spacing:${ref};font-size:22px`, text: sample })]);
+    case 'radius':
+      return el('div', { class: 'spec' }, [el('div', { class: 'box', style: `border-radius:${ref}` })]);
+    case 'line':
+      return el('div', { class: 'spec' }, [el('div', { class: 'rule', style: `height:${ref}` })]);
+    case 'shadow':
+      return el('div', { class: 'spec' }, [el('div', { class: 'shadowed', style: `box-shadow:${ref}` })]);
+    case 'length':
+      return el('div', { class: 'spec' }, [el('div', { class: 'bar', style: `width:${ref}` })]);
+    case 'image':
+      return el('div', { class: 'spec', style: `background:${ref};min-height:96px` });
+    case 'duration':
+      return el('div', { class: 'spec motion', style: `--d:${ref};--e:ease-in-out` }, [
+        el('div', { class: 'track' }, [el('span', { class: 'dot' })]),
+        el('p', { class: 'caption', text: `One pass takes ${t.res}.` }),
+      ]);
+    case 'easing': {
+      const p = bezier(t.res);
+      const curve = svg('svg', { class: 'curve', viewBox: '0 -0.3 1 1.3', 'aria-hidden': 'true' });
+      curve.append(svg('line', { x1: 0, y1: 1, x2: 1, y2: 0 }));
+      if (p) curve.append(svg('path', { d: `M0 1 C${p[0]} ${1 - p[1]} ${p[2]} ${1 - p[3]} 1 0` }));
+      const time = ctx.dur ? `var(${ctx.dur})` : '1s';
+      return el('div', { class: 'spec motion', style: `--d:${time}` }, [
+        el('div', { class: 'plot' }, [el('span', { class: 'axis y', text: 'progress' }), curve, el('span', { class: 'axis x', text: 'time →' })]),
+        el('div', { class: 'lane' }, [el('span', { text: 'steady' }), el('div', { class: 'track', style: '--e:linear' }, [el('span', { class: 'dot plain' })])]),
+        el('div', { class: 'lane' }, [el('span', { text: t.name }), el('div', { class: 'track', style: `--e:${ref}` }, [el('span', { class: 'dot' })])]),
+        el('p', { class: 'caption', text: 'The curve is how far along the move is over time. Steep means fast.' }),
+      ]);
+    }
+    default:
+      return null;
+  }
+};
+
+// The heading style is the heaviest weight with the tightest tracking and
+// leading; the body style is the lightest weight with the loosest leading.
+const typePairs = (tokens) => {
+  const num = (t) => parseFloat(t.res);
+  const pick = (kind, fn) => {
+    const list = tokens.filter((t) => t.kind === kind && !Number.isNaN(num(t))).sort((a, b) => num(a) - num(b));
+    return list.length ? fn(list).name : null;
+  };
+  const display = [['font-weight', pick('weight', (l) => l.at(-1))], ['letter-spacing', pick('tracking', (l) => l[0])], ['line-height', pick('leading', (l) => l[0])]];
+  const text = [['font-weight', pick('weight', (l) => l[0])], ['line-height', pick('leading', (l) => l.at(-1))]];
+  const keep = (pairs) => pairs.filter(([, tok]) => tok);
+  return { display: keep(display), text: keep(text) };
+};
+
+const toast = (words) => {
+  const box = $('.toast');
+  box.textContent = words;
+  box.classList.add('on');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => box.classList.remove('on'), 1600);
+};
+const copy = async (text) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied ${text}`);
+  } catch {
+    toast(`Press Cmd+C to copy ${text}`);
+  }
+};
+
+const card = (t, ctx) => {
+  const wide = ['size', 'family', 'leading'].includes(t.kind);
+  const meta = el('div', { class: 'meta' }, [
+    el('button', { type: 'button', 'data-copy': `var(${t.name})`, text: t.name }),
+    el('span', { text: t.value }),
+    t.res && t.res !== t.value ? el('small', { text: `= ${t.res}` }) : null,
+    t.note ? el('em', { text: t.note }) : null,
+  ]);
+  return el('li', { id: t.name.slice(2), class: wide ? 'wide' : undefined }, [specimen(t, ctx), meta]);
+};
+
+const render = (css) => {
+  const { intro, sections: parsed } = parse(css);
+  const tokens = parsed.flatMap((s) => s.tokens);
+  for (const t of tokens) {
+    t.res = resolved(t.name) || t.value;
+    t.kind = kindOf(t);
+  }
+  // No section comments: group by kind, in a fixed order.
+  const titled = parsed.some((s) => s.title);
+  const sections = titled ? parsed.map((s) => ({ ...s, title: s.title || 'Tokens' })) : [...new Set(Object.values(kindTitles))]
+    .map((title) => ({ title, note: '', tokens: tokens.filter((t) => kindTitles[t.kind] === title) }))
+    .filter((s) => s.tokens.length);
+  // Contrast is checked against the darkest and lightest colours of the
+  // token's own section, so a dark-theme section pairs with itself.
+  const basesOf = (list) => {
+    const colours = list.filter((t) => t.kind === 'colour').map((t) => ({ name: t.name, rgb: rgbOf(t.name) })).filter((c) => c.rgb);
+    const byLum = colours.sort((a, b) => luminance(a.rgb) - luminance(b.rgb));
+    return byLum.length > 1 ? [byLum[0], byLum.at(-1)] : [];
+  };
+  // Type samples use the system's first font, so sizes read as they will.
+  const family = tokens.find((t) => t.kind === 'family');
+  root.style.setProperty('--sys-sample', family ? `var(${family.name})` : 'inherit');
+  // Easing demos run at the system's first duration, so they move at real speed.
+  const ctx = { longest: longest(tokens), dur: tokens.find((t) => t.kind === 'duration')?.name, type: typePairs(tokens) };
+
+  $('h1').textContent = 'Design system';
+  const logo = doc.dataset.logo;
+  if (logo && !logo.startsWith('__') && !$('.logo')) {
+    $('aside').prepend(el('img', { class: 'logo', src: logo, alt: doc.dataset.title.startsWith('__') ? '' : doc.dataset.title }));
+  }
+  const source = doc.dataset.source;
+  $('.from').textContent = `${tokens.length} tokens${source && !source.startsWith('__') ? ` · from ${source}` : ''}`;
+  if (intro) {
+    $('.intro').textContent = intro;
+    $('.intro').hidden = false;
+  }
+  const nav = $('nav');
+  const holder = $('.sections');
+  nav.replaceChildren();
+  holder.replaceChildren();
+  if (!tokens.length) holder.append(el('p', { class: 'empty', text: 'No custom properties found in the tokens file.' }));
+  sections.forEach((s, i) => {
+    const id = `section-${i + 1}`;
+    nav.append(el('a', { href: `#${id}` }, [el('b', { text: s.title, style: 'font-weight:500' }), el('span', { text: String(s.tokens.length) })]));
+    holder.append(el('section', { id }, [
+      el('header', {}, [el('h2', { text: s.title }), s.note ? el('p', { text: s.note }) : null]),
+      el('ul', {}, s.tokens.map((t) => card(t, { ...ctx, bases: basesOf(s.tokens) }))),
+    ]));
+  });
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+};
+
+root.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-copy]');
+  if (button) copy(button.dataset.copy);
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') parent.postMessage({ mock: 'leave' }, '*');
+});
+
+try {
+  const res = await fetch(doc.dataset.tokens, { cache: 'no-store' });
+  if (!res.ok) throw new Error(res.status);
+  render(await res.text());
+} catch {
+  $('.sections').replaceChildren(el('p', { class: 'empty', text: `Could not read ${doc.dataset.tokens}.` }));
+}
+</script>
+</body>
+</html>

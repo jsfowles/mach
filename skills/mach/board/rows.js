@@ -91,6 +91,7 @@ const spot = (reviewOrigin, at) => `${reviewOrigin ?? ''}${here}?at=${at}#${at}`
 
 const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) => {
   row.hidden = !shown;
+  row.dataset.kind = o.kind ?? '';
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
   put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
