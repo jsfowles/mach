@@ -1,58 +1,10 @@
 import type Lenis from "lenis";
-import { decodeLabel, many, one } from "./dom";
+import { arrival, decodeLabel, many, one } from "./dom";
 import { initCarousel } from "./carousel";
 import { initComparison } from "./comparison";
+import { lift, motion, play, typeset } from "./motion";
+import { initReveal } from "./reveal";
 
-const motion = matchMedia("(prefers-reduced-motion: no-preference)");
-
-const play = (
-  el: Element,
-  keys: Keyframe[],
-  duration = 540,
-  delay = 0,
-  easing = "cubic-bezier(.18,.84,.23,1)",
-) => {
-  el.getAnimations()
-    .filter((a) => a.id === "mach")
-    .forEach((a) => a.cancel());
-  if (motion.matches)
-    el.animate(keys, {
-      id: "mach",
-      duration,
-      delay,
-      easing,
-      fill: "backwards",
-    });
-};
-motion.addEventListener("change", () =>
-  document
-    .getAnimations()
-    .filter((a) => a.id === "mach")
-    .forEach((a) => a.cancel()),
-);
-const lift = (el: Element, delay = 0) =>
-  play(
-    el,
-    [
-      { translate: "0 16px", opacity: 0.18 },
-      { translate: "0 0", opacity: 1 },
-    ],
-    260,
-    delay,
-  );
-const typeset = (el: Element, i = 0) =>
-  play(
-    el,
-    [
-      {
-        clipPath: "inset(-15% 0 98% -10%)",
-        transform: "translateY(65%) skewY(5deg)",
-      },
-      { clipPath: "inset(-15% -10% -25% -10%)", transform: "none" },
-    ],
-    340,
-    i * 32,
-  );
 const wheel = matchMedia("(hover: hover) and (pointer: fine)");
 let lenis: Lenis | undefined;
 const smooth = async () => {
@@ -75,6 +27,7 @@ void smooth();
 
 initCarousel(motion);
 initComparison();
+initReveal();
 
 many(".install").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -100,8 +53,9 @@ many(".install").forEach((button) => {
 });
 
 many("nav a").forEach((a, i) => lift(a, i * 20));
-many("h1 span").forEach(typeset);
+many("h1 span").forEach((el, i) => typeset(el, i));
 lift(one(".intro p"), 65);
 lift(one(".intro .install"), 90);
 
-many(".intro small, .bar > span").forEach(decodeLabel);
+many(".intro small, .bar > span").forEach((el) => decodeLabel(el));
+many(".system small").forEach((el) => decodeLabel(el, arrival));

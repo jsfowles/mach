@@ -6,15 +6,21 @@ export const many = (s: string) => [
   ...document.querySelectorAll<HTMLElement>(s),
 ];
 
-export const decodeLabel = (el: HTMLElement) => {
+// Pieces come in this far up the window, where the reader is looking.
+export const arrival = "0px 0px -18%";
+
+export const decodeLabel = (el: HTMLElement, margin = "0px") => {
   let run: Decoder | undefined;
   document.fonts.ready.then(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      run = decoder(el, { ...DEFAULTS, stagger: 0.65 }, { graze: true });
-      run.decode();
-    });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        run = decoder(el, { ...DEFAULTS, stagger: 0.65 }, { graze: true });
+        run.decode();
+      },
+      { rootMargin: margin },
+    );
     observer.observe(el);
   });
 

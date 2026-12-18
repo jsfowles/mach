@@ -295,6 +295,10 @@ footer img {
   .flip.live .card > .revision {
     transform: rotateY(180deg);
   }
+  .flip.live [data-face="front"] > .revision,
+  .flip.live [data-face="back"] > .front {
+    visibility: hidden;
+  }
   .flip .front {
     position: absolute;
     inset: 0;

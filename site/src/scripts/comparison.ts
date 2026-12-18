@@ -1,4 +1,4 @@
-import { decodeLabel, many, one } from "./dom";
+import { arrival, decodeLabel, many, one } from "./dom";
 
 const copyPoster = (source: HTMLElement, id: string) => {
   const poster = source.cloneNode(true) as HTMLElement;
@@ -55,7 +55,10 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
       `translate3d(0, ${-lift}px, ${0.14 * arc * height}px) ` +
       `rotateX(${9 * arc - lean.y * 12.6}deg) rotateY(${turn}deg) rotateZ(${-2.9 * arc}deg)`;
     // Shade the card as it turns away, and keep true color at rest.
-    const facing = Math.abs(Math.cos((turn * Math.PI) / 180));
+    const face = Math.cos((turn * Math.PI) / 180);
+    const facing = Math.abs(face);
+    // WebKit can show the far side through, so only the near one is drawn.
+    card.dataset.face = face > 0 ? "front" : "back";
     card.style.setProperty("--dim", (0.28 * (1 - facing)).toFixed(3));
     // The label turns over with the card, when the card is edge-on.
     const next = Math.round(turns + e) % 2;
@@ -132,7 +135,9 @@ const flips = matchMedia(
 
 export const initComparison = () => {
   const compare = one(".compare");
-  decodeLabel(one("small", compare));
-  many(".first figcaption, .flip [data-round]").forEach(decodeLabel);
+  decodeLabel(one("small", compare), arrival);
+  many(".first figcaption, .flip [data-round]").forEach((el) =>
+    decodeLabel(el, arrival),
+  );
   initFlip(flips, one(".flip", compare));
 };
