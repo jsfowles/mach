@@ -2,6 +2,7 @@
 import { version } from "../../../package.json";
 import logo from "../../../skills/mach/board/mach.svg?url";
 import mark from "../../../skills/mach/board/mark.svg?url";
+import icon from "../../../skills/mach/board/icon.svg?url";
 import { posters } from "../scripts/posters";
 import Poster from "../components/Poster.astro";
 import Install from "../components/Install.astro";
@@ -9,7 +10,7 @@ import "lenis/dist/lenis.css";
 import "../styles/base.scss";
 
 // The published board this site was designed on, opened at its System row.
-const board = "https://mach.jsfowles.com/b/mach-site-87be418715/#S/1";
+const board = "https://mach.jsfowles.com/b/mach-site-87be418715/?at=S/1#S/1";
 const chips = [
   ["page", "--bg", true],
   ["tile", "--tile", true],
@@ -23,6 +24,16 @@ const counts = [
   ["36", "7", "Font sizes"],
   ["44", "9", "Gaps"],
 ];
+// What handoff.md holds, in the order the file lists it.
+const handoff = [
+  ["Source", "The mock file and the sizes it was drawn at"],
+  ["Scope", "One screen or the whole site, in your words"],
+  ["Decisions", "Notes and comments from every round"],
+  ["Parts", "The components marked in the mock"],
+  ["Before editing", "Stack, component map and what the mock leaves out"],
+  ["Rules", "Your code rules, or Mach’s defaults"],
+  ["Values", "Approved tokens, or the ones Mach measured"],
+];
 ---
 
 <!doctype html>
@@ -35,7 +46,7 @@ const counts = [
       name="description"
       content="Explore UI ideas with your coding agent. Compare interactive mockups side by side on one canvas and leave comments for the next round."
     />
-    <link rel="icon" href={mark} />
+    <link rel="icon" href={icon} type="image/svg+xml" />
 
     <script>
       import "../scripts/site";
@@ -46,6 +57,9 @@ const counts = [
       <a href="#top" id="top">
         <img alt="Mach" src={logo} />
         <span>v{version}</span>
+      </a>
+      <a href={board} target="_blank">
+        See results ↗
       </a>
       <a target="_blank" href="https://github.com/jsfowles/mach">
         GitHub ↗
@@ -167,7 +181,7 @@ const counts = [
             to review.
           </p>
           <a href={board} target="_blank">
-            See this site’s design system ↗
+            See results ↗
           </a>
         </div>
         <figure class="sheet">
@@ -234,6 +248,65 @@ const counts = [
             <p>
               Comment for another round. Press Keep to approve. Your project
               code stays as it is until you ask.
+            </p>
+          </li>
+        </ol>
+      </section>
+      <section class="system" id="handoff">
+        <div class="pitch">
+          <small>Handoff</small>
+          <h2>Hand the keeper to your agent.</h2>
+          <p>
+            Ready to build? Mach writes one file for the agent that builds it.
+            It holds what you picked, what you said, and what to settle before
+            the first edit.
+          </p>
+        </div>
+        <figure class="sheet">
+          <figcaption class="label top">
+            <span>handoff.md</span>
+            <span>02 · Round 3</span>
+          </figcaption>
+          <ul class="file">
+            {handoff.map(([name, note]) => (
+              <li>
+                <span>{name}</span>
+                {note}
+              </li>
+            ))}
+          </ul>
+        </figure>
+        <ol class="steps">
+          <li>
+            <small>01 / Ask</small>
+            <h3>Say what to build.</h3>
+            <p>Once you’ve pressed Keep on a round, say:</p>
+            <code class="ask">Build 02 round 3.</code>
+            <p>
+              Add the scope: “Theme the whole site.” A mock of one page says
+              nothing about the rest, so Mach asks if you leave it out.
+            </p>
+          </li>
+          <li>
+            <small>02 / Settle</small>
+            <h3>Agree before the first edit.</h3>
+            <p>
+              The file asks your agent for three lists: how the project is
+              styled today, which part becomes which component, and what the
+              mock doesn’t show.
+            </p>
+            <p>Then it waits for your yes.</p>
+          </li>
+          <li>
+            <small>03 / Build</small>
+            <h3>Tokens, parts, then pages.</h3>
+            <p>
+              The build follows that order and your code rules. Config, auth
+              and data stay as they are.
+            </p>
+            <p>
+              Before it reports back, your agent compares the result with the
+              mock.
             </p>
           </li>
         </ol>

@@ -466,6 +466,25 @@ footer img {
   color: var(--text-2);
   font-weight: 400;
 }
+.file {
+  margin: 0;
+  padding: 4px 16px;
+  list-style: none;
+}
+.file li {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--seam);
+}
+.file li:last-child {
+  border-bottom: 0;
+}
+.file span {
+  color: var(--text);
+  font-weight: 600;
+}
 .steps {
   grid-column: 1 / -1;
   display: grid;
