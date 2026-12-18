@@ -13,8 +13,10 @@ type Props = {
   location: "stack" | "choice" | "original" | "revision";
 };
 const { index, location, ...attrs } = Astro.props;
-const revision = location === "revision";
 const name = posters[index].name;
+// The carousel leads with the redrawn poster when there is one.
+const revision =
+  location === "revision" || (location === "stack" && name in redrawn);
 const art = ((revision && redrawn[name]) || prints[name]).replaceAll(
   "vinyl-arc",
   "arc-" + location,

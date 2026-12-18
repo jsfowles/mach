@@ -23,29 +23,9 @@
   --print: #102a40;
 }
 
-.poster.p1 {
-  --paper: #521337;
-  --print: #ff8651;
-  --sun: #ffe374;
-}
-.poster.p2 {
-  --paper: #002868;
-  --print: #fffdf0;
-  --gold: #ffd242;
-  --red: #df202d;
-}
 .poster.p0.revision {
   --paper: #f08a2c;
   --print: #3a1440;
-}
-.poster.p1.revision {
-  --paper: #191852;
-  --print: #ffe1b3;
-  --sun: #ff6861;
-}
-.poster.p2.revision {
-  --paper: #fff8df;
-  --print: #002868;
 }
 :global(.artwork) {
   display: block;
