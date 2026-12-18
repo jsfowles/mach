@@ -379,7 +379,7 @@ footer img {
 }
 .chips {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-bottom: 1px solid var(--seam);
 }
 .chips span {
@@ -592,7 +592,7 @@ footer img {
     object-position: left center;
   }
   .chips span {
-    padding: 5px;
+    padding: 5px 2px;
     font-size: 0.625rem;
   }
   .counts p {
