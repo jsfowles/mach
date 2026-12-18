@@ -9,6 +9,7 @@ export default defineConfig({
         allow: [
           ".",
           fileURLToPath(new URL("../skills/mach/board/", import.meta.url)),
+          fileURLToPath(new URL("../docs/", import.meta.url)),
         ],
       },
     },

@@ -74,7 +74,7 @@ motion.addEventListener("change", smooth);
 void smooth();
 
 initCarousel(motion);
-initComparison(motion);
+initComparison();
 
 many(".install").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -104,4 +104,4 @@ many("h1 span").forEach(typeset);
 lift(one(".intro p"), 65);
 lift(one(".intro .install"), 90);
 
-many(".intro small, .end small, .bar > span").forEach(decodeLabel);
+many(".intro small, .bar > span").forEach(decodeLabel);

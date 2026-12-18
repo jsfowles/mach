@@ -2,7 +2,8 @@ export const posters = (
   [
     {
       name: "Vinyl",
-      request: "Keep the rainbow. Can we try a purple record on peach paper?",
+      request:
+        "Keep the record and the rainbow. Add a rose and a sunset sky, and make it look like a handbill from ’78.",
     },
     {
       name: "Eye",

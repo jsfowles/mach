@@ -3,15 +3,19 @@ import { posters } from "../scripts/posters";
 import vinyl from "../assets/vinyl.svg?raw";
 import eye from "../assets/eye.svg?raw";
 import signal from "../assets/signal.svg?raw";
+import vinyl78 from "../assets/vinyl-78.svg?raw";
 
 const prints = { Vinyl: vinyl, Eye: eye, Signal: signal };
+// A revision that is redrawn, where the others only change color.
+const redrawn: Record<string, string> = { Vinyl: vinyl78 };
 type Props = {
   index: number;
   location: "stack" | "choice" | "original" | "revision";
 };
 const { index, location, ...attrs } = Astro.props;
 const revision = location === "revision";
-const art = prints[posters[index].name].replaceAll(
+const name = posters[index].name;
+const art = ((revision && redrawn[name]) || prints[name]).replaceAll(
   "vinyl-arc",
   "arc-" + location,
 );

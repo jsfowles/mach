@@ -1,5 +1,7 @@
 ---
+import { Image } from "astro:assets";
 import { version } from "../../../package.json";
+import shot from "../../../docs/listening-room-comment.png";
 import logo from "../../../skills/mach/board/mach.svg?url";
 import mark from "../../../skills/mach/board/mark.svg?url";
 import icon from "../../../skills/mach/board/icon.svg?url";
@@ -24,19 +26,35 @@ const counts = [
   ["36", "7", "Font sizes"],
   ["44", "9", "Gaps"],
 ];
-// Everything you can ask Mach for. A link points at the section that explains it.
+// Everything you can ask Mach for, grouped by when you reach for it.
+// A link points at the section that explains the command.
 const asks = [
-  ["/mach explore", "A few ways to solve one screen, side by side."],
-  ["/mach animate", "The same design with different motion."],
-  ["/mach iterate", "Keep one, pick a winner or revise a round."],
-  ["/mach compare", "Any rounds you name, next to each other."],
-  ["/mach review", "A critique against your brief."],
-  ["/mach system", "Tokens from a round you kept.", "#system"],
-  ["/mach build", "A handoff file, then your project.", "#handoff"],
-  ["/mach share", "A link your reviewer can open."],
-  ["/mach status", "Find a board and what you picked."],
-  ["/mach brand", "Choose the design skill Mach follows."],
-];
+  [
+    "Make options",
+    [
+      ["/mach explore", "Two to four ways to solve one screen."],
+      ["/mach animate", "The same design with different motion."],
+      ["/mach compare", "Any rounds you name, next to each other."],
+      ["/mach review", "A critique against your brief."],
+    ],
+  ],
+  [
+    "Refine and build",
+    [
+      ["/mach iterate", "Keep one, pick a winner or revise a round."],
+      ["/mach system", "Tokens from a round you kept.", "#system"],
+      ["/mach build", "A handoff file, then your project.", "#handoff"],
+    ],
+  ],
+  [
+    "Share and set up",
+    [
+      ["/mach share", "A link your reviewer can open."],
+      ["/mach status", "Find a board and what you picked."],
+      ["/mach brand", "Choose the design skill Mach follows."],
+    ],
+  ],
+] as const;
 // What handoff.md holds, in the order the file lists it.
 const handoff = [
   ["Source", "The mock file and the sizes it was drawn at"],
@@ -97,7 +115,8 @@ const handoff = [
             <Install id="install" />
             <p class="requirements">
               Run this in your project folder and pick your agent. You’ll need
-              Node.js 22+ and Git.
+              Node.js 22+ and Git. Works with Claude Code and Codex. Boards
+              run on your machine.
             </p>
           </div>
         </div>
@@ -126,10 +145,7 @@ const handoff = [
         </div>
       </section>
       <section class="demo dots" id="demo">
-        <div>
-          <small>Red Rocks</small>
-          <h2>One show, three posters.</h2>
-        </div>
+        <h2>One show, three posters.</h2>
         <p>
           As a Deadhead, I think these posters suck. They for sure feel AI
           generated, and that’s fine. I didn’t build Mach to one-shot
@@ -137,6 +153,19 @@ const handoff = [
           developers can get ideas on screen fast and think through UI and UX
           problems. It doesn’t take the place of a real designer.
         </p>
+        <figure>
+          <Image
+            src={shot}
+            widths={[720, 1400, shot.width]}
+            sizes="(max-width: 800px) 180vw, 92vw"
+            alt="A Mach board in the browser. Round 2 of an event page is marked Kept and shown at phone, tablet and desktop sizes, with a comment box open beside it."
+          />
+          <figcaption>
+            This is the board, from the example that ships with Mach. Each ask
+            is a round. Press Keep on the rounds you like, Cut the rest, and
+            comment to ask for the next one. Every round stays in its history.
+          </figcaption>
+        </figure>
       </section>
       <section class="compare" id="palette">
         <div class="request">
@@ -229,7 +258,7 @@ const handoff = [
         <figure class="sheet">
           <figcaption class="label top">
             <span>handoff.md</span>
-            <span>02 · Round 3</span>
+            <span>Round 3 · Kept</span>
           </figcaption>
           <ul class="file">
             {handoff.map(([name, note]) => (
@@ -243,25 +272,31 @@ const handoff = [
       </section>
       <section class="asks" id="asks">
         <h2>Commands</h2>
-        <ul>
-          {asks.map(([command, does, more]) => (
-            <li>
-              <code>{more ? <a href={more}>{command}</a> : command}</code>
-              {does}
-            </li>
+        <p>Use the command or say it in plain words.</p>
+        <div class="groups">
+          {asks.map(([group, list]) => (
+            <div>
+              <h3>{group}</h3>
+              <ul>
+                {list.map(([command, does, more]) => (
+                  <li>
+                    <code>{more ? <a href={more}>{command}</a> : command}</code>
+                    {does}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       </section>
       <section class="end">
+        <h2>Start with the example.</h2>
         <div>
-          <small>Version history</small>
-          <h2>Compare every round.</h2>
-        </div>
-        <div>
-          <p>
-            Every round stays on the board. Go back to any version on desktop or
-            phone. Add tablet when you need it.
-          </p>
+          <Install />
+          <p>Then open a new chat with your agent and say:</p>
+          <blockquote>
+            “Use Mach to start the example board and send me the link.”
+          </blockquote>
           <a
             href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"
             target="_blank"

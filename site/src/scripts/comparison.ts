@@ -125,9 +125,14 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
   return refresh;
 };
 
-export const initComparison = (motion: MediaQueryList) => {
+// Matches the flip rules in index.scss.
+const flips = matchMedia(
+  "(prefers-reduced-motion: no-preference) and (max-width: 960px)",
+);
+
+export const initComparison = () => {
   const compare = one(".compare");
   decodeLabel(one("small", compare));
   many(".first figcaption, .flip [data-round]").forEach(decodeLabel);
-  initFlip(motion, one(".flip", compare));
+  initFlip(flips, one(".flip", compare));
 };
