@@ -24,6 +24,19 @@ const counts = [
   ["36", "7", "Font sizes"],
   ["44", "9", "Gaps"],
 ];
+// Everything you can ask Mach for. A link points at the section that explains it.
+const asks = [
+  ["/mach explore", "A few ways to solve one screen, side by side."],
+  ["/mach animate", "The same design with different motion."],
+  ["/mach iterate", "Keep one, pick a winner or revise a round."],
+  ["/mach compare", "Any rounds you name, next to each other."],
+  ["/mach review", "A critique against your brief."],
+  ["/mach system", "Tokens from a round you kept.", "#system"],
+  ["/mach build", "A handoff file, then your project.", "#handoff"],
+  ["/mach share", "A link your reviewer can open."],
+  ["/mach status", "Find a board and what you picked."],
+  ["/mach brand", "Choose the design skill Mach follows."],
+];
 // What handoff.md holds, in the order the file lists it.
 const handoff = [
   ["Source", "The mock file and the sizes it was drawn at"],
@@ -113,11 +126,10 @@ const handoff = [
         </div>
       </section>
       <section class="demo dots" id="demo">
-        <div class="bar">
-          <span class="label">On the board</span>
-          <span>Red Rocks / Round 01</span>
+        <div>
+          <small>Red Rocks</small>
+          <h2>One show, three posters.</h2>
         </div>
-        <h2>One show, three posters.</h2>
         <p>
           As a Deadhead, I think these posters suck. They for sure feel AI
           generated, and that’s fine. I didn’t build Mach to one-shot
@@ -125,24 +137,6 @@ const handoff = [
           developers can get ideas on screen fast and think through UI and UX
           problems. It doesn’t take the place of a real designer.
         </p>
-        <div class="choices">
-          {posters.map(({ name, label }, index) => (
-            <figure>
-              <Poster index={index} location="choice" />
-              <figcaption>
-                <span>{label}</span>
-                <button
-                  aria-label={`Keep ${name}`}
-                  class="keep"
-                  aria-pressed="false"
-                >
-                  + Keep
-                </button>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-        <output aria-live="polite">Use Keep to mark your favorites.</output>
       </section>
       <section class="compare" id="palette">
         <div class="request">
@@ -175,10 +169,11 @@ const handoff = [
           <small>Design system</small>
           <h2>Turn the keeper into a system.</h2>
           <p>
-            Kept a mock you like? Ask for <code>$mach system</code>. Mach
-            measures every colour, size and gap the mock uses. Your agent
-            tightens them into tokens and adds a System row to the board for you
-            to review.
+            Ask for <code>/mach system</code> on a round you kept. Mach
+            measures the colours, sizes and gaps it uses, and your agent
+            tightens them into tokens. They land on the board as a System row.
+            Press Keep to approve. Your project code stays as it is until you
+            ask.
           </p>
           <a href={board} target="_blank">
             See results ↗
@@ -218,48 +213,17 @@ const handoff = [
             ))}
           </div>
         </figure>
-        <ol class="steps">
-          <li>
-            <small>01 / Ask</small>
-            <h3>Ask your agent.</h3>
-            <p>Once you’ve pressed Keep on a round, say:</p>
-            <code class="ask">$mach system</code>
-            <p>Or in plain words: “Make a design system from 01 round 2.”</p>
-          </li>
-          <li>
-            <small>02 / Audit</small>
-            <h3>Measure, then tighten.</h3>
-            <p>
-              Mach counts every colour, font size, gap and timing the round uses
-              and flags near duplicates.
-            </p>
-            <p>
-              Your agent turns them into a short set of tokens, each with a note
-              on what it replaced.
-            </p>
-          </li>
-          <li>
-            <small>03 / Review</small>
-            <h3>Keep it like a mock.</h3>
-            <p>
-              A System row lands at the top of the board, with swatches,
-              contrast checks, type and motion you can watch.
-            </p>
-            <p>
-              Comment for another round. Press Keep to approve. Your project
-              code stays as it is until you ask.
-            </p>
-          </li>
-        </ol>
       </section>
-      <section class="system" id="handoff">
+      <section class="system mirror" id="handoff">
         <div class="pitch">
           <small>Handoff</small>
-          <h2>Hand the keeper to your agent.</h2>
+          <h2>Build from one file.</h2>
           <p>
-            Ready to build? Mach writes one file for the agent that builds it.
-            It holds what you picked, what you said, and what to settle before
-            the first edit.
+            Ask for <code>/mach build</code> on a round you kept, and say how
+            much to build: one screen or the whole site. Mach writes{" "}
+            <code>handoff.md</code> for the agent doing the work. Your agent
+            reads it, tells you how the design fits your project and waits for
+            your yes.
           </p>
         </div>
         <figure class="sheet">
@@ -276,40 +240,17 @@ const handoff = [
             ))}
           </ul>
         </figure>
-        <ol class="steps">
-          <li>
-            <small>01 / Ask</small>
-            <h3>Say what to build.</h3>
-            <p>Once you’ve pressed Keep on a round, say:</p>
-            <code class="ask">Build 02 round 3.</code>
-            <p>
-              Add the scope: “Theme the whole site.” A mock of one page says
-              nothing about the rest, so Mach asks if you leave it out.
-            </p>
-          </li>
-          <li>
-            <small>02 / Settle</small>
-            <h3>Agree before the first edit.</h3>
-            <p>
-              The file asks your agent for three lists: how the project is
-              styled today, which part becomes which component, and what the
-              mock doesn’t show.
-            </p>
-            <p>Then it waits for your yes.</p>
-          </li>
-          <li>
-            <small>03 / Build</small>
-            <h3>Tokens, parts, then pages.</h3>
-            <p>
-              The build follows that order and your code rules. Config, auth
-              and data stay as they are.
-            </p>
-            <p>
-              Before it reports back, your agent compares the result with the
-              mock.
-            </p>
-          </li>
-        </ol>
+      </section>
+      <section class="asks" id="asks">
+        <h2>Commands</h2>
+        <ul>
+          {asks.map(([command, does, more]) => (
+            <li>
+              <code>{more ? <a href={more}>{command}</a> : command}</code>
+              {does}
+            </li>
+          ))}
+        </ul>
       </section>
       <section class="end">
         <div>

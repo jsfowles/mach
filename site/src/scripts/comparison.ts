@@ -1,5 +1,4 @@
 import { decodeLabel, many, one } from "./dom";
-import { posters } from "./posters";
 
 const copyPoster = (source: HTMLElement, id: string) => {
   const poster = source.cloneNode(true) as HTMLElement;
@@ -127,44 +126,8 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
 };
 
 export const initComparison = (motion: MediaQueryList) => {
-  const list = new Intl.ListFormat("en");
-  const output = one(".demo output");
-  const hint = output.textContent.trim();
-  const picks = new Set<number>();
   const compare = one(".compare");
-  const setLabel = decodeLabel(one("small", compare));
+  decodeLabel(one("small", compare));
   many(".first figcaption, .flip [data-round]").forEach(decodeLabel);
-  const originalSlot = one(".first", compare);
-  const card = one(".flip .card", compare);
-  const refreshFlip = initFlip(motion, one(".flip", compare));
-
-  let current = 0;
-  many(".keep").forEach((button, i) =>
-    button.addEventListener("click", () => {
-      const kept = !picks.has(i);
-      button.setAttribute("aria-pressed", String(kept));
-      button.textContent = kept ? "✓ Kept" : "+ Keep";
-      if (kept) picks.add(i);
-      else picks.delete(i);
-      const names = [...picks].map((index) => posters[index].name);
-      output.textContent = picks.size
-        ? `You kept ${list.format(names)}.`
-        : hint;
-
-      const next = [...picks].at(-1) ?? 0;
-      if (next === current) return;
-      current = next;
-      const { name, request } = posters[current];
-      setLabel(`Example comment on ${name}`);
-      one("blockquote", compare).textContent = "“" + request + "”";
-      const source = one(".choices .p" + current);
-      const revised = copyPoster(source, "revisionArc");
-      revised.classList.add("revision");
-      one(".poster", originalSlot).replaceWith(
-        copyPoster(source, "originalArc"),
-      );
-      one(".revision", card).replaceWith(revised);
-      refreshFlip();
-    }),
-  );
+  initFlip(motion, one(".flip", compare));
 };

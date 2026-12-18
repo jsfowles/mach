@@ -183,66 +183,23 @@ footer img {
 }
 
 .demo {
-  padding: 36px var(--pad) 32px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 32px;
+  padding: 6vw var(--pad);
   --bg: #080808;
   --seam: #2e2e2e;
   --accent: #e07a5f;
   color: white;
   border-block: 1px solid var(--seam);
 }
-.demo .bar {
-  margin-bottom: 32px;
-}
-.demo .label {
+.demo small {
+  margin-bottom: 24px;
   color: var(--accent);
-}
-.demo h2 {
-  margin: 48px 0 20px;
 }
 .demo p {
-  margin-bottom: 36px;
   color: #ccc;
-}
-.choices {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2.4vw;
-  align-items: start;
-}
-.choices figure {
-  background: #101010;
-  border: 1px solid #343434;
-}
-.choices .poster {
-  box-shadow: none;
-}
-.choices figcaption {
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
-  font-size: 0.875rem;
-}
-.choices button {
-  min-height: 44px;
-  padding: 0 8px;
-}
-.choices button[aria-pressed="true"] {
-  color: var(--accent);
-}
-.choices figure:has([aria-pressed="true"]) {
-  outline: 2px solid var(--accent);
-}
-.demo output {
-  display: block;
-  text-align: center;
-  margin-top: 28px;
-  color: #ccc;
-  font-size: 0.9375rem;
-}
-.demo .keep {
-  font-weight: 500;
 }
 
 .compare {
@@ -260,6 +217,7 @@ footer img {
   max-width: 28rem;
 }
 .compare h2,
+.asks h2,
 .system h2 {
   font-size: clamp(2rem, 3.15vw, 3.5rem);
   margin-bottom: 20px;
@@ -361,6 +319,15 @@ footer img {
 }
 .system h2 {
   margin-top: 24px;
+}
+// The second of two sections in a row puts its card on the left.
+@media (min-width: 801px) {
+  .mirror {
+    grid-template-columns: 3fr 2fr;
+  }
+  .mirror .pitch {
+    order: 1;
+  }
 }
 .system code {
   font:
@@ -466,6 +433,32 @@ footer img {
   color: var(--text-2);
   font-weight: 400;
 }
+.asks {
+  padding: clamp(48px, 5vw, 108px) var(--pad);
+  border-top: 1px solid var(--seam);
+}
+.asks ul {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0 32px;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.asks li {
+  padding-block: 16px 20px;
+  border-top: 1px solid var(--seam);
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.asks code {
+  display: block;
+  margin-bottom: 8px;
+  font:
+    500 0.875rem Mono,
+    monospace;
+  color: var(--accent);
+}
 .file {
   margin: 0;
   padding: 4px 16px;
@@ -485,47 +478,6 @@ footer img {
   color: var(--text);
   font-weight: 600;
 }
-.steps {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: 24px 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--seam);
-}
-.steps li {
-  padding: 24px 28px 8px 0;
-  margin-right: 28px;
-  border-right: 1px solid var(--seam);
-}
-.steps li:last-child {
-  margin-right: 0;
-  border-right: 0;
-}
-.steps small {
-  color: var(--accent);
-}
-.steps h3 {
-  margin: 12px 0 10px;
-  font-size: clamp(1.375rem, 1.9vw, 2rem);
-  font-weight: 600;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-}
-.steps p {
-  margin: 0 0 12px;
-  font-size: 1.0625rem;
-  max-width: 34ch;
-}
-.steps .ask {
-  display: block;
-  margin: 4px 0 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--seam);
-  background: var(--bg);
-  font-size: 0.875rem;
-}
 
 @media (max-width: 1000px) {
   .hero {
@@ -544,17 +496,10 @@ footer img {
     max-width: 550px;
     margin: 50px auto;
   }
-  .end {
+  .end,
+  .demo {
     grid-template-columns: 1fr;
     padding-block: 54px;
-  }
-  .choices {
-    gap: 12px;
-  }
-
-  .choices figcaption {
-    padding: 0 9px;
-    font-size: 0.8125rem;
   }
 }
 
@@ -591,41 +536,11 @@ footer img {
 }
 
 @media (max-width: 800px) {
-  .demo h2 {
-    margin: 28px 0;
-  }
-}
-
-@media (max-width: 620px) {
-  .demo .bar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 9px;
-    margin-bottom: 18px;
-  }
-  .choices {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-
-  .demo output {
-    margin-top: 16px;
-  }
-}
-
-@media (max-width: 800px) {
-  .system,
-  .steps {
+  .system {
     grid-template-columns: 1fr;
   }
-  .steps li {
-    margin-right: 0;
-    padding: 22px 0 6px;
-    border-right: 0;
-    border-bottom: 1px solid var(--seam);
-  }
-  .steps li:last-child {
-    border-bottom: 0;
+  .asks ul {
+    grid-template-columns: 1fr 1fr;
   }
   .chips span {
     padding: 5px;
@@ -708,8 +623,7 @@ footer img {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .arrows button,
-  .keep {
+  .arrows button {
     transition:
       background-color 0.16s,
       color 0.16s,

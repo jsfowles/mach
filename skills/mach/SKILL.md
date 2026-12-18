@@ -1,7 +1,7 @@
 ---
 name: mach
 description: Create and compare live HTML mockups, try animations, review a design, or revise saved feedback on a Mach board. Use for mockups and open design choices.
-argument-hint: "[explore | animate | iterate | compare | review | share | status | brand | system] [target]"
+argument-hint: "[explore | animate | iterate | compare | review | share | status | brand | system | build] [target]"
 ---
 
 # Mach 1.0

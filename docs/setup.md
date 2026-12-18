@@ -35,6 +35,8 @@ Project boards live in `.mocks/`. The local index and demo live under `~/.mocks`
 
 ## Update or remove Mach
 
+Mach checks GitHub in the background at most once a day. It announces each new version once and reminds you weekly until you update. Set `MACH_NO_UPDATE_CHECK=1` to skip the check. Mach also skips it when `CI` is set.
+
 For linked installs, update the source checkout. For copied installs, move the old `mach` folder outside the skills directory before reinstalling. The local installer refuses to replace a different copy. Start a fresh chat after changes.
 
 A running hub can still use the previous version. Check `doctor` and `list` first. The `stop` command pauses **all** boards on that hub. Once everyone is done, stop it and use `serve <board-folder>` or `demo` to reopen. See the [board reference](../skills/mach/reference/BOARD.md) for recovery.

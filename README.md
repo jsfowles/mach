@@ -55,21 +55,30 @@ Small edits stay in one spot. Open **+N earlier** to see past versions.
 
 > Use Mach to try two entrance animations for the hero. Let me replay each one.
 
-**Build the one you kept**
-
-> Build 02 round 3. Theme the whole site, not just this page.
-
-Mach writes one `handoff.md` first. It holds the mock, your comments and the scope. It tells your agent to list how the project is styled, which part becomes which component, and what the mock doesn’t show, then wait for your yes.
-
 </details>
+
+## What you can ask
+
+Use the command or say it in plain words.
+
+| Command | What it does |
+| --- | --- |
+| `/mach explore` | Two to four ways to solve one screen, side by side. |
+| `/mach animate` | The same design with different motion. Replay each one. |
+| `/mach iterate` | Keep one, pick a winner or change a round. The original stays. |
+| `/mach compare` | Any rounds you name, next to each other. |
+| `/mach review` | A critique against your brief. Nothing changes. |
+| `/mach system` | A kept round becomes tokens for you to approve. |
+| `/mach build` | A kept round gets a handoff file, then goes into your project. |
+| `/mach share` | A read-only link, or a live one that takes comments. |
+| `/mach status` | Find a board and read its picks and comments. |
+| `/mach brand` | Choose or create the design skill Mach follows. |
 
 ## What Mach is for
 
 Mach is a developer tool. Use it to think through a UI problem and bring options to your designer. It doesn’t replace one.
 
 ## Updating Mach
-
-Mach checks GitHub in the background at most once a day. It announces each new version once and reminds you weekly until you update. Set `MACH_NO_UPDATE_CHECK=1` to skip the check. Mach also skips it when `CI` is set.
 
 Run this in the project where you installed Mach with `npx skills`.
 
