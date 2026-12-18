@@ -21,8 +21,18 @@ node "$M" round "$D" 02 --from 02/1 --src 02-r2.html --note "Shorter headline, p
 - **Tweak** with `--from` as above. The edit takes the original’s place, and its card reads “Round 1 → 3” when round 3 replaces round 1. Refer to it that way to the user. To show both on request, link to the original on the board (here, `#02/1`). That opens it alongside the edit.
 - **Try alternatives** from the same source with `--group "$T"` on each `round`. Give each a distinct approach to the requested change in `--note`. Use this batch’s fresh start time. A later tweak inherits its source's group automatically.
 - **Redesign** with `add`, fresh IDs, a fresh group and `--from 02/1` to retire that source. Carry the brief, brand, approved content and relevant feedback. Leave the old direction visible only on request.
-- **Polish the winner** in the same responsive file. Keep reveals the other size immediately. When refining, give mobile extra attention to wrapping, spacing, navigation, thumb reach and the primary action. Preserve desktop and unrelated behavior. Add tablet only on request.
+- **Polish the winner** in the same responsive file. Mark each reusable part on its outer element with `data-part="PricingCard"`, so a build knows where components start. Keep reveals the other size immediately. When refining, give mobile extra attention to wrapping, spacing, navigation, thumb reach and the primary action. Preserve desktop and unrelated behavior. Add tablet only on request.
 
-Only when asked to build, carry the link, folder and chosen rounds into the project workflow (use implement if installed). Several choices become `?variant=` branches on the real route.
+## Build
+
+Only when asked to build, write the handoff first. Ask what gets built if the request leaves it open: one screen or the whole site, and which routes. A mock of one page says nothing about the rest.
+
+```sh
+node "$M" handoff "$D" 02/3 --scope "Theme the whole site: /dashboard, /reports and /settings. Dark only."
+```
+
+It writes `handoff.md` in the board folder: the source file, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It refuses a round that is not kept. Add `--rules FILE` when the person has their own code rules.
+
+Start the project workflow from that file (use implement if installed). Follow its **Before the first edit** step and wait for a yes. Several choices become `?variant=` branches on the real route.
 
 For motion revisions apply [motion checks](animate.md#motion-checks) to the changed sequence. [Finish the batch](../SKILL.md#finish-a-batch) once for all changed rounds.

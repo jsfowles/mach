@@ -551,6 +551,30 @@ test('newly visible frames start loading during movement and survive a quick ret
   assert.equal(loads, 1);
 });
 
+test('handoff writes one file for a kept round and refuses an open one or a missing scope', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mock handoff '));
+  const dir = join(home, 'board');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, MOCK_HOME: join(home, '.mocks') };
+  const run = (...args) => spawnSync(process.execPath, [join(source, 'board/mock.mjs'), 'handoff', dir, ...args], { env, encoding: 'utf8' });
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '01.html'), '<h1>Hi</h1>');
+    writeFileSync(join(dir, '01-r2.html'), '<style>h1 { color: #a84e35; }</style><section data-part="Hero"><h1>Hi</h1></section><section data-part="Hero"></section><div data-part="PriceCard"></div>');
+    writeFileSync(join(dir, 'rules.md'), '- Styles live in a colocated module file.');
+    writeFileSync(join(dir, 'board.json'), JSON.stringify(board({ ...option('01', 1), rounds: [
+      { src: '01.html', note: 'First pass', said: ['Keep the headline'] },
+      { src: '01-r2.html', note: 'Warmer', from: '01/1', status: 'kept' },
+    ] })));
+    assert.match(run('01/2').stderr, /needs --scope/);
+    assert.match(run('01/1', '--scope', 'One screen').stderr, /not kept/);
+    assert.match(run('01/2', '--scope', 'One screen: /pricing', '--rules', join(dir, 'rules.md')).stdout, /2 marked parts, 2 rounds/);
+    const text = readFileSync(join(dir, 'handoff.md'), 'utf8');
+    for (const want of ['One screen: /pricing', '**01/1** First pass', 'Said: "Keep the headline"', '- Hero\n- PriceCard', 'colocated module file', '`#a84e35`', '01-r2.html']) assert.ok(text.includes(want), want);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('audit measures a round, and sheet adds one System row above the options', () => {
   const home = mkdtempSync(join(tmpdir(), 'mock system '));
   const dir = join(home, 'board');

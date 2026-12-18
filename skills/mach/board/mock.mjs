@@ -51,6 +51,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   brief <dir> "text"            set the brief
   system <dir> FILE             record the board's existing design tokens file
   audit <dir> 01/2              measure a round's colours, sizes, gaps and timings into system/audit.md
+  handoff <dir> 01/2 --scope "what to build" [--rules FILE]   write handoff.md for the agent that builds a kept round
   sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
   add <dir> <id> --name N --axis A --src FILE [--note T] [--from 01/1] [--group ID]
   round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
@@ -105,7 +106,7 @@ const parse = () => {
     doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
-    quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
+    handoff: ['scope', 'rules'], quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
   };
   const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in'].includes(key) ? 'boolean' : 'string' }]));
   try {
@@ -804,6 +805,100 @@ const auditRound = async () => {
   console.log(`Audit: ${join(root, 'system', 'audit.md')}\n${counts || 'No styles found.'}`);
 };
 
+// The file a building agent starts from. It carries the design facts. The
+// project's stack, components and tokens stay that agent's job to find.
+const houseRules = `- The project's own instructions win over every rule here.
+- One component per file, with its styles in a file beside it.
+- Use the styling approach the project already has. Add no second one.
+- Repeated values come from tokens. Values used once are written where they are used.`;
+
+const handoff = async () => {
+  const ref = need(rest[0], 'a kept round such as 01/2');
+  if (!opts.scope) fail('handoff needs --scope. Say what gets built: one screen or the whole site, and which routes. Ask the person when it is unclear.', 2);
+  const board = await readBoard(root);
+  const found = resolveRound(board, ref);
+  if (!found) fail(`No round ${ref}`);
+  const { option, round, index } = found;
+  if (roundStatus(option, index) !== 'kept') fail(`${ref} is not kept. Use keep or choose first.`);
+  const page = localPath(round.src);
+  if (opts.rules && !existsSync(resolve(opts.rules))) fail(`No rules file at ${opts.rules}`);
+  const rules = opts.rules ? readFileSync(resolve(opts.rules), 'utf8').trim() : houseRules;
+
+  // Feedback sits on the round it was given on, so walk back through the sources.
+  const history = [];
+  for (let at = found; at && !history.some((h) => h.round === at.round); at = at.round.from ? resolveRound(board, at.round.from) : null) history.unshift(at);
+  const decisions = history.flatMap((at) => [
+    `- **${at.option.id}/${at.index + 1}** ${at.round.note || '(no note)'}`,
+    ...(at.round.said ?? []).filter((q) => typeof q === 'string').map((q) => `  - Said: ${JSON.stringify(q)}`),
+  ]);
+  if (option.note) decisions.push(`- **${option.id}** ${option.note}`);
+
+  const parts = [...new Set([...readFileSync(join(root, page), 'utf8').matchAll(/\sdata-part="([^"]+)"/g)].map((m) => m[1]))];
+  const sizes = Object.entries(roundSizes(board, option, index)).map(([name, [w, h]]) => `${name} ${w}x${h}`).join(', ');
+  const { audit } = await import('./audit.mjs');
+  const measured = board.system
+    ? [`Approved tokens: \`${join(root, board.system)}\`. Use these names and values.`]
+    : ['No approved tokens yet. These are the values the mock uses.', '', audit(root, round.src, `${option.id} ${option.name}, round ${index + 1}`).markdown.replace(/^#/gm, '###')];
+
+  const lines = [
+    `# Handoff: ${board.title}`,
+    '',
+    `Build **${option.id} ${option.name}, round ${index + 1}**. This file carries the design. You find how it fits the project.`,
+    '',
+    '## Source',
+    '',
+    `- Mock: \`${join(root, page)}\`. Open it. It is the visual truth.`,
+    `- Mocked at: ${sizes}. Anything else is not designed yet.`,
+    `- Brief: ${board.brief || '(none)'}`,
+    '',
+    '## Scope',
+    '',
+    opts.scope,
+    '',
+    '## Decisions',
+    '',
+    ...decisions,
+    '',
+    '## Parts',
+    '',
+    ...(parts.length
+      ? ['Each marked part becomes one component.', '', ...parts.map((p) => `- ${p}`)]
+      : ['No parts are marked with `data-part`. Propose the component list in your plan.']),
+    '',
+    '## Before the first edit',
+    '',
+    'Reply with these three lists, then wait for a yes.',
+    '',
+    '1. **Stack.** What styles the project today, and what this build replaces or leaves alone.',
+    '2. **Map.** Each part above, matched to an existing component or a new file.',
+    '3. **Not covered.** Every screen, state and control in scope that the mock does not show. Ask how to handle each. Never invent one.',
+    '',
+    '## Order',
+    '',
+    '1. Tokens.',
+    '2. Shared parts: tables, forms, menus, loading, empty and error states.',
+    '3. Pages.',
+    '',
+    '## House rules',
+    '',
+    rules,
+    '',
+    '## Off limits',
+    '',
+    'Config, routing, auth, data fetching and dependencies, unless the scope names them.',
+    '',
+    '## Check',
+    '',
+    'Before the first report, put the mock beside the built page at each mocked size. Compare every part. Report what differs.',
+    '',
+    '## Measured values',
+    '',
+    ...measured,
+  ];
+  writeFileSync(join(root, 'handoff.md'), `${lines.join('\n')}\n`);
+  console.log(`Handoff: ${join(root, 'handoff.md')}\n${parts.length} marked part${parts.length === 1 ? '' : 's'}, ${history.length} round${history.length === 1 ? '' : 's'} of decisions.`);
+};
+
 // Copy the system page template for one tokens file and register it as the
 // System row's next round. The first call makes the row, above the options.
 const sheet = async () => {
@@ -863,6 +958,7 @@ const commands = {
   brief: () => change('brief', { text: need(rest[0], 'the brief text') }),
   system: () => change('system', { file: need(rest[0], 'a path inside the board folder') }),
   audit: auditRound,
+  handoff,
   sheet,
   add: () => change('add', { ...revision(), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis') }),
   round: () => change('round', revision()),
@@ -890,4 +986,4 @@ if (command === 'add' || command === 'round') {
   const slot = option?.rounds.at(-1).slot;
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}${slot ? `, shown in place of ${option.id}/${slot} as "Round ${slot} → ${option.rounds.length}"` : ''}`);
 }
-if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit', 'handoff'].includes(command)) console.log('Saved.');

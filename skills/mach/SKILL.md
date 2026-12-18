@@ -17,6 +17,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | New mock or options (default) | [explore](reference/explore.md) |
 | Motion variants | [animate](reference/animate.md) |
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
+| Build a kept round in the project | [iterate](reference/iterate.md#build) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | Check or critique a mock | [review](reference/review.md) |
 | Share, publish a link or stop sharing | [share](reference/share.md) |

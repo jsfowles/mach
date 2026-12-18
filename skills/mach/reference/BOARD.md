@@ -76,6 +76,7 @@ node "$M" keep <dir> 01 --round 2   # also cut, open. With no round, keep marks 
 node "$M" hide <dir> 09        # also show
 node "$M" audit <dir> 01/2                       # writes system/audit.md
 node "$M" sheet <dir> --tokens system/tokens-r1.css --from 01/2
+node "$M" handoff <dir> 01/2 --scope "One screen: /pricing"   # writes handoff.md
 node "$M" summary <dir> [--only 01,05 | --refs 01/2,05/1]
 node "$M" check <dir>
 node "$M" list
@@ -89,6 +90,7 @@ node "$M" forget <dir>
 - `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310, and its home link prints as `All boards:`; other workspaces print their name, such as `All mangomint boards: http://127.0.0.1:4311/`. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
+- `handoff` writes `handoff.md` for the agent that builds a kept round: the source file, scope, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It needs `--scope` and a kept round. `--rules FILE` replaces the default code rules. The file stays local. See [Build](iterate.md#build).
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
 - `list` prints every board, grouped by workspace, with its link and folder.
 - `forget` takes a board off the server's list and leaves its files. `stop` stops every workspace's server, so run it only when the user asks.

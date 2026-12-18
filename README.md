@@ -55,6 +55,12 @@ Small edits stay in one spot. Open **+N earlier** to see past versions.
 
 > Use Mach to try two entrance animations for the hero. Let me replay each one.
 
+**Build the one you kept**
+
+> Build 02 round 3. Theme the whole site, not just this page.
+
+Mach writes one `handoff.md` first. It holds the mock, your comments and the scope. It tells your agent to list how the project is styled, which part becomes which component, and what the mock doesn’t show, then wait for your yes.
+
 </details>
 
 ## What Mach is for
