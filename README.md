@@ -76,7 +76,7 @@ Use the command or say it in plain words.
 
 ## What Mach is for
 
-Mach is a developer tool. Use it to think through a UI problem and bring options to your designer. It doesn’t replace one.
+Mach is for teams working through a UI problem. One person runs it with a coding agent, and anyone can review the board. AI repeats what already exists, so treat each round as a starting point. Your designer still decides what’s good.
 
 ## Updating Mach
 
