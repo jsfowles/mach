@@ -779,15 +779,27 @@ svg {
   container-type: inline-size;
 }
 
-@container (width < 29em) {
+/* Drop order: page and link, then the round it revises, then Comment. Below
+   that the pick moves to its own line, and only a tiny round loses it. */
+@container (width < 34.5em) {
   .head :is(.open, .link) {
     display: none;
   }
 }
 
-@container (width < 18.5em) {
+@container (width < 23em) {
+  .head .was {
+    display: none;
+  }
+}
+
+@container (width < 21em) {
   .world:not([data-shared]) .head .talk {
     display: none;
+  }
+
+  .world:not([data-shared]) .head .seg {
+    margin-left: auto;
   }
 }
 
@@ -795,13 +807,22 @@ svg {
   flex-wrap: wrap;
 }
 
-@container (width < 12em) {
+@container (width < 13em) {
   .head {
     flex-wrap: wrap;
   }
 }
 
+@container (width < 8em) {
+  .head :is(.seg, .back) {
+    display: none;
+  }
+}
+
 .head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 1.08em;
 }
 
@@ -848,6 +869,7 @@ svg {
 
 .seg {
   display: flex;
+  flex: none;
   overflow: hidden;
   border: var(--u, 1px) solid var(--line);
   background: var(--surface);

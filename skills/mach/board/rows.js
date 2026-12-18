@@ -34,7 +34,7 @@ const buildRound = (o, round, i) => {
   const was = round.slot && round.slot !== i + 1 ? round.slot : null;
   return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
     el('header', { class: 'head' }, [
-      el('strong', { text: was ? `Round ${was} → ${i + 1}` : `Round ${i + 1}` }),
+      el('strong', {}, ['Round ', ...(was ? [el('span', { class: 'was', text: `${was} → ` })] : []), String(i + 1)]),
       el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page ↗' }),
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
       talk,
