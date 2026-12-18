@@ -30,12 +30,15 @@ const buildRound = (o, round, i) => {
   const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
   const talk = act('talk', 'talk');
   talk.setAttribute('aria-pressed', 'false');
+  const page = el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page' });
+  // Drawn, because phones turn the ↗ character into an emoji.
+  page.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>');
   // A revision sits in the place of the round it replaced, so name that round too.
   const was = round.slot && round.slot !== i + 1 ? round.slot : null;
   return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
     el('header', { class: 'head' }, [
       el('strong', {}, ['Round ', ...(was ? [el('span', { class: 'was', text: `${was} → ` })] : []), String(i + 1)]),
-      el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page ↗' }),
+      page,
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
       talk,
       el('div', { class: 'seg' }, [act('keep', 'kept'), act('cut', 'cut', 'Cut')]),

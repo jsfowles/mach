@@ -843,6 +843,12 @@ svg {
   text-decoration: none;
 }
 
+.head .open svg {
+  width: 0.72em;
+  height: 0.72em;
+  margin-left: 0.3em;
+}
+
 .head .open:hover,
 .head .link:hover {
   color: var(--ink);
