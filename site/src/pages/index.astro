@@ -7,6 +7,7 @@ import mark from "../../../skills/mach/board/mark.svg?url";
 import icon from "../../../skills/mach/board/icon.svg?url";
 import { posters } from "../scripts/posters";
 import Poster from "../components/Poster.astro";
+import Arrow from "../components/Arrow.astro";
 import Install from "../components/Install.astro";
 import "lenis/dist/lenis.css";
 import "../styles/base.scss";
@@ -90,10 +91,10 @@ const handoff = [
         <span>v{version}</span>
       </a>
       <a href={board} target="_blank">
-        See results ↗
+        See results<Arrow />
       </a>
       <a target="_blank" href="https://github.com/jsfowles/mach">
-        GitHub ↗
+        GitHub<Arrow />
       </a>
     </nav>
     <main>
@@ -207,7 +208,7 @@ const handoff = [
             ask.
           </p>
           <a href={board} target="_blank">
-            See results ↗
+            See results<Arrow />
           </a>
         </div>
         <figure class="sheet">
@@ -300,7 +301,7 @@ const handoff = [
             href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"
             target="_blank"
           >
-            Read the setup guide ↗
+            Read the setup guide<Arrow />
           </a>
         </div>
       </section>
