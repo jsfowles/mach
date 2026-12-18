@@ -342,10 +342,13 @@ footer img {
   }
 }
 .system code {
+  padding: 0.12em 0.4em;
+  border: 1px solid var(--seam);
+  background: var(--tile);
   font:
-    0.92em Mono,
+    500 0.86em Mono,
     monospace;
-  color: var(--text);
+  color: var(--accent);
   white-space: nowrap;
 }
 .pitch > a {
