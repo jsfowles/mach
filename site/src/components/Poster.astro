@@ -3,11 +3,11 @@ import { posters } from "../scripts/posters";
 import vinyl from "../assets/vinyl.svg?raw";
 import eye from "../assets/eye.svg?raw";
 import signal from "../assets/signal.svg?raw";
-import vinyl78 from "../assets/vinyl-78.svg?raw";
+import vinylHot from "../assets/vinyl-hot.svg?raw";
 
 const prints = { Vinyl: vinyl, Eye: eye, Signal: signal };
 // A revision that is redrawn, where the others only change color.
-const redrawn: Record<string, string> = { Vinyl: vinyl78 };
+const redrawn: Record<string, string> = { Vinyl: vinylHot };
 type Props = {
   index: number;
   location: "stack" | "choice" | "original" | "revision";
