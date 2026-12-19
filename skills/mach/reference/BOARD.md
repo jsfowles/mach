@@ -12,8 +12,10 @@ For requested ngrok sharing, follow [Share through ngrok](share.md#share-through
 
 ## Folder
 
+Boards live inside the project they are for. `start` and `init` refuse a new board anywhere else. A board made before that rule still opens where it is.
+
 ```
-.mocks/<task>/
+<project>/.mocks/<task>/
   board.json
   system/                     optional tokens, fonts, logo, images
   01-in-the-chair.html        option 01, round 1
@@ -128,7 +130,9 @@ The CLI saves the report once in `board.json` under `runs` and sets each named r
 
 ## Many boards
 
-The home link lists every board in its workspace, grouped by repo, each with a picture of its leading option. A board's title is a button that opens a menu of every board, this repo's first, with a link back to home. A dot and the word New mark a board that changed since the reviewer last opened it. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs.
+The home link lists every board in its workspace, grouped by project, each with a picture of its leading option. A board's title is a button that opens a menu of the boards in the same project, the latest change first, with a link back to home. The project is the repo's folder name, worktrees included. Without a repo it is the folder that holds `.mocks`. A dot and the word New mark a board that changed since the reviewer last opened it. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs.
+
+To move a board into its project, `forget` it, move its folder to `<project>/.mocks/<task>`, then `serve` it there. It keeps its link. If another chat still uses the old path, leave a symlink there. Mach follows it.
 
 ## Reviewing options
 

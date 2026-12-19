@@ -170,7 +170,8 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
         attrs[key] = String(val);
         if (key.startsWith('data-')) this.dataset[key.slice(5)] = String(val);
       },
-      append(...kids) { for (const kid of kids) this.insertBefore(kid, null); },
+      append(...kids) { for (const kid of kids) this.insertBefore(typeof kid === 'string' ? element('#text') : kid, null); },
+      insertAdjacentHTML() {},
       insertBefore(kid, next) {
         children.splice(next ? children.indexOf(next) : children.length, 0, kid);
         kid.remove = () => children.splice(children.indexOf(kid), 1);
@@ -434,10 +435,16 @@ test('an unknown command and a failed command each exit with one clear message',
     const unknown = run('constructor', dir);
     assert.equal(unknown.status, 2);
     assert.match(unknown.stderr, /^Unknown command constructor\./);
-    assert.equal(run('init', dir, '--title', 'Test', '--view', 'desktop').status, 0);
-    const again = run('init', dir, '--title', 'Test', '--view', 'desktop');
+    const board = join(dir, 'site', '.mocks', 'hero');
+    assert.equal(run('init', board, '--title', 'Test', '--view', 'desktop').status, 0);
+    const again = run('init', board, '--title', 'Test', '--view', 'desktop');
     assert.equal(again.status, 1);
-    assert.equal(again.stderr, `${join(dir, 'board.json')} already exists.\n`);
+    assert.equal(again.stderr, `${join(board, 'board.json')} already exists.\n`);
+    for (const stray of [join(dir, 'Documents', 'mocks', 'hero'), join(dir, '.mocks', 'hero')]) {
+      const refused = run('init', stray, '--title', 'Test', '--view', 'desktop');
+      assert.equal(refused.status, 2);
+      assert.match(refused.stderr, /project's own \.mocks folder/);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

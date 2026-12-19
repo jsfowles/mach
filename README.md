@@ -34,6 +34,8 @@ Start a new chat and try this prompt.
 
 > Use Mach to start the example board and send me the link.
 
+Each project keeps its boards in its own `.mocks` folder, and a board's menu shows only that project.
+
 Open the **Board** link in your browser. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
 
 On your first project, pick desktop, mobile or both. Mach remembers. **Keep** brings up the other size for that design. Ask for tablet whenever you need it.

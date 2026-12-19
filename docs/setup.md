@@ -31,7 +31,7 @@ For another agent with local file access and Node.js 22 or newer, copy the entir
 
 Mach serves previews locally. Open the link in your own browser. No extra design skills, API keys or browser downloads are required.
 
-Project boards live in `.mocks/`. The local index and demo live under `~/.mocks`. Set `MOCK_HOME` to keep a separate index and demo. Rerunning the demo preserves feedback. Only serve trusted HTML and assets. Keep secrets out of boards.
+Each project keeps its own boards in a `.mocks/` folder at its root. Mach refuses to start a board anywhere else, and a board's menu shows only the boards from its project. The local index and demo live under `~/.mocks`. Set `MOCK_HOME` to keep a separate index and demo. Rerunning the demo preserves feedback. Only serve trusted HTML and assets. Keep secrets out of boards.
 
 ## Update or remove Mach
 

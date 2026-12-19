@@ -39,6 +39,7 @@ const install = (args) => {
     else console.log('Kept existing mock skill:', legacy);
   }
   const cli = join(destinations[0], 'board', 'mock.mjs');
+  console.log('Each project keeps its boards in its own .mocks folder.');
   console.log('Start a new chat and ask “Use Mach to open the example board.”');
   console.log(`Check setup: node "${cli}" doctor\nTry it: node "${cli}" demo`);
   if (args.includes('--demo')) execFileSync(process.execPath, [cli, 'demo'], { stdio: 'inherit' });

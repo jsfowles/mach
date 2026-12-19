@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The agent's one command for a board. `node mock.mjs help` lists the commands.
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -20,7 +20,8 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   brand init <name> [files...]  select a starter citing project-relative source files
   brand use <name>              select an existing brand skill for this project
   view [desktop|mobile|both]    show or remember your starting view across projects
-  start <dir> --title T --brief B   create, serve, resolve brand and print start time
+  start <dir> --title T --brief B   create, serve, resolve brand and print start time.
+                                New boards go in <project>/.mocks/<task>
     [--prior DIR]               show decisions from one related board locally
     [--view desktop|mobile|both|desktop-only|mobile-only|tablet] [--tablet]   this board only
   start <dir> [--only IDs]      resume with feedback. Also accepts --brand NAME, --no-brand, --local, --port N
@@ -136,7 +137,9 @@ async function useRunning() {
   useWorkspace(running[0] ?? local);
 }
 
-const root = command === 'demo' ? resolve(base, 'examples', 'listening-room') : resolve(dirArg ?? '.');
+// A board that moved can leave a link in its old place. Follow it, so the board is listed once.
+const moved = (dir) => (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() ? resolve(dirname(dir), readlinkSync(dir)) : dir);
+const root = command === 'demo' ? resolve(base, 'examples', 'listening-room') : moved(resolve(dirArg ?? '.'));
 // Each GitHub owner's boards get their own list and server. See registry.mjs.
 try {
   await sortBoards();
@@ -147,6 +150,11 @@ try {
   fail(err.message);
 }
 const boardFile = join(root, 'board.json');
+// Each project keeps its own boards, which is how the board menu groups them.
+const inProject = basename(dirname(root)) === '.mocks' && dirname(dirname(root)) !== homedir();
+if (opts.title !== undefined && !inProject && !existsSync(boardFile)) {
+  fail(`New boards go in the project's own .mocks folder, such as <project>/.mocks/${basename(root)}. Got ${root}`, 2);
+}
 const exists = (rel) => hasFile(root, rel);
 const listed = () => boards().find((b) => b.dir === root);
 const selection = (options) => {

@@ -265,7 +265,7 @@ test('older tabs receive the signal to use live frames', inWorld(async (w) => {
 }));
 
 test('first use asks before creating anything, then remembers the answer across projects', inWorld(async (w) => {
-  const dir = join(w.root, 'new-board');
+  const dir = join(w.root, 'other', '.mocks', 'new-board');
   const start = (folder, ...args) => w.cli('start', folder, '--title', 'New page', '--brief', 'Choose a plan', '--local', ...args);
   assert.match(start(dir), /First use: Which view/);
   await assert.rejects(w.read(dir), /ENOENT/);
@@ -274,7 +274,7 @@ test('first use asks before creating anything, then remembers the answer across 
   assert.deepEqual(Object.keys((await w.read(dir)).sizes), ['desktop', 'phone', 'tablet']);
   assert.match(w.cli('view'), /Which view/);
   w.cli('view', 'mobile');
-  const other = join(w.root, 'other', 'new-board');
+  const other = join(w.root, 'third', '.mocks', 'new-board');
   assert.match(start(other), /Start: \d+/);
   w.cli('demo');
   for (const folder of [other, join(w.root, 'home/examples/listening-room')]) {
@@ -282,7 +282,7 @@ test('first use asks before creating anything, then remembers the answer across 
     assert.deepEqual(board.sizes, { phone: [390, 844] });
     assert.equal(board.polish, 'desktop');
   }
-  const fixed = join(w.root, 'fixed');
+  const fixed = join(w.root, 'other', '.mocks', 'fixed');
   start(fixed, '--view', 'desktop-only');
   assert.deepEqual((await w.read(fixed)).sizes, { desktop: [1440, 900] });
   assert.equal((await w.read(fixed)).polish, undefined);
@@ -307,7 +307,7 @@ test('the demo opens a writable copy and reopening keeps feedback', inWorld(asyn
 }));
 
 test('start, add and finish serve a responsive example and track only the requested rounds', inWorld(async (w) => {
-  const dir = join(w.root, 'listening');
+  const dir = join(w.root, 'other', '.mocks', 'listening');
   copy(join(source, 'example'), dir, ['01.html', 'room.css', 'room.js', 'system/tokens.css']);
   w.cli('view', 'desktop');
   const initial = w.cli('start', dir, '--title', 'Listening Room', '--brief', 'Reserve a seat');
@@ -437,7 +437,7 @@ test('a new brief can reuse decisions from just one prior board without copying 
   type.hidden = true;
   type.rounds[0].said = ['Hidden idea'];
   w.save(w.nav, before);
-  const dir = join(w.root, 'new-hero');
+  const dir = join(w.root, 'other', '.mocks', 'new-hero');
   const start = (...args) => w.cli('start', dir, '--title', 'Hero', '--brief', 'Book a visit', '--view', 'desktop', '--local', ...args);
   assert.throws(() => start('--prior', join(w.root, 'missing')), /ENOENT/);
   const out = start('--prior', w.nav);
@@ -467,7 +467,7 @@ test('related feedback follows the chosen source through quiet edits and stops a
   Object.assign(type.rounds[0], { archived: true, said: ['Unrelated note'] });
   w.save(w.nav, board);
   const edit = w.cli('start', w.nav, '--local', '--refs', '05/2');
-  const fresh = w.cli('start', join(w.root, 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
+  const fresh = w.cli('start', join(w.root, 'other', '.mocks', 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
   for (const out of [edit, fresh]) {
     assert.equal(out.match(/Keep the framing/g)?.length, 1);
     assert.doesNotMatch(out, /Unrelated note/);
@@ -486,7 +486,7 @@ test('a linked pick survives a crowded board of rejected alternatives', inWorld(
   type.status = 'cut';
   type.rounds.push({ src: 'type.html', addedAt: 50, said: ['Too busy'] });
   w.save(w.nav, board);
-  const out = w.cli('start', join(w.root, 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
+  const out = w.cli('start', join(w.root, 'other', '.mocks', 'new'), '--local', '--view', 'mobile', '--title', 'Hero', '--brief', 'Book', '--prior', w.nav);
   assert.match(out, /Earlier source 01\/1 \[kept\].*Keep the crop/);
   assert.match(out, /09\/2 \[cut\].*Too busy/);
   assert.equal(out.match(/\[(kept|cut)\]/g)?.length, 4);

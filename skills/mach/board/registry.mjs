@@ -227,7 +227,8 @@ export const workspacePort = () => withLock(portsFile, () => {
 
 export const unregister = (dir) => withLock(listFile, () => save(boards().filter((b) => b.dir !== dir)));
 
-// The repo a board belongs to, and the worktree folder when the repo sits in one.
+// The project a board belongs to, and the worktree folder when its repo sits in one.
+// Without a repo, the folder that holds .mocks is the project.
 export const place = (dir) => {
   for (let at = dir; at !== dirname(at); at = dirname(at)) {
     if (!existsSync(join(at, '.git'))) continue;
@@ -235,7 +236,8 @@ export const place = (dir) => {
     const inWorktree = basename(dirname(parent)) === 'worktrees';
     return { project: basename(at), tree: inWorktree ? basename(parent) : '' };
   }
-  return { project: basename(dirname(dir)), tree: '' };
+  const parent = dirname(dir);
+  return { project: basename(basename(parent) === '.mocks' ? dirname(parent) : parent), tree: '' };
 };
 
 export const stamp = () => readJson(stampFile, null);

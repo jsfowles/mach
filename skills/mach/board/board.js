@@ -1,4 +1,4 @@
-import { addSettings, byProject, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } from './boards.js';
+import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } from './boards.js';
 import { createCamera } from './camera.js';
 import { el } from './dom.js';
 import { createFrames } from './frames.js';
@@ -720,8 +720,8 @@ document.addEventListener('visibilitychange', () => {
   else if (!feed) listen();
 });
 
-// The switcher: the board's title opens a menu of every board on the shared
-// server. A dot marks a board that changed since the reviewer last had it open.
+// The switcher: the board's title opens a menu of the boards in its project, the
+// latest change first. A dot marks one that changed since the reviewer last had it open.
 const me = location.pathname.match(/^\/b\/([^/]+)\//)?.[1];
 const switcher = byId('switch');
 const menu = byId('menu');
@@ -746,14 +746,12 @@ const startSwitcher = () => {
   // The menu's pictures are built only once it is open.
   const drawMenu = () => {
     const was = seen();
-    const sig = JSON.stringify(list.map((b) => [b.id, b.title, b.cover, b.changed, isFresh(b, was)]));
+    const sig = JSON.stringify(list.map((b) => [b.id, b.project, b.title, b.cover, b.changed, isFresh(b, was)]));
     if (sig === drawn) return;
     drawn = sig;
-    const groups = byProject(list);
-    const mine = list.find((b) => b.id === me)?.project;
-    groups.sort(([a], [b]) => (b === mine) - (a === mine));
     menu.replaceChildren(
-      ...groups.flatMap(([project, boards]) => [el('h2', { text: project }), ...boards.map((b) => item(b, was))]),
+      el('h2', { text: list[0].project }),
+      ...list.map((b) => item(b, was)),
       el('a', { class: 'all', href: '/', text: 'All boards' }),
     );
   };
@@ -769,7 +767,7 @@ const startSwitcher = () => {
     // Tunnel visitors have no local event stream. Reuse the switcher's check.
     const previous = list.find((b) => b.id === me);
     if (shared && previous && previous.changed !== mine.changed) load();
-    list = next;
+    list = next.filter((b) => b.project === mine.project).sort((a, b) => b.changed - a.changed);
     if (!document.hidden) markSeen(mine);
     const was = seen();
     const news = list.filter((b) => b.id !== me && isFresh(b, was)).length;
