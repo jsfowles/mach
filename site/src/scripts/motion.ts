@@ -11,7 +11,7 @@ export const play = (
     .filter((a) => a.id === "mach")
     .forEach((a) => a.cancel());
   if (motion.matches)
-    el.animate(keys, {
+    return el.animate(keys, {
       id: "mach",
       duration,
       delay,

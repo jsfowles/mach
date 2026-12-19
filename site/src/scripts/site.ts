@@ -59,3 +59,4 @@ lift(one(".intro .install"), 90);
 
 many(".intro small, .bar > span").forEach((el) => decodeLabel(el));
 many(".system small").forEach((el) => decodeLabel(el, arrival));
+document.documentElement.classList.remove("boot");

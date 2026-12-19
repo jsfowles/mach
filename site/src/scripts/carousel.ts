@@ -38,6 +38,7 @@ export const initCarousel = (motion: MediaQueryList) => {
   const settle = () => {
     cancelAnimationFrame(glide);
     glide = 0;
+    delete rail.dataset.moving;
     pos = target;
     paint();
   };
@@ -54,6 +55,7 @@ export const initCarousel = (motion: MediaQueryList) => {
     setLabel(posters[index].label);
     if (!motion.matches) return settle();
     if (glide) return;
+    rail.dataset.moving = "";
     let last = performance.now();
     let velocity = 0;
     const tick = (now: number) => {

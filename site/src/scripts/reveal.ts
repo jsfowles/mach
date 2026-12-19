@@ -119,11 +119,13 @@ const draw = async (el: HTMLElement, { name, frame, inner }: Drawing) => {
 
   let boxes = 0;
   if (el instanceof HTMLImageElement) {
-    // A phone shows the left of the picture at full height.
+    // A phone shows part of the picture, so the frames shift and clip with it.
     const scale = Math.max(box.w / 2200, box.h / 1000);
+    const at = getComputedStyle(el).objectPosition;
+    const shift = at.includes("px") ? -parseFloat(at) : 0;
     for (const f of boardFrames) {
-      const x = f.x * scale;
-      const w = Math.min(f.w * scale, box.w - x);
+      const x = Math.max(0, f.x * scale - shift);
+      const w = Math.min((f.x + f.w) * scale - shift, box.w) - x;
       if (w < 24) continue;
       boxes += 1;
       const at = { ...f, x, w, y: f.y * scale, h: f.h * scale };
@@ -146,7 +148,7 @@ const draw = async (el: HTMLElement, { name, frame, inner }: Drawing) => {
   }).onfinish = () => draft.remove();
 };
 
-// Wraps each word, so a heading or paragraph can rise by word.
+// Wraps each word, to move a heading by word and find a paragraph's lines.
 // Links and code keep their own element and count as one word.
 const splitWords = (el: HTMLElement) =>
   [...el.childNodes].flatMap((node) => {
@@ -170,30 +172,43 @@ const typeHeading = (el: HTMLElement) =>
     typeset(word, i, 560);
   });
 
-// A paragraph rises a line at a time, each word just after the one before.
+// A paragraph rises a line at a time, then goes back to plain text, so it
+// still wraps when the window changes.
 const riseLines = (el: HTMLElement, delay: number) => {
+  const plain = [...el.childNodes].map((node) => node.cloneNode(true));
   const words = splitWords(el);
-  words.forEach((word) => (word.style.display = "inline-block"));
-  const tops = words.map((word) => word.offsetTop);
-  let line = 0;
-  let place = 0;
-  words.forEach((word, i) => {
+  const tops = new Map<Node, number>(words.map((w) => [w, w.offsetTop]));
+  const lines: HTMLElement[] = [];
+  let top = -Infinity;
+  for (const node of [...el.childNodes]) {
+    const at = tops.get(node);
     // Code sits a little off its line, so only a real drop starts a new one.
-    if (i && tops[i] - tops[i - 1] > 10) {
-      line += 1;
-      place = 0;
+    if (at !== undefined && at - top > 10) {
+      const line = document.createElement("span");
+      line.style.cssText = "display:block;white-space:nowrap";
+      lines.push(line);
+      top = at;
     }
-    play(
-      word,
-      [
-        { opacity: 0, transform: "translateY(1.1em)" },
-        { opacity: 1, transform: "none" },
-      ],
-      800,
-      delay + line * 90 + place * 14,
-    );
-    place += 1;
-  });
+    lines.at(-1)?.append(node);
+  }
+  el.replaceChildren(...lines);
+  const gap = Math.min(80, 420 / lines.length);
+  const last = lines
+    .map((line, i) =>
+      play(
+        line,
+        [
+          { opacity: 0, transform: "translateY(1.1em)" },
+          { opacity: 1, transform: "none" },
+        ],
+        640,
+        delay + i * gap,
+      ),
+    )
+    .at(-1);
+  const restore = () => el.replaceChildren(...plain);
+  if (last) last.finished.then(restore, restore);
+  else restore();
 };
 
 type Reveal = (el: HTMLElement, delay: number) => void;

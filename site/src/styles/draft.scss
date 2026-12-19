@@ -2,7 +2,8 @@
 // on each corner and a size that counts up. After the veil on jsfowles.com.
 @media screen and (prefers-reduced-motion: no-preference) {
   // Tabbing to a link shows it even before it scrolls far enough in.
-  [data-wait]:not(:focus, :focus-within) {
+  [data-wait]:not(:focus, :focus-within),
+  .boot :is(nav a, h1, .intro p, .intro .install, .stack, .arrows) {
     opacity: 0;
   }
 }

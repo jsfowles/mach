@@ -6,8 +6,11 @@ export const many = (s: string) => [
   ...document.querySelectorAll<HTMLElement>(s),
 ];
 
-// Pieces come in this far up the window, where the reader is looking.
-export const arrival = "0px 0px -18%";
+// Pieces come in this far up the window, where the reader is looking. A thumb
+// flings faster than a wheel, so smaller screens start sooner.
+export const arrival = matchMedia("(max-width: 1000px)").matches
+  ? "0px 0px -6%"
+  : "0px 0px -18%";
 
 export const decodeLabel = (el: HTMLElement, margin = "0px") => {
   let run: Decoder | undefined;

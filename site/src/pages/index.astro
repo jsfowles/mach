@@ -5,6 +5,8 @@ import shot from "../assets/red-rocks-board.png";
 import logo from "../../../skills/mach/board/mach.svg?url";
 import mark from "../../../skills/mach/board/mark.svg?url";
 import icon from "../../../skills/mach/board/icon.svg?url";
+import geist from "../../../skills/mach/board/geist.woff2?url";
+import mono from "../../../skills/mach/board/geist-mono.woff2?url";
 import { posters } from "../scripts/posters";
 import Poster from "../components/Poster.astro";
 import Arrow from "../components/Arrow.astro";
@@ -74,6 +76,7 @@ const handoff = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>Mach | Explore ideas at Mach speed</title>
     <meta
       name="description"
@@ -81,6 +84,15 @@ const handoff = [
     />
     <link rel="icon" href={icon} type="image/svg+xml" />
 
+    {[geist, mono].map((font) => (
+      <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    ))}
+    <script is:inline>
+      // The top waits for its entrance, so it never shows, vanishes and returns.
+      const root = document.documentElement.classList;
+      root.add("boot");
+      setTimeout(() => root.remove("boot"), 3000);
+    </script>
     <script>
       import "../scripts/site";
     </script>
@@ -92,10 +104,12 @@ const handoff = [
         <span>v{version}</span>
       </a>
       <a href={board} target="_blank">
-        See results<Arrow />
+        See results
+        <Arrow />
       </a>
       <a target="_blank" href="https://github.com/jsfowles/mach">
-        GitHub<Arrow />
+        GitHub
+        <Arrow />
       </a>
     </nav>
     <main>
@@ -147,7 +161,7 @@ const handoff = [
           </div>
         </div>
       </section>
-      <section class="demo dots" id="demo">
+      <section class="demo" id="demo">
         <h2>Every round on one board.</h2>
         <p>
           As a Deadhead, I thought the first posters sucked. AI pulls toward
@@ -165,9 +179,10 @@ const handoff = [
             alt="A Mach board in the browser. Round 1 is a page built around the cream record poster. Round 2, marked Kept, uses the hot pink and orange poster and runs its rainbow into the setlist. The comment that asked for the change is open beside them."
           />
           <figcaption>
-            Here the vinyl poster has become a page for the show’s first set. Each
-            ask is a round. Press Keep on the rounds you like, Cut the rest, and
-            comment to ask for the next one. Every round stays in its history.
+            Here the vinyl poster has become a page for the show’s first set.
+            Each ask is a round. Press Keep on the rounds you like, Cut the
+            rest, and comment to ask for the next one. Every round stays in its
+            history.
           </figcaption>
         </figure>
       </section>
@@ -179,7 +194,7 @@ const handoff = [
             Mach swaps in the new version and keeps the original one click away.
           </p>
           <small>Example comment on {posters[0].name}</small>
-          <blockquote>“{posters[0].request}”</blockquote>
+          <blockquote>{posters[0].request}</blockquote>
         </div>
         <figure class="first">
           <figcaption class="label">Round 1 · Original</figcaption>
@@ -202,14 +217,14 @@ const handoff = [
           <small>Design system</small>
           <h2>Turn the keeper into a system.</h2>
           <p>
-            Ask for <code>/mach system</code> on a round you kept. Mach
-            measures the colours, sizes and gaps it uses, and your agent
-            tightens them into tokens. They land on the board as a System row.
-            Press Keep to approve. Your project code stays as it is until you
-            ask.
+            Ask for <code>/mach system</code> on a round you kept. Mach measures
+            the colours, sizes and gaps it uses, and your agent tightens them
+            into tokens. They land on the board as a System row. Press Keep to
+            approve. Your project code stays as it is until you ask.
           </p>
           <a href={board} target="_blank">
-            See results<Arrow />
+            See results
+            <Arrow />
           </a>
         </div>
         <figure class="sheet">
@@ -296,13 +311,14 @@ const handoff = [
           <Install />
           <p>Then open a new chat with your agent and say:</p>
           <blockquote>
-            “Use Mach to start the example board and send me the link.”
+            Use Mach to start the example board and send me the link.
           </blockquote>
           <a
             href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"
             target="_blank"
           >
-            Read the setup guide<Arrow />
+            Read the setup guide
+            <Arrow />
           </a>
         </div>
       </section>

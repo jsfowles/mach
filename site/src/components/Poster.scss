@@ -6,8 +6,8 @@
   color: var(--print);
   background: var(--paper);
   box-shadow:
-    0 2px 4px #17150816,
-    0 20px 30px -16px #17150855;
+    0 0 0 1px #0005,
+    0 20px 40px -12px #000;
 }
 .poster::after {
   content: "";

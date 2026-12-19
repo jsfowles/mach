@@ -21,17 +21,17 @@ const position = (t: number) => {
   let s = t % cycle;
   let turns = Math.floor(t / cycle) * 2;
   for (const rest of rests) {
-    if (s < rest) return { turns, p: 0 };
+    if (s < rest) return { turns, p: 0, left: rest - s };
     s -= rest;
-    if (s < turnTime) return { turns, p: s / turnTime };
+    if (s < turnTime) return { turns, p: s / turnTime, left: 0 };
     s -= turnTime;
     turns += 1;
   }
-  return { turns, p: 0 };
+  return { turns, p: 0, left: 0 };
 };
 
 // The card shows the original on its front and the revision on its back, and
-// leans a little toward the pointer. It runs only while on screen.
+// leans a little toward the mouse. It sleeps between turns and off screen.
 const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
   const card = one(".card", figure);
   const tags = figure.querySelectorAll<HTMLElement>("[data-round]");
@@ -40,17 +40,18 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
   let side = -1;
   let shown = false;
   let raf = 0;
+  let nap = 0;
   let clock = 0;
   let last = 0;
 
   const draw = () => {
-    const { turns, p } = position(clock);
+    const { turns, p, left } = position(clock);
     const e = ease(p);
     const arc = Math.sin(Math.PI * p);
     lean.x += (lean.toX - lean.x) * 0.08;
     lean.y += (lean.toY - lean.y) * 0.08;
     const turn = 180 * (turns + e) + lean.x * 17;
-    const lift = (0.03 * arc + Math.sin(clock * 1.3) * 0.006) * height;
+    const lift = 0.03 * arc * height;
     card.style.transform =
       `translate3d(0, ${-lift}px, ${0.14 * arc * height}px) ` +
       `rotateX(${9 * arc - lean.y * 12.6}deg) rotateY(${turn}deg) rotateZ(${-2.9 * arc}deg)`;
@@ -68,17 +69,35 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
         tag.classList.toggle("on", Number(tag.dataset.round) === side),
       );
     }
+    const leaning =
+      Math.abs(lean.toX - lean.x) + Math.abs(lean.toY - lean.y) > 0.001;
+    return leaning ? 0 : left;
   };
 
   const tick = (now: number) => {
     clock += Math.min(now - last, 50) / 1000;
     last = now;
-    draw();
+    const left = draw();
+    if (left) nap = window.setTimeout(wake, left * 1000);
+    else raf = requestAnimationFrame(tick);
+  };
+
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    clearTimeout(nap);
+    nap = 0;
+  };
+
+  // Picks the clock up where the nap left it.
+  const wake = () => {
+    if (nap) clock += (performance.now() - last) / 1000;
+    stop();
+    last = performance.now();
     raf = requestAnimationFrame(tick);
   };
 
   const sync = () => {
-    cancelAnimationFrame(raf);
+    stop();
     const live = motion.matches;
     figure.classList.toggle("live", live);
     if (!live) {
@@ -90,10 +109,7 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
       return;
     }
     draw();
-    if (shown && !document.hidden) {
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    }
+    if (shown && !document.hidden) wake();
   };
 
   // The front face is a copy of the original round, made for the card alone.
@@ -111,11 +127,13 @@ const initFlip = (motion: MediaQueryList, figure: HTMLElement) => {
     figure.style.perspective = `${Math.round(height * 3.3)}px`;
   }).observe(card);
   addEventListener("pointermove", (e) => {
-    const box = card.getBoundingClientRect();
+    if (!shown || !motion.matches || e.pointerType !== "mouse") return;
+    const box = figure.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width;
     const y = (e.clientY - box.top) / box.height;
     lean.toX = Math.min(Math.max(x, 0), 1) - 0.5;
     lean.toY = Math.min(Math.max(y, 0), 1) - 0.5;
+    if (nap) wake();
   });
   new IntersectionObserver(([entry]) => {
     shown = entry.isIntersecting;

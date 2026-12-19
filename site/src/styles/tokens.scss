@@ -11,17 +11,23 @@
   src: url(../../../skills/mach/board/geist-mono.woff2);
 }
 :root {
-  --bg: #f4f2ee;
-  --tile: #faf9f6;
+  // Seam's palette: black, two steps of tile, one terracotta, two pops.
+  --bg: #000;
+  --tile: #0a0a0a;
+  --bar: #131314;
+  --seam: #2e2e2e;
+  --text: #faf9f6;
+  --text-2: #c9c5bd;
+  --quiet: #8f8a80;
+  --accent: #e07a5f;
+  --cyan: #6fd3e0;
+  --sand: #dcb98a;
   --grain: url("../assets/grain.png");
-  --text: #0a0a0a;
-  --seam: #d8d4cb;
-  --text-2: #4a4a4a;
-  --accent: #a84e35;
   --pad: clamp(22px, 3.6vw, 72px);
   font:
     100% Geist,
     sans-serif;
+  color-scheme: dark;
   color: var(--text);
-  background: var(--tile) var(--grain);
+  background: var(--bg);
 }
