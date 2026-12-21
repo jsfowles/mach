@@ -86,6 +86,16 @@ export const saveTargets = (data) => {
   chmodSync(targetsFile, 0o600);
 };
 
+// The Codex chat to wake for each board folder.
+const runnersFile = join(base, 'codex.json');
+export const runners = () => readJson(runnersFile, {});
+export const changeRunners = (edit) => withLock(runnersFile, () => {
+  const list = runners();
+  edit(list);
+  saveJson(runnersFile, list);
+  chmodSync(runnersFile, 0o600);
+});
+
 const updateFile = join(base, 'update.json');
 const recent = (time, days) => Number.isFinite(time) && time <= Date.now() && Date.now() - time < days * 86400000;
 const cached = () => readJson(updateFile, null) ?? {};

@@ -8,6 +8,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardBuild, shellFiles } from '../manifest.mjs';
+import { act, hold, readRun } from './iterate.mjs';
 import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, workspaceOf, workspacePort } from './registry.mjs';
 import { edits, flaw, leadRound, optionStatus, preview, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
@@ -102,7 +103,7 @@ const tell = (id, data) => {
   if (!board) return;
   count += 1;
   if (data.type === 'board') board.at = count;
-  else for (const p of data.paths) board.changed.set(p, count);
+  else for (const p of data.paths ?? []) board.changed.set(p, count);
   for (const res of board.clients) event(res, data);
 };
 
@@ -221,8 +222,10 @@ const card = async ({ id, dir }, shared) => {
 let port = Number(opt('port') ?? await workspacePort());
 const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
+const fromHere = (req) => hosts().some((h) => req.headers.origin === `http://${h}`);
+
 const change = async (req, res, dir, apply, shared = false) => {
-  const sameOrigin = shared ? req.headers.origin === `https://${req.headers.host}` : hosts().some((h) => req.headers.origin === `http://${h}`);
+  const sameOrigin = shared ? req.headers.origin === `https://${req.headers.host}` : fromHere(req);
   if (!sameOrigin || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
   let input;
   try {
@@ -291,7 +294,29 @@ const publishBoard = async (req, res, dir) => {
   sendJson(res, 200, { ...(publishedLink(dir) ?? { link: null }), changed: 0 });
 };
 
+// Iterate stays on this machine. Anyone else with a link can only leave feedback.
+// Waiting is a POST too, so another site cannot open a line and take a request.
+const iterateRoute = async (req, res, { id, dir }, path) => {
+  if (path === '/api/iterate' && req.method === 'GET') return sendJson(res, 200, readRun(dir));
+  if (req.method !== 'POST') return send(res, 405, 'Method not allowed');
+  if (!fromHere(req) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
+  let input;
+  try {
+    input = await body(req);
+  } catch {
+    return send(res, 400, 'The request did not parse');
+  }
+  const changed = () => tell(id, { type: 'iterate' });
+  if (path === '/api/iterate/wait') return hold(dir, res, changed);
+  if (path !== '/api/iterate') return send(res, 404, 'Not found');
+  const run = act(dir, input ?? {}, await readBoard(dir));
+  if (typeof run === 'string') return send(res, 409, run);
+  changed();
+  sendJson(res, 200, run);
+};
+
 const boardRoute = async (req, res, { id, dir }, path, shared) => {
+  if (path.startsWith('/api/iterate')) return shared ? send(res, 403, 'Forbidden') : iterateRoute(req, res, { id, dir }, path);
   if (req.method === 'POST') {
     if (path === '/api/publish') return shared ? send(res, 403, 'Forbidden') : publishBoard(req, res, dir);
     if (path === '/api/pick') return change(req, res, dir, edits.pick, shared);

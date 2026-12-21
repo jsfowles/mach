@@ -81,6 +81,8 @@ node "$M" sheet <dir> --tokens system/tokens-r1.css --from 01/2
 node "$M" handoff <dir> 01/2 --scope "One screen: /pricing"   # writes handoff.md
 node "$M" summary <dir> [--only 01,05 | --refs 01/2,05/1]
 node "$M" check <dir>
+node "$M" wait <dir> [--now]                     # wait for Iterate on the board
+node "$M" say <dir> "Shorter headline" --on 01/2 # a live note while iterating
 node "$M" list
 node "$M" forget <dir>
 ```
@@ -93,6 +95,7 @@ node "$M" forget <dir>
 - `add`, `round`, `quote`, `note`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `handoff` writes `handoff.md` for the agent that builds a kept round: the source file, scope, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It needs `--scope` and a kept round. `--rules FILE` replaces the default code rules. The file stays local. See [Build](iterate.md#build).
+- `wait` waits for the reviewer to press **Iterate** and prints the request. `say` posts a short note to the board while you work. See [Iterate from the board](iterate.md#iterate-from-the-board). The request and notes live in `.iterate.json`, which is never shared or published.
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
 - `list` prints every board, grouped by workspace, with its link and folder.
 - `forget` takes a board off the server's list and leaves its files. `stop` stops every workspace's server, so run it only when the user asks.
@@ -145,7 +148,8 @@ Explain the core controls on first use and the rest when needed.
 - **Keep** and **Cut** sit on every round and save to `board.json`. Pressing Keep again returns the round to open.
 - A cut round leaves the canvas at once. Press **Undo** within a few seconds to restore its previous pick. The bar counts kept, open and cut rounds. Pressing the cut count shows the cut rounds again, each with **Restore**. An option whose rounds are all cut leaves the canvas too.
 - **+N earlier** opens that option’s history. Over 12 active rounds, earlier ungrouped open rounds fold too. Exact links open one historical round alongside current choices. Fit returns to current choices.
-- **Comment** on a round opens a box for feedback on that round. Switching rounds keeps drafts separate while the page stays open. Submitted comments save to the round’s `said`. Ask for “next round” in chat when feedback is complete.
+- **Comment** on a round opens a box for feedback on that round. Switching rounds keeps drafts separate while the page stays open. Submitted comments save to the round’s `said`. When feedback is complete, press **Iterate**, or ask for “next round” in chat.
+- **Iterate** opens a panel with the kept rounds, their comments and a box for a note. **Start** sends exactly that to the chat that made the board. A live note then shows on the round being changed, and the button shows how many are ready. Press it for every note, or to cancel. Cancel takes effect when the agent next checks in. If no agent is listening, the request stays saved. Only the local board has this button.
 - **Full pages** in the bar stretches every frame to its page's whole height, so a long page shows without opening it. The board remembers it. A page from a dev server on another origin keeps its set height.
 - A round's frames set its width. Zoomed out, its header shows only **Round N** and **Keep** / **Cut**. **Comment**, **Open page** and **Copy link** come back as the reviewer zooms in. **Open page** and **Copy link** show on the round the reviewer points at or picks.
 - **Open page ↗** on a round opens that round's file alone in a new tab.

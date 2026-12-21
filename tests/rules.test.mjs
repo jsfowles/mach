@@ -616,3 +616,32 @@ test('audit measures a round, and sheet adds one System row above the options', 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('sketch makes one lasting board for a project, also from its worktree, and keeps its drawings', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mach-sketch-'));
+  const project = join(home, 'project');
+  const tree = join(home, 'tree');
+  const env = { ...process.env, MOCK_HOME: join(home, 'mocks'), MACH_NO_UPDATE_CHECK: '1' };
+  const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' });
+  const run = (...args) => spawnSync(process.execPath, [join(source, 'board/mock.mjs'), ...args], { encoding: 'utf8', env });
+  mkdirSync(project);
+  try {
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'start');
+    git('worktree', 'add', '-q', tree);
+    const first = run('sketch', project);
+    assert.match(first.stdout, /Next: 01/, first.stderr);
+    const folder = first.stdout.match(/^Folder: (.+)$/m)[1];
+    assert.match(folder, /project\/\.mocks\/sketches$/);
+    assert.ok(existsSync(join(folder, 'kit.js')));
+    writeFileSync(join(folder, '01.html'), '<p>hi');
+    assert.equal(run('add', folder, '01', '--name', 'How', '--axis', 'So', '--src', '01.html').status, 0);
+    const again = run('sketch', tree);
+    assert.match(again.stdout, /Next: 02/, again.stderr);
+    assert.ok(again.stdout.includes(folder));
+    assert.equal(git('status', '--porcelain').toString(), '');
+  } finally {
+    run('stop');
+    rmSync(home, { recursive: true, force: true });
+  }
+});

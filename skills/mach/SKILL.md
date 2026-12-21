@@ -1,7 +1,7 @@
 ---
 name: mach
-description: Create and compare live HTML mockups, try animations, review a design, or revise saved feedback on a Mach board. Use for mockups and open design choices.
-argument-hint: "[explore | animate | iterate | compare | review | share | status | brand | system | build] [target]"
+description: Create and compare live HTML mockups, try animations, review a design, or revise saved feedback on a Mach board. Draw diagrams that explain how something works. Use for mockups, open design choices, and requests to draw, sketch or diagram an explanation.
+argument-hint: "[explore | animate | iterate | compare | review | draw | share | status | brand | system | build] [target]"
 ---
 
 # Mach 1.0
@@ -17,9 +17,11 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | New mock or options (default) | [explore](reference/explore.md) |
 | Motion variants | [animate](reference/animate.md) |
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
+| Wait for or answer the board's Iterate button | [iterate](reference/iterate.md#iterate-from-the-board) |
 | Build a kept round in the project | [iterate](reference/iterate.md#build) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | Check or critique a mock | [review](reference/review.md) |
+| Draw how something works, or add to the project's Sketches | [draw](reference/draw.md) |
 | Share, publish a link or stop sharing | [share](reference/share.md) |
 | Open, list, inspect feedback or usage | [status](reference/status.md) |
 | Choose, create from a project or troubleshoot a design skill | [brand](reference/brands.md) |
@@ -49,5 +51,7 @@ node "$M" finish "$D" 01/1,02/1 --start "$T"
 ```
 
 Append `--data` with any other skills actually applied, tools used and measured host usage already available. Omit unknown values. Never estimate or run extra tools for metrics. See [Run details](reference/BOARD.md#run-details) for fields.
+
+Then leave the board waiting for its **Iterate** button. See [Iterate from the board](reference/iterate.md#iterate-from-the-board).
 
 Give the link, folder, options and known gaps. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.

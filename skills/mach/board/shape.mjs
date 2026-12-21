@@ -8,6 +8,8 @@ export const kinds = ['system'];
 export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
 export const commentMax = 2000;
 export const tallest = 20000;
+// A run with no news for this long has stopped.
+export const quietMax = 600000;
 export const largest = 8000;
 
 export const remote = (src) => /^https?:\/\//.test(src);
@@ -53,6 +55,32 @@ export const pageUrl = (src, base) => {
 // Keep and cut live on each round. A board from before that carries one status on
 // the option: kept meant its latest round, cut meant all of them.
 export const roundStatus = (o, i) => o.rounds[i].status ?? (o.status === 'cut' ? 'cut' : o.status === 'kept' && i === o.rounds.length - 1 ? 'kept' : 'open');
+
+// Where one run of Iterate stands. A request nobody picked up in time is absent,
+// and a later pickup still brings it to life.
+export const runPhase = (run, now = Date.now()) => {
+  if (run?.state === 'waiting') return now < run.until ? 'waiting' : 'absent';
+  if (run?.state === 'working') return now - run.news < quietMax ? 'working' : 'failed';
+  return ['done', 'failed'].includes(run?.state) ? run.state : 'idle';
+};
+
+// The rounds Iterate would work from.
+export const keptRounds = (board) => board.options.filter((o) => !o.hidden && o.kind !== 'system').flatMap((o) =>
+  o.rounds.flatMap((r, i) => (!r.archived && roundStatus(o, i) === 'kept' ? [{ ref: `${o.id}/${i + 1}`, id: o.id, name: o.name, round: i + 1, said: r.said ?? [] }] : [])));
+
+// The rounds this run has made so far, oldest first.
+export const madeRounds = (board, run) => board.options.flatMap((o) =>
+  o.rounds.flatMap((r, i) => (r.addedAt >= run.at && run.refs.some(({ ref }) => ref === r.from) ? [{ at: r.addedAt, from: r.from, id: o.id, round: i + 1 }] : [])))
+  .sort((a, b) => a.at - b.at);
+
+// Which kept round is being changed now, and what to say on it.
+export const liveNote = (run, made) => {
+  const ready = new Set(made.map(({ from }) => from));
+  const left = run.refs.map(({ ref }) => ref).filter((ref) => !ready.has(ref));
+  const last = run.steps.at(-1);
+  const on = left.includes(last?.on) ? last.on : left[0];
+  return { on, next: left.filter((ref) => ref !== on), text: !last || (last.on && last.on !== on) ? 'Starting this round' : last.text };
+};
 
 // Old boards and custom component sizes keep their original viewports.
 export const roundSizes = (board, o, i) => {

@@ -47,7 +47,10 @@ const say = (text) => {
 
 const option = (id) => shown().find((o) => o.id === id);
 // Leave space for the open panel on a wide canvas.
-const right = () => (side && pane.clientWidth > 600 ? (side === 'behind' ? 378 : 300) : 32);
+const room = { behind: 378, iterate: 352, comments: 300 };
+const right = () => (side && pane.clientWidth > 600 ? room[side] : 32);
+// Only a local board on a hub that knows Iterate gets the button.
+let iterate = null;
 
 const cam = createCamera({
   stage,
@@ -234,6 +237,7 @@ const pick = async (o, round, status) => {
   const next = previous === status ? 'open' : status;
   try {
     await post('api/pick', { id: o.id, round, status: next });
+    iterate?.picked();
     if (next === 'cut' && !showCut && stillCut(option(o.id), round)) offerUndo(o, round, previous);
     else hideToast();
   } catch (err) {
@@ -273,7 +277,20 @@ const select = (id, round = null) => {
   drawSide();
 };
 
+// The panel shares the side with comments and run details.
+const showIterate = (on) => {
+  if ((side === 'iterate') === on) return;
+  const inside = iterate.panel.contains(document.activeElement);
+  side = on ? 'iterate' : null;
+  drawSelection();
+  drawSide();
+  if (cam.auto) fit();
+  if (on) iterate.focus();
+  else if (inside) iterate.button.focus({ preventScroll: true });
+};
+
 const closeSide = () => {
+  if (side === 'iterate') return showIterate(false);
   if (side === 'behind') {
     history.replaceState(null, '', sel ? linkTo(sel, target) : location.pathname);
     const panel = sel && panelOf(world, sel, target);
@@ -371,6 +388,7 @@ const draw = (revealRound = linked) => {
   reportButton.hidden = !board.runs?.length;
   drawSelection();
   drawTally(view.counts);
+  iterate?.draw();
 };
 
 const setFull = (on) => {
@@ -511,6 +529,7 @@ const reportContent = (runs, previews) => {
 };
 
 const drawSide = () => {
+  iterate?.draw();
   const runs = board.runs ?? [];
   behind.hidden = side !== 'behind' || !runs.length;
   if (!behind.hidden) {
@@ -701,6 +720,7 @@ const listen = () => {
       load();
       sawChange();
     } else if (msg.type === 'files') frames.reload(msg.paths);
+    iterate?.load();
     checkShare();
     if (document.hidden) quiet();
   });
@@ -873,8 +893,18 @@ const addShare = () => {
   draw();
 };
 
+// An older hub answers 404 and serves no iterate.js, and the board works without it.
+const addIterate = async () => {
+  const res = await fetch('api/iterate').catch(() => null);
+  if (!res?.ok) return;
+  const { createIterate } = await import('./iterate.js');
+  iterate = createIterate({ world, getBoard: () => board, open: () => side === 'iterate', show: showIterate, fit, tell, copy });
+  await iterate.load();
+};
+
 addSettings();
 if (!shared) addShare();
+if (!shared) addIterate();
 if (me && !frozen) startSwitcher();
 
 load();

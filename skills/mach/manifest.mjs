@@ -11,16 +11,18 @@ export const sample = ['board.json', '01.html', '01-r2.html', '02.html', 'system
 export const shellFiles = [
   'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2',
   'board.css', 'board.js', 'camera.js', 'dom.js', 'frames.js', 'rows.js', 'shape.mjs', 'boards.js', 'home.css', 'home.js',
+  'iterate.css', 'iterate.js',
 ];
 export const files = [
   'SKILL.md', 'manifest.mjs', 'agents/openai.yaml', 'brand.mjs', 'brand-template.md',
-  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system']
+  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system', 'draw']
     .map((file) => `reference/${file}.md`),
+  'sketch/kit.js',
   ...sample.map((file) => `example/${file}`),
   ...[
     'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
-    'home.js', 'index.html', 'mock.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
+    'home.js', 'index.html', 'iterate.css', 'iterate.js', 'iterate.mjs', 'mock.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
     'shape.mjs', 'store.mjs', 'audit.mjs', 'system.html',
   ].map((file) => `board/${file}`),
 ];

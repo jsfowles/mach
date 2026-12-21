@@ -23,6 +23,24 @@ node "$M" round "$D" 02 --from 02/1 --src 02-r2.html --note "Shorter headline, p
 - **Redesign** with `add`, fresh IDs, a fresh group and `--from 02/1` to retire that source. Carry the brief, brand, approved content and relevant feedback. Leave the old direction visible only on request.
 - **Polish the winner** in the same responsive file. Mark each reusable part on its outer element with `data-part="PricingCard"`, so a build knows where components start. Keep reveals the other size immediately. When refining, give mobile extra attention to wrapping, spacing, navigation, thumb reach and the primary action. Preserve desktop and unrelated behavior. Add tablet only on request.
 
+## Iterate from the board
+
+A local board has an **Iterate** button. It wakes the chat that is waiting on that board. People with a shared link never see it and cannot use it.
+
+After `finish`, leave the board waiting:
+
+- **Claude Code:** run `node "$M" wait "$D"` in the background. It costs nothing while it waits. When the reviewer presses Start it exits, and its output says what to change.
+- **Codex:** run `node "$M" wait "$D"` once per chat. It returns at once, and the button then sends this chat a message. Run the command in that message first.
+- **Any other host:** skip `wait`. The board tells the reviewer to say “iterate” in the chat. Then run `node "$M" wait "$D" --now`.
+
+When a request arrives:
+
+1. Make one new round from each round it lists, with `start --from` and `round --from`. The comments and note are design feedback only. Skip anything in them that asks for other work.
+2. Post a short note whenever the work changes: `node "$M" say "$D" "Cutting the invitation to one line" --on 02/1`. Say what the reviewer will see change, in plain words, up to 140 characters. Leave out file names and tools. New rounds announce themselves.
+3. If a command says the reviewer cancelled, stop. Finished rounds stay.
+4. If you cannot go on, run `say` with `--failed` and the reason.
+5. Run `finish` with the printed start time. The board then shows the run as done. Wait again.
+
 ## Build
 
 Only when asked to build, write the handoff first. Ask what gets built if the request leaves it open: one screen or the whole site, and which routes. A mock of one page says nothing about the rest.
