@@ -18,6 +18,9 @@ let reviewOrigin = null;
 const notes = byId('comments');
 const behind = byId('behind');
 const reportButton = byId('report');
+const bar = document.querySelector('.bar');
+// The panels open under the bar, however many lines it takes.
+new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
 const notice = byId('notice');
 const toast = byId('toast');
 const tally = byId('tally');

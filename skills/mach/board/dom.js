@@ -18,13 +18,22 @@ export const here = new URL('.', document.baseURI).pathname;
 
 export const url = (src, base = here) => pageUrl(src, base);
 
-// An app can show the board in a frame. It names the shortcuts it wants to keep,
-// such as 'meta+shift+KeyU', and the board passes those back. Others stay here.
+// An app can show the board in a frame, with its own list of boards. It names the
+// shortcuts it wants to keep, such as 'meta+shift+KeyU', and the board passes those
+// back. Others stay here. It can also give its accent, picked for a dark background.
 let host = null;
 if (globalThis.parent && parent !== window) {
   addEventListener('message', (e) => {
-    if (e.source === parent && Array.isArray(e.data?.machKeys)) host = { origin: e.origin, keys: new Set(e.data.machKeys) };
+    const { machKeys, machAccent } = e.data ?? {};
+    if (e.source !== parent || !Array.isArray(machKeys)) return;
+    host = { origin: e.origin, keys: new Set(machKeys) };
+    const root = document.documentElement;
+    const colored = /^#[0-9a-f]{6}$/i.test(machAccent);
+    root.dataset.framed = colored ? 'colored' : '';
+    if (colored) root.style.setProperty('--accent', `light-dark(oklch(from ${machAccent} min(l, 0.5) c h), ${machAccent})`);
+    else root.style.removeProperty('--accent');
   });
+  parent.postMessage({ machReady: true }, '*');
 }
 export const passKey = (e) => {
   const combo = [e.metaKey && 'meta', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.code].filter(Boolean).join('+');

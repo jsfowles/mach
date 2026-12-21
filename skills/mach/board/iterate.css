@@ -196,36 +196,14 @@
   }
 }
 
-/* The bar is a grid on a phone, so the button takes a line of its own at the end. */
-@media (max-width: 760px) {
-  .bar .iterate {
-    order: 1;
-    grid-column: 1 / -1;
-    justify-self: start;
+@media (max-width: 960px) {
+  .iterate {
+    padding-inline: 10px;
   }
 }
 
-@media (600px < width <= 760px) {
-  .bar:has(#report:not([hidden])):has(#tally + .iterate) ~ :is(.menu, .side) {
-    top: 175px;
-    max-height: calc(100% - 191px);
-  }
-}
-
-@media (max-width: 600px) {
+@media (max-width: 960px) and (pointer: coarse) {
   .iterate {
     height: 44px;
-  }
-
-  .bar:has(#tally + .iterate) ~ :is(.menu, .side) {
-    top: 217px;
-    max-height: calc(100% - 233px);
-  }
-}
-
-@media (max-width: 365px) {
-  .bar:has(#report:not([hidden])):has(#tally + .iterate) ~ :is(.menu, .side) {
-    top: 267px;
-    max-height: calc(100% - 283px);
   }
 }

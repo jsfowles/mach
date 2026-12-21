@@ -735,3 +735,33 @@ test('rounds without a Keep add up until a Keep or a fresh set of alternatives',
   assert.equal(sinceKeep(b, '01/6'), 1);
   assert.equal(sinceKeep(b, '01/5'), 0);
 });
+
+test('a board in an app wears its accent and passes its shortcuts back, and listens to no one else', async () => {
+  const styles = new Map();
+  const root = { dataset: {}, style: { setProperty: (name, value) => styles.set(name, value), removeProperty: (name) => styles.delete(name) } };
+  const sent = [];
+  const parent = { postMessage: (...args) => sent.push(args) };
+  let hear;
+  Object.assign(globalThis, { window: {}, parent, document: { baseURI: 'http://127.0.0.1:4310/b/nav/', documentElement: root }, addEventListener: (_type, run) => (hear = run) });
+  try {
+    const { passKey } = await import('../skills/mach/board/dom.js?framed');
+    assert.deepEqual(sent.shift(), [{ machReady: true }, '*']);
+    const say = (data, source = parent) => hear({ source, origin: 'http://127.0.0.1:7777', data });
+    const press = () => passKey({ metaKey: true, code: 'KeyU', preventDefault() {} });
+
+    say({ machKeys: ['meta+KeyU'], machAccent: '#6fd3e0' }, {});
+    press();
+    assert.deepEqual([root.dataset, styles.size, sent.length], [{}, 0, 0]);
+
+    say({ machKeys: ['meta+KeyU'], machAccent: '#6fd3e0' });
+    press();
+    assert.equal(root.dataset.framed, 'colored');
+    assert.match(styles.get('--accent'), /, #6fd3e0\)$/);
+    assert.deepEqual(sent, [[{ machKey: 'meta+KeyU' }, 'http://127.0.0.1:7777']]);
+
+    say({ machKeys: [], machAccent: 'url(//example.com)' });
+    assert.deepEqual([root.dataset.framed, styles.size], ['', 0]);
+  } finally {
+    for (const name of ['window', 'parent', 'document', 'addEventListener']) delete globalThis[name];
+  }
+});

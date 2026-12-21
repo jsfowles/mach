@@ -43,6 +43,12 @@
 [data-accent="Rose"] { --accent: light-dark(#ab365e, #ff8bac); }
 [data-accent="Graphite"] { --accent: light-dark(#454545, #c4c4c4); }
 
+/* The app around the board names it, lists the others and sets the accent. */
+[data-framed] h1:has(#switch),
+[data-framed="colored"] #settings .accent {
+  display: none;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -147,10 +153,10 @@ button {
 
 #settings,
 #share-panel {
-  inset: 56px clamp(10px, 2vw, 28px) auto auto;
+  inset: calc(var(--bar, 62px) - 6px) clamp(10px, 2vw, 28px) auto auto;
   margin: 0;
   width: min(304px, 100% - 20px);
-  max-height: calc(100dvh - 66px);
+  max-height: calc(100dvh - var(--bar, 62px) - 4px);
   padding: 16px;
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px #0002;
@@ -363,9 +369,9 @@ button {
 }
 
 .menu {
-  inset: 76px auto auto clamp(12px, 3vw, 24px);
+  inset: calc(var(--bar, 62px) + 14px) auto auto clamp(12px, 3vw, 24px);
   width: min(420px, calc(100vw - 16px));
-  max-height: calc(100vh - 92px);
+  max-height: calc(100vh - var(--bar, 62px) - 30px);
   margin: 0;
   padding: 6px;
   overflow-y: auto;
@@ -1016,10 +1022,10 @@ svg {
 
 .side {
   position: fixed;
-  top: 84px;
+  top: calc(var(--bar, 62px) + 22px);
   right: 16px;
   width: 264px;
-  max-height: calc(100% - 100px);
+  max-height: calc(100% - var(--bar, 62px) - 38px);
   overflow: auto;
   padding: 12px;
   display: grid;
@@ -1286,88 +1292,48 @@ svg {
   color: var(--muted);
 }
 
-@media (max-width: 760px) {
-  .bar:has(#report:not([hidden])) #gear {
-    grid-area: 1 / 1 / 2 / -1;
-    justify-self: end;
+/* Under this width the title, counts and settings share the first line and the
+   buttons take the next. The empty box between them is the line break. */
+@media (max-width: 960px) {
+  .bar {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 8px 10px;
   }
 
-  .bar:has(#report:not([hidden])) .tally {
-    grid-row: 1;
-    grid-column: -2;
-    justify-self: end;
-    margin-right: 44px;
+  .bar:has(.zoom)::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
   }
 
-  .bar:has(#report:not([hidden])) .bar-text {
-    grid-row: 1;
+  .bar > :is(.iterate, #report, #share, #full, .zoom) {
+    order: 2;
+  }
+
+  .bar .zoom {
+    margin-left: auto;
   }
 
   .bar-text {
     gap: 9px;
   }
 
-  .bar button {
-    font-size: 12px;
-  }
-}
-
-@media (365px < width <= 760px) {
-  .bar:has(#report:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 6px 8px;
-  }
-
-  .bar:has(#report:not([hidden])) .bar-text {
-    grid-column: 1 / 3;
-  }
-
-  #report {
-    justify-self: start;
-  }
-
-  .bar:has(#report:not([hidden])) ~ :is(.menu, .side) {
-    top: 104px;
-    max-height: calc(100% - 120px);
-  }
-}
-
-@media (max-width: 600px) {
-  .bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 8px;
-    padding: 7px 10px;
-  }
-
-  .bar:not(:has(#report:not([hidden]))) #gear {
-    grid-area: 1 / 1 / 2 / -1;
-    justify-self: end;
-  }
-
-  .bar .bar-text {
-    grid-area: 1 / 1;
-  }
-
-  .bar .tally {
-    grid-area: 1 / 2;
-  }
-
-  .bar .tally,
-  .bar:has(#report:not([hidden])) .tally {
-    margin-right: 52px;
-  }
-
-  .home .bar-text {
-    grid-column: 1 / -1;
-    margin-right: 52px;
-  }
-
   .bar h1 {
     padding-left: 9px;
   }
 
+  .bar button {
+    font-size: 12px;
+  }
+
+  #full,
+  #share {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 600px) {
   .tally {
     gap: 4px;
     font-size: 10px;
@@ -1376,10 +1342,19 @@ svg {
   .zoom output {
     min-width: 34px;
   }
+}
 
+@media (max-width: 430px) {
+  .zoom output {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) and (pointer: coarse) {
   .zoom button,
   #gear,
   #report,
+  #share,
   #full {
     height: 44px;
   }
@@ -1392,56 +1367,5 @@ svg {
 
   #report::after {
     content: none;
-  }
-
-  .tally,
-  .zoom {
-    justify-self: end;
-  }
-
-  #report[hidden] + #full {
-    grid-column: 1;
-  }
-
-  #full {
-    justify-self: start;
-    padding-inline: 10px;
-  }
-
-  .menu,
-  .side {
-    top: 104px;
-    max-height: calc(100% - 120px);
-  }
-}
-
-@media (max-width: 365px) {
-  .bar:has(#report:not([hidden])) {
-    grid-template-columns: auto 1fr auto;
-  }
-
-  .bar:has(#report:not([hidden])) .bar-text {
-    grid-column: 1 / -1;
-    margin-right: 52px;
-  }
-
-  .bar:has(#report:not([hidden])) .tally {
-    grid-row: 2;
-    grid-column: span 2;
-    margin-right: 0;
-    justify-self: start;
-  }
-
-  #report:not([hidden]) ~ .zoom {
-    grid-column: span 2;
-  }
-
-  #report {
-    justify-self: end;
-  }
-
-  .bar:has(#report:not([hidden])) ~ :is(.menu, .side) {
-    top: 154px;
-    max-height: calc(100% - 158px);
   }
 }
