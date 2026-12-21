@@ -1,0 +1,254 @@
+/* The Tune button on a round, and its panel of sliders. */
+.head .tune {
+  height: 2em;
+  padding: 0 0.6em;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.head .tune:hover,
+.head .tune[aria-pressed="true"] {
+  background: color-mix(in oklch, var(--accent) 14%, transparent);
+}
+
+.round[data-status="cut"] .tune {
+  display: none;
+}
+
+/* With one more button, the page and link buttons need more room. */
+@container (width < 39em) {
+  .head:has(.tune:not([hidden])) :is(.open, .link) {
+    display: none;
+  }
+}
+
+/* Then Comment goes, and last Tune, so a small round keeps its pick. */
+@container (width < 25em) {
+  .world:not([data-shared]) .head:has(.tune:not([hidden])) .talk {
+    display: none;
+  }
+
+  .head .tune {
+    margin-left: auto;
+  }
+
+  .world:not([data-shared]) .head:has(.tune:not([hidden])) .seg {
+    margin-left: 0;
+  }
+}
+
+@container (width < 18em) {
+  .head .tune {
+    display: none;
+  }
+
+  .world:not([data-shared]) .head:has(.tune:not([hidden])) .seg {
+    margin-left: auto;
+  }
+}
+
+#tune {
+  width: min(320px, 100% - 32px);
+  padding: 16px;
+  gap: 16px;
+  user-select: none;
+}
+
+.knob {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.knob > label,
+.knob legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.knob legend {
+  margin-bottom: 6px;
+}
+
+.knob output {
+  font: 400 12px/20px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.knob.changed output {
+  color: var(--accent);
+}
+
+.track {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+}
+
+.track input {
+  appearance: none;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  cursor: grab;
+}
+
+.track input:active {
+  cursor: grabbing;
+}
+
+.track input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(to right, var(--accent) calc(8px + var(--at) * (100% - 16px)), var(--muted) 0);
+}
+
+.track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -7px;
+  background: var(--ink);
+}
+
+.track input::-moz-range-track {
+  height: 2px;
+  background: var(--muted);
+}
+
+.track input::-moz-range-progress {
+  height: 2px;
+  background: var(--accent);
+}
+
+.track input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+
+/* A short mark shows where the round started. */
+.tick {
+  position: absolute;
+  top: 8px;
+  left: calc(8px + var(--at) * (100% - 16px));
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+
+.ends {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+.knob .picks {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+}
+
+.picks label {
+  position: relative;
+}
+
+.picks input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.picks label span {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  background: var(--fill);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.picks input:hover + span {
+  color: var(--ink);
+}
+
+.picks input:checked + span {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.picks input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#tune .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#tune .acts button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+#tune .main {
+  flex: 1;
+}
+
+#tune .main:enabled {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--surface);
+}
+
+#tune .main:hover:enabled {
+  background: color-mix(in oklch, var(--accent) 86%, var(--ink));
+}
+
+@media (pointer: coarse) {
+  #tune button,
+  .track input,
+  .picks label span {
+    height: 44px;
+  }
+
+  .tick {
+    top: 14px;
+  }
+}
+
+/* On a narrow screen the sliders take the lower half and the design stays above them. */
+@media (max-width: 600px) {
+  #tune {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 50dvh;
+    border-width: 1px 0 0;
+  }
+
+  body:has(#tune:not([hidden])) .stage {
+    margin-bottom: 50dvh;
+  }
+}

@@ -30,6 +30,11 @@ const buildRound = (o, round, i) => {
   const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
   const talk = act('talk', 'talk');
   talk.setAttribute('aria-pressed', 'false');
+  // Shown once the page has loaded and lists values to change.
+  const tune = act('tune', 'tune', 'Tune');
+  tune.hidden = true;
+  tune.title = 'Change how this round moves';
+  tune.setAttribute('aria-pressed', 'false');
   const page = el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page' });
   // Drawn, because phones turn the ↗ character into an emoji.
   page.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>');
@@ -41,6 +46,7 @@ const buildRound = (o, round, i) => {
       page,
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
       talk,
+      tune,
       el('div', { class: 'seg' }, [act('keep', 'kept'), act('cut', 'cut', 'Cut')]),
       act('back', 'open', 'Restore'),
     ]),

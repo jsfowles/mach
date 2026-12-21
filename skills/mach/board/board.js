@@ -50,10 +50,11 @@ const say = (text) => {
 
 const option = (id) => shown().find((o) => o.id === id);
 // Leave space for the open panel on a wide canvas.
-const room = { behind: 378, iterate: 352, comments: 300 };
+const room = { behind: 378, iterate: 352, comments: 300, tune: 352 };
 const right = () => (side && pane.clientWidth > 600 ? room[side] : 32);
 // Only a local board on a hub that knows Iterate gets the button.
 let iterate = null;
+let tuner = null;
 
 const cam = createCamera({
   stage,
@@ -188,6 +189,7 @@ const frames = createFrames({
   },
   focused: reveal,
   grew: stretched,
+  ready: (box, doc) => tuner?.ready(box, doc),
 });
 
 const post = async (path, data) => {
@@ -294,6 +296,13 @@ const showIterate = (on) => {
 
 const closeSide = () => {
   if (side === 'iterate') return showIterate(false);
+  if (side === 'tune') {
+    const button = panelOf(world, sel, target)?.querySelector('.tune');
+    side = null;
+    drawSide();
+    cam.refresh();
+    return button?.focus({ preventScroll: true });
+  }
   if (side === 'behind') {
     history.replaceState(null, '', sel ? linkTo(sel, target) : location.pathname);
     const panel = sel && panelOf(world, sel, target);
@@ -310,6 +319,15 @@ const talk = (id, round) => {
   side = 'comments';
   select(id, round);
   notes.querySelector('textarea')?.focus();
+};
+
+const tune = (id, round) => {
+  if (side === 'tune' && sel === id && target === round) return closeSide();
+  side = 'tune';
+  select(id, round);
+  // The panel takes room from the canvas, so bring the round into what is left.
+  cam.focus(panelOf(world, id, round), right());
+  tuner.panel.querySelector('input')?.focus({ preventScroll: true });
 };
 
 reportButton.addEventListener('click', () => {
@@ -354,6 +372,7 @@ world.addEventListener('click', (e) => {
     return stretched();
   }
   if (hit.dataset.act === 'talk') talk(id, round);
+  else if (hit.dataset.act === 'tune') tune(id, round);
   else pick(option(id), round, hit.dataset.act);
 });
 
@@ -392,6 +411,7 @@ const draw = (revealRound = linked) => {
   drawSelection();
   drawTally(view.counts);
   iterate?.draw();
+  tuner?.drew();
 };
 
 const setFull = (on) => {
@@ -532,6 +552,9 @@ const reportContent = (runs, previews) => {
 };
 
 const drawSide = () => {
+  // A saved round leaves the canvas before the panel moves on to the new one.
+  if (side === 'tune' && !tuner.saving() && !(sel !== null && tuner.can(sel, target))) side = null;
+  tuner?.show(side === 'tune' ? { id: sel, round: target } : null);
   iterate?.draw();
   const runs = board.runs ?? [];
   behind.hidden = side !== 'behind' || !runs.length;
@@ -906,9 +929,34 @@ const addIterate = async () => {
   await iterate.load();
 };
 
+// A hub started before Tune has no tune.js, and the board works without it.
+const addTuner = async () => {
+  const { createTuner } = await import('./tune.js').catch(() => ({}));
+  if (!createTuner) return;
+  tuner = createTuner({
+    frames,
+    panelOf: (id, round) => panelOf(world, id, round),
+    next: (id) => (option(id)?.rounds.length ?? 0) + 1,
+    close: () => side === 'tune' && closeSide(),
+    save: async ({ id, round }, was, now) => {
+      try {
+        await post('api/tune', { id, round, was, now });
+      } catch (err) {
+        say(`That round did not save. ${err.message}`);
+        return false;
+      }
+      const made = option(id).rounds.findLastIndex((r) => r.tuned && r.from === `${id}/${round}`) + 1;
+      if (made && side === 'tune' && sel === id && target === round) focus(id, made);
+      tell(`Saved as round ${made}. Round ${round} is in the history.`);
+      return true;
+    },
+  });
+};
+
 addSettings();
 if (!shared) addShare();
 if (!shared) addIterate();
+if (!shared) addTuner();
 if (me && !frozen) startSwitcher();
 
 load();

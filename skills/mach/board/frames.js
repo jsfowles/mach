@@ -26,10 +26,12 @@ export const plan = (items, limit = 16) => {
 // `pane` is the area that counts as the screen. `entered` runs when a tap opens
 // a frame, with `small` true when it was too small to use where it sat.
 // `focused` runs when Tab reaches a frame. `grew` runs after Full pages changed
-// a frame's height.
-export const createFrames = ({ pane = null, entered = () => {}, focused = () => {}, grew = () => {} } = {}) => {
+// a frame's height. `ready` runs when a page has loaded.
+export const createFrames = ({ pane = null, entered = () => {}, focused = () => {}, grew = () => {}, ready = () => {} } = {}) => {
   const recs = new Map();
   let live = null;
+  // The frames of the round being tuned, which all play while they are on screen.
+  let driven = new Set();
   let pendingY = 0;
   let leaving = false;
   let full = false;
@@ -83,7 +85,8 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
 
   const play = (rec) => {
     rec.asleep = false;
-    for (const run of rec.runs) run.play();
+    // One that was replayed or removed since is no longer this page's to play.
+    for (const run of rec.runs) if (run.playState === 'paused') run.play();
     rec.runs = [];
     if (!rec.held?.waiting.size) return;
     const moved = new Map();
@@ -152,6 +155,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     const at = document.activeElement;
     if (live === rec && rec.opening && (!at || at === document.body || rec.box.contains(at))) frame.focus({ preventScroll: true });
     rec.opening = false;
+    if (doc && !rec.thumb) ready(rec.box, doc);
   };
 
   const pageOn = (rec, lazy = false) => {
@@ -248,7 +252,8 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     })));
     let wait = Infinity;
     for (const [i, rec] of list.entries()) {
-      const level = moving && levels[i] === 'awake' ? 'asleep' : levels[i];
+      const wanted = rec.seen && levels[i] === 'asleep' && driven.has(rec.box) ? 'awake' : levels[i];
+      const level = moving && wanted === 'awake' ? 'asleep' : wanted;
       if (level === 'none') pageOff(rec);
       else pageOn(rec);
       if (rec.seen) rec.since = now;
@@ -355,6 +360,19 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     },
 
     leave,
+
+    page: (box) => {
+      const rec = recs.get(box);
+      return rec?.ready ? rec.frame.contentDocument : null;
+    },
+
+    pages: () => [...recs.values()].filter((rec) => rec.ready && !rec.thumb && rec.frame.contentDocument).map((rec) => [rec.box, rec.frame.contentDocument]),
+
+    drive: (boxes) => {
+      if (boxes.length === driven.size && boxes.every((box) => driven.has(box))) return;
+      driven = new Set(boxes);
+      soon();
+    },
 
     full: (on) => {
       full = on;

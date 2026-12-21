@@ -3,14 +3,15 @@
 //   node serve.mjs [board-dir] [--port 4310]
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardBuild, shellFiles } from '../manifest.mjs';
 import { act, hold, readRun } from './iterate.mjs';
+import { tuned } from './knobs.mjs';
 import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, workspaceOf, workspacePort } from './registry.mjs';
-import { edits, flaw, leadRound, optionStatus, preview, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -257,6 +258,33 @@ const publishedLink = (dir) => {
   }
 };
 
+// Saves the reviewer's sliders as a new round: a copy of the page beside the
+// original, with the new values written in. The original file stays as it was.
+const tuneRound = (dir) => (board, { id, round, was, now }, exists) => {
+  const at = resolveRound(board, `${id}/${round}`);
+  if (!at) return `No round ${id}/${round}`;
+  const { src } = at.round;
+  const file = filePart(src);
+  const inside = () => `${realpathSync(dirname(join(dir, file)))}${sep}`.startsWith(realpathSync(dir) + sep);
+  if (remote(src) || !/\.html?$/i.test(file) || !safeRel(file) || !exists(file) || !inside()) return 'Only a page in the board folder can be tuned.';
+  let made;
+  try {
+    made = tuned(readFileSync(join(dir, file), 'utf8'), was, now);
+  } catch (err) {
+    return err.message;
+  }
+  if (made.why) return made.why;
+  const stem = file.replace(/(-r\d+)?\.html?$/i, '');
+  let n = at.option.rounds.length + 1;
+  while (existsSync(join(dir, `${stem}-r${n}.html`))) n += 1;
+  const copy = `${stem}-r${n}.html`;
+  writeFileSync(join(dir, copy), made.page, { flag: 'wx' });
+  const why = edits.round(board, { id, src: copy + src.slice(file.length), note: made.note, from: `${id}/${round}` }, exists);
+  if (why) rmSync(join(dir, copy));
+  else at.option.rounds.at(-1).tuned = true;
+  return why;
+};
+
 // Publish runs the same command an agent would, one at a time per board.
 const publishing = new Map();
 const runMock = (command, dir) => {
@@ -323,6 +351,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
     if (path === '/api/comment') return change(req, res, dir, edits.comment, shared);
     if (shared) return send(res, 403, 'Forbidden');
     if (path === '/api/edit') return change(req, res, dir, edit);
+    if (path === '/api/tune') return change(req, res, dir, tuneRound(dir));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
   if (shared) {

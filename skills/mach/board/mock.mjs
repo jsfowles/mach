@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, origin, place, register, savedView, saveTargets, saveView, setShare, shareTargets, sortBoards, stampFile, startingViews, unregister, useWorkspace, withLock, workspace, workspaceOf, workspaces } from './registry.mjs';
 import { codexThread, dropCodex, readRun, saveCodex } from './iterate.mjs';
+import { knobsIn } from './knobs.mjs';
 import { shellFiles } from '../manifest.mjs';
 import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
@@ -1161,6 +1162,15 @@ if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
   const slot = option?.rounds.at(-1).slot;
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}${slot ? `, shown in place of ${option.id}/${slot} as "Round ${slot} → ${option.rounds.length}"` : ''}`);
+  const src = option?.rounds.at(-1).src;
+  if (src && !remote(src) && /\.html?$/i.test(filePart(src))) {
+    try {
+      const knobs = knobsIn(readFileSync(join(root, filePart(src)), 'utf8'));
+      if (knobs) console.log(`Tune shows: ${knobs.map(({ label }) => label).join(', ')}`);
+    } catch (err) {
+      console.log(`Tune will not show. ${err.message}`);
+    }
+  }
   if (option?.holds?.length) console.log(`Must still be in this round: ${option.holds.map((held) => JSON.stringify(held)).join(', ')}`);
 }
 if (['add', 'round'].includes(command)) {

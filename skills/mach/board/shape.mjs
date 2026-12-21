@@ -68,9 +68,9 @@ export const runPhase = (run, now = Date.now()) => {
 export const keptRounds = (board) => board.options.filter((o) => !o.hidden && o.kind !== 'system').flatMap((o) =>
   o.rounds.flatMap((r, i) => (!r.archived && roundStatus(o, i) === 'kept' ? [{ ref: `${o.id}/${i + 1}`, id: o.id, name: o.name, round: i + 1, said: r.said ?? [] }] : [])));
 
-// The rounds this run has made so far, oldest first.
+// The rounds this run has made so far, oldest first. The reviewer's own sliders are not the run's.
 export const madeRounds = (board, run) => board.options.flatMap((o) =>
-  o.rounds.flatMap((r, i) => (r.addedAt >= run.at && run.refs.some(({ ref }) => ref === r.from) ? [{ at: r.addedAt, from: r.from, id: o.id, round: i + 1 }] : [])))
+  o.rounds.flatMap((r, i) => (r.addedAt >= run.at && !r.tuned && run.refs.some(({ ref }) => ref === r.from) ? [{ at: r.addedAt, from: r.from, id: o.id, round: i + 1 }] : [])))
   .sort((a, b) => a.at - b.at);
 
 // Which kept round is being changed now, and what to say on it.
