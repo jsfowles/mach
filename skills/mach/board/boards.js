@@ -85,7 +85,7 @@ const ago = (ms) => {
   return clock.format(-Math.round(mins / 60 / 24), 'day');
 };
 
-export const facts = (b) => [plural(b.options, 'option'), b.kept > 0 && `${b.kept} kept`, b.comments > 0 && plural(b.comments, 'comment'), ago(b.changed)].filter(Boolean).join(' · ');
+export const facts = (b) => [b.state, plural(b.options, 'option'), b.kept > 0 && `${b.kept} kept`, b.comments > 0 && plural(b.comments, 'comment'), ago(b.changed)].filter(Boolean).join(' · ');
 
 // Boards grouped by repo. Repos sort by name and boards keep the server's order.
 export const byProject = (list) => [...new Set(list.map((b) => b.project))].sort().map((project) => [project, list.filter((b) => b.project === project)]);

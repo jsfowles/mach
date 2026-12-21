@@ -12,7 +12,7 @@ import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, o
 import { codexThread, dropCodex, readRun, saveCodex } from './iterate.mjs';
 import { knobsIn } from './knobs.mjs';
 import { shellFiles } from '../manifest.mjs';
-import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,6 +57,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   system <dir> FILE             record the board's existing design tokens file
   audit <dir> 01/2              measure a round's colours, sizes, gaps and timings into system/audit.md
   handoff <dir> 01/2 --scope "what to build" [--rules FILE]   write handoff.md for the agent that builds a kept round
+  built <dir> 01/2 [--url URL]  mark a kept round as built and show the real page beside it. --drop undoes it
   sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
   add <dir> <id> --name N --axis A --src FILE [--note T] [--from 01/1] [--group ID]
   round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
@@ -117,9 +118,9 @@ const parse = () => {
     doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
-    handoff: ['scope', 'rules'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
+    handoff: ['scope', 'rules'], built: ['url', 'drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) || (command === 'built' && key === 'drop') ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -230,7 +231,7 @@ const change = async (op, input) => {
   const live = await hub();
   // Versioned hubs share the board file lock. Use our writer on a version
   // mismatch so a running older hub cannot discard timing or comparison data.
-  const versioned = ['add', 'round', 'report', 'choose', 'tablet', 'hold'].includes(op);
+  const versioned = ['add', 'round', 'report', 'choose', 'tablet', 'hold', 'built'].includes(op);
   const local = versioned && live?.build && live.build !== (await import('../manifest.mjs')).boardBuild();
   if (local && !listed()) await register(root);
   if (live && !local) {
@@ -396,7 +397,9 @@ const list = async () => {
     console.log(live ? allBoards(live.port) : 'Its board server is not running (mock.mjs serve <dir>).');
     if (live?.share) console.log(`Shared for review: ${live.share}/ (Comment and Keep)`);
     for (const b of listed) {
-      const title = project ? `${(await readBoard(b.dir).catch(() => null))?.title ?? 'Unreadable board'}  ` : '';
+      const board = project ? await readBoard(b.dir).catch(() => null) : null;
+      const state = board && !flaw(board) ? boardState(board) : '';
+      const title = project ? `${board?.title ?? 'Unreadable board'}${state ? ` (${state})` : ''}  ` : '';
       console.log(`${title}${live ? boardLink(live.port, b.id) : b.id}  ${b.dir}`);
     }
   }
@@ -986,7 +989,17 @@ const handoff = async () => {
     '',
     '## Check',
     '',
-    'Before the first report, put the mock beside the built page at each mocked size. Compare every part. Report what differs.',
+    'Before the first report, put the real page beside the mock:',
+    '',
+    '```sh',
+    `node ${JSON.stringify(fileURLToPath(import.meta.url))} built ${JSON.stringify(root)} ${ref} --url http://localhost:3000/the-page`,
+    '```',
+    '',
+    'The board then shows both at each mocked size, and marks this board Built. Compare each of these, fix what differs, and list what still does:',
+    '',
+    ...[...parts.map((p) => `${p}: layout, spacing, type, color and states`), ...(option.holds ?? []).map((held) => `Must stay: ${held}`), ...(parts.length ? [] : ['Every part of the page: layout, spacing, type, color and states']), 'Every piece of copy', `Each size: ${sizes}`, 'Motion: trigger, timing and ending'].map((line) => `- [ ] ${line}`),
+    '',
+    'Then give the person the board link and ask if it matches.',
     '',
     '## Measured values',
     '',
@@ -994,6 +1007,21 @@ const handoff = async () => {
   ];
   writeFileSync(join(root, 'handoff.md'), `${lines.join('\n')}\n`);
   console.log(`Handoff: ${join(root, 'handoff.md')}\n${parts.length} marked part${parts.length === 1 ? '' : 's'}, ${history.length} round${history.length === 1 ? '' : 's'} of decisions.`);
+};
+
+// A page can refuse to sit in a frame, or be off. Say so now, as the board only shows a blank.
+const built = async () => {
+  const ref = need(rest[0], 'a kept round such as 01/2');
+  await change('built', { ref, url: opts.url, drop: opts.drop });
+  if (opts.drop || !opts.url) return;
+  const id = listed()?.id;
+  const live = await hub();
+  if (live && id) console.log(`Side by side: ${boardLink(live.port, id)}#${ref}`);
+  const res = await fetch(opts.url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+  if (!res) return console.log(`${opts.url} did not answer, so its frame stays blank until it runs.`);
+  await res.body?.cancel();
+  if (!res.ok) console.log(`${opts.url} answered ${res.status}.`);
+  if (res.headers.has('x-frame-options') || /frame-ancestors/.test(res.headers.get('content-security-policy') ?? '')) console.log('That page limits which sites can frame it, so the board may show a blank. Use the dev server, or compare it in its own tab.');
 };
 
 // Copy the system page template for one tokens file and register it as the
@@ -1130,6 +1158,7 @@ const commands = {
   system: () => change('system', { file: need(rest[0], 'a path inside the board folder') }),
   audit: auditRound,
   handoff,
+  built,
   sheet,
   add: () => change('add', { ...revision(), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis') }),
   round: () => change('round', revision()),

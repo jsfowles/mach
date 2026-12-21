@@ -11,7 +11,7 @@ import { boardBuild, shellFiles } from '../manifest.mjs';
 import { act, hold, readRun } from './iterate.mjs';
 import { tuned } from './knobs.mjs';
 import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, workspaceOf, workspacePort } from './registry.mjs';
-import { edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +89,7 @@ const body = (req) =>
 
 // mock.mjs sends these through the hub while it runs, so its writes queue
 // behind the reviewer's picks and comments instead of racing them.
-const agentEdits = ['status', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold'];
+const agentEdits = ['status', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
 const edit = (board, { op, ...input }, exists) => (agentEdits.includes(op) ? edits[op](board, input, exists) : `Unknown edit ${op}`);
 
 
@@ -207,6 +207,7 @@ const card = async ({ id, dir }, shared) => {
     return {
       ...base,
       title: board.title ?? id,
+      state: boardState(board),
       brief: board.brief ?? '',
       cover: front ? front.rounds[lead].src : '',
       size: sizes.reduce((wide, size) => (size[0] > wide[0] ? size : wide)),

@@ -6,11 +6,12 @@ const shelf = document.getElementById('shelf');
 const count = document.getElementById('count');
 addSettings();
 const tiles = new Map();
+const needs = 'Needs a pick';
 
 const make = (b) => {
   const tile = el('li', { class: 'tile' }, [
     el('div', { class: 'thumb' }),
-    el('p', { class: 'task' }),
+    el('div', { class: 'top' }, [el('p', { class: 'state' }), el('p', { class: 'task' })]),
     el('h3', {}, [el('a', { href: `/b/${b.id}/` })]),
     el('p', { class: 'about' }),
     el('p', { class: 'facts' }),
@@ -28,7 +29,11 @@ const fill = (tile, b, was) => {
   link.setAttribute('aria-label', fresh ? `${b.title}, changed since you last looked` : b.title);
   tile.querySelector('.task').textContent = [fresh && 'New', b.tree].filter(Boolean).join(' · ');
   tile.querySelector('.about').textContent = b.brief;
-  tile.querySelector('.facts').textContent = facts(b);
+  const state = tile.querySelector('.state');
+  state.textContent = b.state ?? '';
+  state.hidden = !b.state;
+  state.classList.toggle('needs', b.state === needs);
+  tile.querySelector('.facts').textContent = facts({ ...b, state: '' });
 };
 
 let drawn = '';
@@ -36,7 +41,8 @@ const draw = async () => {
   const list = await fetchBoards();
   if (!list) return;
   const groups = byProject(list);
-  count.textContent = list.length === 0 ? '' : `${plural(list.length, 'board')} in ${plural(groups.length, 'project')}`;
+  const waiting = list.filter((b) => b.state === needs).length;
+  count.textContent = list.length === 0 ? '' : [waiting > 0 && `${waiting} need${waiting === 1 ? 's' : ''} a pick`, `${plural(list.length, 'board')} in ${plural(groups.length, 'project')}`].filter(Boolean).join(' · ');
   const layout = JSON.stringify(groups.map(([project, boards]) => [project, boards.map((b) => b.id)]));
   if (layout !== drawn) {
     drawn = layout;

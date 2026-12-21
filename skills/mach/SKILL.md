@@ -18,7 +18,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Motion variants | [animate](reference/animate.md) |
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
 | Wait for or answer the board's Iterate button | [iterate](reference/iterate.md#iterate-from-the-board) |
-| Build a kept round in the project | [iterate](reference/iterate.md#build) |
+| Build a kept round in the project, or check the build against it | [iterate](reference/iterate.md#build) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | Check or critique a mock | [review](reference/review.md) |
 | Draw how something works, or add to the project's Sketches | [draw](reference/draw.md) |

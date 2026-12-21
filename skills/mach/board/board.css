@@ -756,6 +756,16 @@ svg {
   text-overflow: ellipsis;
 }
 
+/* What the reviewer liked, which every later round must keep. */
+.holds {
+  width: 0;
+  min-width: 100%;
+  margin: -0.5em 0 1em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rounds {
   display: flex;
   align-items: flex-start;
@@ -805,7 +815,7 @@ svg {
 }
 
 @container (width < 23em) {
-  .head .was {
+  .head :is(.was, .done) {
     display: none;
   }
 }
@@ -841,6 +851,11 @@ svg {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 1.08em;
+}
+
+.head .done {
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .round[data-status="cut"] .head strong {
@@ -1357,6 +1372,13 @@ svg {
 
 @media (max-width: 430px) {
   .zoom output {
+    display: none;
+  }
+}
+
+/* On a phone, pinching and tapping a frame zoom, and Fit goes back. */
+@media (max-width: 430px) and (pointer: coarse) {
+  .zoom button:has(svg) {
     display: none;
   }
 }

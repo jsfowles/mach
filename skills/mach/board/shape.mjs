@@ -100,6 +100,16 @@ export const optionStatus = (o) => {
   return all.every((status) => status === 'cut') ? 'cut' : 'open';
 };
 
+// What a board is waiting for, in the reviewer's words. Drawings explain something, so
+// they never wait for a pick.
+export const boardState = (board) => {
+  const options = board.options.filter((o) => !o.hidden && o.kind !== 'system');
+  if (board.sizes?.drawing || !options.length) return '';
+  const kept = options.flatMap((o) => o.rounds.filter((r, i) => !r.archived && roundStatus(o, i) === 'kept'));
+  if (kept.length) return kept.some((r) => r.built) ? 'Built' : 'Picked';
+  return options.some((o) => optionStatus(o) === 'open') ? 'Needs a pick' : '';
+};
+
 // The newest round still in play stays on a folded canvas. The board cover favors the most recent pick.
 export const latestRound = (o) => o.rounds.findLastIndex((r, i) => !r.archived && roundStatus(o, i) !== 'cut');
 
@@ -220,6 +230,7 @@ export const problems = (board, exists) => {
         if (r[key] !== undefined && typeof r[key] !== 'boolean') out.push(`${at}, round ${i + 1}: ${key} must be true or false`);
       }
       if (r.run !== undefined && (!Number.isInteger(r.run) || !board.runs?.[r.run])) out.push(`${at}, round ${i + 1}: missing run`);
+      if (r.built !== undefined && (typeof r.built !== 'object' || (r.built?.url !== undefined && !webUrl(r.built.url)))) out.push(`${at}, round ${i + 1}: built needs the address of the real page`);
       const quotes = r.said ?? [];
       if (!Array.isArray(quotes) || quotes.some((q) => typeof q !== 'string' || q === '')) out.push(`${at}, round ${i + 1}: said must be a list of quotes`);
       if (r.status !== undefined && !statuses.includes(r.status)) out.push(`${at}, round ${i + 1}: status must be open, kept or cut`);
@@ -245,6 +256,7 @@ const srcProblem = (src, exists, used) => {
   return null;
 };
 
+const webUrl = (value) => typeof value === 'string' && value.length <= 2000 && remote(value) && URL.canParse(value);
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const find = (board, id) => board.options.find((o) => o.id === id);
 const validGroup = (group) => typeof group === 'string' && idPattern.test(group);
@@ -454,6 +466,20 @@ export const edits = {
     if (holds.includes(held)) return null;
     if (holds.length === 6) return 'Six holds is the limit. Drop one first.';
     o.holds = [...holds, held];
+    return null;
+  },
+
+  // The real page made from a kept round. The canvas shows it beside the mock.
+  built: (board, { ref, url, drop }) => {
+    const at = resolveRound(board, ref);
+    if (!at) return `No round ${ref}`;
+    if (drop) {
+      delete at.round.built;
+      return null;
+    }
+    if (roundStatus(at.option, at.index) !== 'kept') return `${ref} is not kept. Use keep or choose first.`;
+    if (url !== undefined && !webUrl(url)) return 'Use the full address of the real page, such as http://localhost:3000/pricing';
+    at.round.built = { at: new Date().toISOString(), ...(url ? { url } : {}) };
     return null;
   },
 

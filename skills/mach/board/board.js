@@ -321,12 +321,18 @@ const talk = (id, round) => {
   notes.querySelector('textarea')?.focus();
 };
 
+// The panel takes room from the canvas, so bring the round into what is left. A
+// narrow screen shows only the design.
+const tuneView = () => {
+  const panel = panelOf(world, sel, target);
+  cam.focus((pane.clientWidth <= 600 && panel.querySelector('.view')) || panel, right());
+};
+
 const tune = (id, round) => {
   if (side === 'tune' && sel === id && target === round) return closeSide();
   side = 'tune';
   select(id, round);
-  // The panel takes room from the canvas, so bring the round into what is left.
-  cam.focus(panelOf(world, id, round), right());
+  tuneView();
   tuner.panel.querySelector('input')?.focus({ preventScroll: true });
 };
 
@@ -946,7 +952,10 @@ const addTuner = async () => {
         return false;
       }
       const made = option(id).rounds.findLastIndex((r) => r.tuned && r.from === `${id}/${round}`) + 1;
-      if (made && side === 'tune' && sel === id && target === round) focus(id, made);
+      if (made && side === 'tune' && sel === id && target === round) {
+        focus(id, made);
+        tuneView();
+      }
       tell(`Saved as round ${made}. Round ${round} is in the history.`);
       return true;
     },

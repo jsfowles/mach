@@ -165,6 +165,8 @@ export const createTuner = ({ frames, panelOf, next, save, close }) => {
     parts.go.textContent = busy ? 'Saving…' : `Save as round ${next(at.id)}`;
     parts.go.disabled = busy || !touched();
     parts.back.disabled = busy || !touched();
+    // A narrow screen leaves this much room for the panel under the design.
+    document.documentElement.style.setProperty('--tune', `${panel.offsetHeight}px`);
   };
 
   const listOf = (doc) => {

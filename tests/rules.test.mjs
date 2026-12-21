@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { files, source, version } from '../skills/mach/manifest.mjs';
-import { canvasView, edits, leadRound, optionStatus, problems, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
+import { boardState, canvasView, edits, leadRound, optionStatus, preview, problems, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
 const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
@@ -576,7 +576,7 @@ test('handoff writes one file for a kept round and refuses an open one or a miss
     assert.match(run('01/1', '--scope', 'One screen').stderr, /not kept/);
     assert.match(run('01/2', '--scope', 'One screen: /pricing', '--rules', join(dir, 'rules.md')).stdout, /2 marked parts, 2 rounds/);
     const text = readFileSync(join(dir, 'handoff.md'), 'utf8');
-    for (const want of ['One screen: /pricing', '**01/1** First pass', 'Said: "Keep the headline"', '- Hero\n- PriceCard', 'colocated module file', '`#a84e35`', '01-r2.html']) assert.ok(text.includes(want), want);
+    for (const want of ['One screen: /pricing', '**01/1** First pass', 'Said: "Keep the headline"', '- Hero\n- PriceCard', 'colocated module file', '`#a84e35`', '01-r2.html', '- [ ] PriceCard:', 'built "']) assert.ok(text.includes(want), want);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -693,7 +693,7 @@ test('a new board from a worktree lives in the main checkout, and later chats in
     assert.ok(existsSync(join(one, '.mocks/boxed/board.json')));
 
     assert.equal(run(two, 'serve', '.mocks/hero').status, 0);
-    assert.match(run(one, 'list', '.').stdout, /^Hero  http.+hero$/m);
+    assert.match(run(one, 'list', '.').stdout, /^Hero \(Needs a pick\)  http.+hero$/m);
     assert.doesNotMatch(run(home, 'list', home).stdout, /Hero/);
 
     rmSync(join(one, '.mocks/boxed'), { recursive: true });
@@ -764,4 +764,26 @@ test('a board in an app wears its accent and passes its shortcuts back, and list
   } finally {
     for (const name of ['window', 'parent', 'document', 'addEventListener']) delete globalThis[name];
   }
+});
+
+test('a board says what it waits for, and only a kept round can be built', () => {
+  const b = board(option('01', 2), option('02', 1));
+  assert.equal(boardState(b), 'Needs a pick');
+  assert.match(edits.built(b, { ref: '01/2' }), /not kept/);
+  edits.pick(b, { id: '01', round: 2, status: 'kept' });
+  assert.equal(boardState(b), 'Picked');
+  assert.match(edits.built(b, { ref: '01/2', url: 'javascript:alert(1)' }), /full address/);
+  assert.match(edits.built(b, { ref: '01/9' }), /No round/);
+  assert.equal(edits.built(b, { ref: '01/2', url: 'http://localhost:3000/pricing' }), null);
+  assert.equal(boardState(b), 'Built');
+  assert.deepEqual(problems(b, yes), []);
+  assert.equal('built' in preview(b).options[0].rounds[1], false);
+  edits.pick(b, { id: '01', round: 2, status: 'open' });
+  assert.equal(boardState(b), 'Needs a pick');
+  edits.pick(b, { id: '01', round: 2, status: 'kept' });
+  edits.built(b, { ref: '01/2', drop: true });
+  assert.equal(boardState(b), 'Picked');
+  assert.equal(boardState({ ...board(option('01', 1)), sizes: { drawing: [960, 600] } }), '');
+  assert.equal(boardState(board(option('01', 1, { status: 'cut' }))), '');
+  assert.equal(boardState(board()), '');
 });

@@ -65,4 +65,6 @@ It writes `handoff.md` in the board folder: the source file, decisions, marked p
 
 Start the project workflow from that file (use implement if installed). Follow its **Before the first edit** step and wait for a yes. Several choices become `?variant=` branches on the real route.
 
+When the page runs, link it with `node "$M" built "$D" 02/3 --url http://localhost:3000/pricing`. The board shows the real page beside the kept round at each size and marks the board **Built**. Work through the checklist at the end of `handoff.md`, fix what differs, then send the board link. Without a page to link, leave out `--url`. Link a preview deployment instead when the dev server will be off.
+
 For motion revisions apply [motion checks](animate.md#motion-checks) to the changed sequence. [Finish the batch](../SKILL.md#finish-a-batch) once for all changed rounds.

@@ -3,10 +3,11 @@
 import { el, here, url } from './dom.js';
 
 // `frames` makes the box that shows the round's page.
-const buildFrame = (o, size, dims, round, i, frames) => {
-  const label = `${o.id} ${o.name}, ${size}, round ${i + 1}`;
+const buildFrame = (o, { key, size, dims, src }, i, frames) => {
+  const real = key !== size;
+  const label = `${o.id} ${o.name}, ${size}, round ${i + 1}${real ? ', built page' : ''}`;
   const name = el('figcaption', {}, [
-    el('b', { text: size.charAt(0).toUpperCase() + size.slice(1) }),
+    el('b', { text: `${size.charAt(0).toUpperCase()}${size.slice(1)}${real ? ' · Built' : ''}` }),
     el('strong', { class: 'hint', text: 'Active' }),
     el('span', { class: 'hint', text: 'Esc to leave' }),
   ]);
@@ -14,15 +15,22 @@ const buildFrame = (o, size, dims, round, i, frames) => {
     'figure',
     {
       class: 'frame',
-      'data-size': size,
+      'data-size': key,
+      'data-src': src,
       'data-dims': dims.join('x'),
       'data-round': i + 1,
       'oai-annotatable': label,
-      'oai-annotation-metadata': JSON.stringify({ option: o.id, round: i + 1, size, src: round.src }),
+      'oai-annotation-metadata': JSON.stringify({ option: o.id, round: i + 1, size, src }),
     },
-    [name, frames.make({ file: round.src, size: dims, label })],
+    [name, frames.make({ file: src, size: dims, label })],
   );
 };
+
+// Each size of a round, with the real page beside the mock once it is built.
+const viewsOf = (round, sizes) => Object.entries(sizes).flatMap(([size, dims]) => [
+  { key: size, size, dims, src: round.src },
+  ...(round.built?.url ? [{ key: `${size}-built`, size, dims, src: round.built.url }] : []),
+]);
 
 // A round is one panel: its label and buttons, what changed, and its frames.
 // `fill` puts the words and states on it.
@@ -43,6 +51,7 @@ const buildRound = (o, round, i) => {
   return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
     el('header', { class: 'head' }, [
       el('strong', {}, ['Round ', ...(was ? [el('span', { class: 'was', text: `${was} → ` })] : []), String(i + 1)]),
+      el('span', { class: 'done', text: 'Built' }),
       page,
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
       talk,
@@ -64,6 +73,7 @@ const buildRow = (o) =>
       el('a', { class: 'link', 'data-act': 'row-link', title: 'Copy a link to this row on the board', text: 'Copy link' }),
       el('p', { class: 'axis' }),
     ]),
+    el('p', { class: 'holds' }),
     el('div', { class: 'rounds' }),
   ]);
 
@@ -104,6 +114,7 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
   put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
+  put(row.querySelector('.holds'), o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '');
   const more = row.querySelector('.more');
   more.hidden = early === 0;
   more.textContent = unfolded ? 'Hide earlier' : `+${early} earlier`;
@@ -114,6 +125,7 @@ const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) 
     const panel = row.querySelector(`.round[data-round="${n}"]`);
     const quotes = round.said ?? [];
     panel.dataset.status = status;
+    panel.querySelector('.done').hidden = !round.built || status !== 'kept';
     panel.querySelector('.link').href = spot(reviewOrigin, `${encodeURIComponent(o.id)}/${n}`);
     const talk = panel.querySelector('.talk');
     talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
@@ -144,13 +156,14 @@ const syncRounds = (row, { option: o, rounds }, frames) => {
     at++;
     // Keep and tablet can insert a viewport between two existing frames.
     const strip = panel.querySelector('.frames');
+    const views = viewsOf(round, sizes);
     for (const frame of [...strip.children]) {
-      if (sizes[frame.dataset.size]?.join('x') !== frame.dataset.dims) frame.remove();
+      const view = views.find(({ key }) => key === frame.dataset.size);
+      if (view?.dims.join('x') !== frame.dataset.dims || view.src !== frame.dataset.src) frame.remove();
     }
-    const views = Object.entries(sizes);
-    views.forEach(([name, dims], j) => {
+    views.forEach((view, j) => {
       const next = strip.children[j];
-      if (next?.dataset.size !== name) strip.insertBefore(buildFrame(o, name, dims, round, n - 1, frames), next ?? null);
+      if (next?.dataset.size !== view.key) strip.insertBefore(buildFrame(o, view, n - 1, frames), next ?? null);
     });
     while (strip.childElementCount > views.length) strip.lastElementChild.remove();
   }
