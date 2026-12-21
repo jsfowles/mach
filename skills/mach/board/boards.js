@@ -26,8 +26,22 @@ export const addSettings = () => {
     <circle cx="12" cy="12" r="3.5"/>
   </svg>`;
   const panel = el('div', { id: 'settings', popover: true, 'aria-label': 'Settings', role: 'group' });
-  const choices = (name, title, values) => {
+  // Shows the saved value, saves each change and follows other tabs.
+  const remember = (name, group, apply) => {
     const key = 'mach-' + name;
+    const restore = () => apply(localStorage.getItem(key));
+    restore();
+    group.addEventListener('input', (event) => {
+      apply(event.target.value);
+      localStorage.setItem(key, event.target.value);
+    });
+    window.addEventListener('storage', (event) => {
+      if (event.key === key || event.key === null) restore();
+    });
+    window.addEventListener('pageshow', restore);
+    panel.append(group);
+  };
+  const choices = (name, title, values) => {
     const legend = el('legend', { text: title });
     const group = el('fieldset', { class: name }, [legend]);
     const inputs = values.map((value) => {
@@ -44,19 +58,18 @@ export const addSettings = () => {
       document.documentElement.dataset[name] = selected.value;
       if (name === 'accent') legend.textContent = title + ' · ' + selected.value;
     };
-    const restore = () => apply(localStorage.getItem(key));
-    restore();
-    group.addEventListener('change', (event) => {
-      apply(event.target.value);
-      localStorage.setItem(key, event.target.value);
+    remember(name, group, apply);
+  };
+  const dots = () => {
+    const input = el('input', { type: 'range', min: 0, max: 100, step: 5, value: 50, 'aria-label': 'Dot brightness' });
+    const group = el('fieldset', { class: 'dots' }, [el('legend', { text: 'Dots' }), input]);
+    remember('dots', group, (saved) => {
+      input.value = saved ?? input.defaultValue;
+      document.documentElement.style.setProperty('--dots', input.value + '%');
     });
-    window.addEventListener('storage', (event) => {
-      if (event.key === key || event.key === null) restore();
-    });
-    window.addEventListener('pageshow', restore);
-    panel.append(group);
   };
   choices('appearance', 'Appearance', ['System', 'Light', 'Dark']);
+  if (document.querySelector('.pane')) dots();
   choices('accent', 'Accent', ['Terracotta', 'Blue', 'Teal', 'Violet', 'Rose', 'Graphite']);
   document.querySelector('.bar').append(button, panel);
 };
