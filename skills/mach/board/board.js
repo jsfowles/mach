@@ -1,6 +1,6 @@
 import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } from './boards.js';
 import { createCamera } from './camera.js';
-import { el } from './dom.js';
+import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
 import { drawRows, panelOf, rowOf, selectPanel, whereIs } from './rows.js';
 import { canvasView, commentMax, flaw, roundStatus } from './shape.mjs';
@@ -700,6 +700,7 @@ document.addEventListener('keydown', (e) => {
 byId('zoom-in').addEventListener('click', () => cam.zoomBy(1.25));
 byId('zoom-out').addEventListener('click', () => cam.zoomBy(0.8));
 byId('zoom-fit').addEventListener('click', showAll);
+document.addEventListener('keydown', passKey);
 window.addEventListener('resize', () => cam.auto ? fit() : cam.refresh());
 
 // A hidden tab lets go of its stream, as the browser allows six connections to

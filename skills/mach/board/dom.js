@@ -17,3 +17,18 @@ export const el = (tag, attrs = {}, kids = []) => {
 export const here = new URL('.', document.baseURI).pathname;
 
 export const url = (src, base = here) => pageUrl(src, base);
+
+// An app can show the board in a frame. It names the shortcuts it wants to keep,
+// such as 'meta+shift+KeyU', and the board passes those back. Others stay here.
+let host = null;
+if (globalThis.parent && parent !== window) {
+  addEventListener('message', (e) => {
+    if (e.source === parent && Array.isArray(e.data?.machKeys)) host = { origin: e.origin, keys: new Set(e.data.machKeys) };
+  });
+}
+export const passKey = (e) => {
+  const combo = [e.metaKey && 'meta', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.code].filter(Boolean).join('+');
+  if (e.repeat || !host?.keys.has(combo)) return;
+  e.preventDefault();
+  parent.postMessage({ machKey: combo }, host.origin);
+};

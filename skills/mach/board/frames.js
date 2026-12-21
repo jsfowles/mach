@@ -1,4 +1,4 @@
-import { el, here, url } from './dom.js';
+import { el, here, passKey, url } from './dom.js';
 import { filePart, remote, tallest } from './shape.mjs';
 
 // A frame narrower than this on screen is too small to watch or use.
@@ -124,6 +124,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
       doc.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && live === rec) leave();
       });
+      doc.addEventListener('keydown', passKey);
       doc.addEventListener('animationstart', () => {
         if (rec.asleep) pause(rec);
       });
