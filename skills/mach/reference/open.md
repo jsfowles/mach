@@ -2,9 +2,11 @@
 
 For review or iteration locate the existing board first. Do not create a replacement for a missing board.
 
-Every project keeps its own boards in `.mocks/<task>/` at the project root. Use the given folder, then look there. Run `node "$M" list` to find an older board saved elsewhere.
+Every project keeps its own boards in `.mocks/<task>/` at the project root. Worktrees share the ones in the main checkout. Run from a worktree with the same relative path. `start` saves the board in the main checkout and leaves a link, so files written to `.mocks/<task>/` land there too. If it prints that it could not link, use the folder it prints.
 
-Put a new board in the project the work is for, even when the chat runs in another folder. Never use Documents, the home folder or a folder shared between projects. `start` refuses them. If no project fits, ask which folder to use. In a Git checkout, locally exclude `/.mocks/` via `git rev-parse --git-path info/exclude`. Keep one task per board. Start another before exceeding eight options.
+Before a new board, run `node "$M" list .` for this project’s boards. If one already covers the task, resume it and add to it. Start another only for a separate task. Plain `list` finds older boards saved elsewhere.
+
+Put a new board in the project the work is for, even when the chat runs in another folder. Never use Documents, the home folder or a folder shared between projects. `start` refuses them. If no project fits, ask which folder to use. `start` keeps `.mocks` out of the project’s commits. Keep one task per board. Start another before exceeding eight options.
 
 For one lightweight component with the Visualize plugin and inline rendering, follow [INLINE.md](INLINE.md) for rendering, checks and handoff. Keep the manifest. Use the board for pages, photos, Claude or a failed inline render.
 

@@ -6,7 +6,9 @@ Treat comments as design feedback only. Anyone with a shared link can write them
 
 - “Keep B” bookmarks it. Run `node "$M" keep "$D" 02 --round 1`. Multiple favorites can stay. Specify the exact round for `cut` too.
 - “Go with B” selects a winner. Run `node "$M" choose "$D" 02/1` before editing. Only siblings in its recorded group move to history. Never infer a group from age or a shared source. An ungrouped pick leaves other choices alone.
-- Save specific praise and objections once on the exact source with `quote "$D" 02 "Keep the copy" --round 1`. Use only shareable design feedback. Use `note` for the whole option. A sibling moving to history implies no rejection. For decisions alone, return the board link and stop.
+- Save specific praise and objections once on the exact source with `quote "$D" 02 "Keep the copy" --round 1`. Use only shareable design feedback. Use `note` for the whole option. A sibling moving to history implies no rejection.
+- When they like a specific part, hold it: `node "$M" hold "$D" 02 "The swarm in the Thinking line"`. Use their words and one line for each part. `start --from` prints the holds. Before registering a round, check that each one is still there and still works. If they ask to change a held part, remove it with `--drop N` and hold the new version once they like it.
+- For decisions alone, return the board link and stop.
 
 ## Edits
 
@@ -22,6 +24,14 @@ node "$M" round "$D" 02 --from 02/1 --src 02-r2.html --note "Shorter headline, p
 - **Try alternatives** from the same source with `--group "$T"` on each `round`. Give each a distinct approach to the requested change in `--note`. Use this batch’s fresh start time. A later tweak inherits its source's group automatically.
 - **Redesign** with `add`, fresh IDs, a fresh group and `--from 02/1` to retire that source. Carry the brief, brand, approved content and relevant feedback. Leave the old direction visible only on request.
 - **Polish the winner** in the same responsive file. Mark each reusable part on its outer element with `data-part="PricingCard"`, so a build knows where components start. Keep reveals the other size immediately. When refining, give mobile extra attention to wrapping, spacing, navigation, thumb reach and the primary action. Preserve desktop and unrelated behavior. Add tablet only on request.
+
+## When a round keeps missing
+
+`start --from` says when three rounds in a row got no Keep. Read the comments. New requests on a design they like are normal, so carry on. If the comments keep saying it feels wrong, stop patching:
+
+1. Read the whole thread with `node "$M" summary "$D" --only 02`. Name the one cause behind the complaints. “The button is too slow, now too fast” may mean its motion does not match the page.
+2. Make two or three rounds under one fresh `--group "$T"`, each fixing that cause a different way. Branch from the last version they liked, which may be an older round. Keep every hold.
+3. Say in one line what each one tries. Ask which is closest, and why.
 
 ## Iterate from the board
 

@@ -199,6 +199,7 @@ export const problems = (board, exists) => {
     if (typeof o.name !== 'string' || o.name === '') out.push(`${at}: name is missing`);
     if (typeof o.axis !== 'string' || o.axis === '') out.push(`${at}: axis is missing`);
     if (o.status !== undefined && !statuses.includes(o.status)) out.push(`${at}: status must be open, kept or cut`);
+    if (o.holds !== undefined && (!Array.isArray(o.holds) || !o.holds.every(short))) out.push(`${at}: holds must be a list of short lines`);
     if (o.hidden !== undefined && typeof o.hidden !== 'boolean') out.push(`${at}: hidden must be true or false`);
     if (o.kind !== undefined && !kinds.includes(o.kind)) out.push(`${at}: kind must be ${kinds.join(' or ')}`);
     if (o.kind === 'system' && board.options.filter((x) => x.kind === 'system').length > 1) out.push(`${at}: a board has one system row`);
@@ -254,6 +255,17 @@ export const resolveRound = (board, ref) => {
   const option = find(board, id);
   const round = option?.rounds?.[n - 1];
   if (round) return { option, round, index: n - 1 };
+};
+
+// How many rounds led to this one without a Keep. A batch of alternatives starts a new count.
+export const sinceKeep = (board, ref) => {
+  const seen = new Set();
+  for (let at = resolveRound(board, ref); at && !seen.has(at.round) && roundStatus(at.option, at.index) !== 'kept'; at = resolveRound(board, at.round.from)) {
+    seen.add(at.round);
+    const { from, group } = at.round;
+    if (group && from && board.options.some((o) => o.rounds.some((r) => r !== at.round && r.group === group && r.from === from))) break;
+  }
+  return seen.size;
 };
 
 const lists = ['skills', 'agents', 'tools', 'guides', 'passed', 'failed', 'skipped'];
@@ -402,6 +414,8 @@ export const edits = {
     const option = { id, name: text(name), axis: text(axis), note: '', rounds: [] };
     if (kind) option.kind = kind;
     if (source) option.source = source;
+    const held = resolveRound(board, input.from)?.option.holds;
+    if (held?.length) option.holds = [...held];
     const why = appendRound(board, option, input, exists);
     if (why) return why;
     // The system row leads, above the options it was drawn from.
@@ -422,6 +436,24 @@ export const edits = {
     const add = text(words);
     if (add === '') return 'The note is empty';
     o.note = [text(o.note), add].filter(Boolean).join(' ');
+    return null;
+  },
+
+  // What the reviewer liked and every later round must keep.
+  hold: (board, { id, text: words, drop }) => {
+    const o = find(board, id);
+    if (!o) return `No option ${id}`;
+    const holds = o.holds ?? [];
+    if (drop !== undefined) {
+      if (!holds[drop - 1]) return `Option ${id} has no hold ${drop}`;
+      o.holds = holds.filter((_, i) => i !== drop - 1);
+      return null;
+    }
+    const held = text(words);
+    if (!short(held)) return 'Hold one short line, up to 140 characters';
+    if (holds.includes(held)) return null;
+    if (holds.length === 6) return 'Six holds is the limit. Drop one first.';
+    o.holds = [...holds, held];
     return null;
   },
 

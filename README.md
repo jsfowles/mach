@@ -34,7 +34,7 @@ Start a new chat and try this prompt.
 
 > Use Mach to start the example board and send me the link.
 
-Each project keeps its boards in its own `.mocks` folder, and a board's menu shows only that project.
+Each project keeps its boards in its own `.mocks` folder, and a board's menu shows only that project. Git worktrees share the same boards.
 
 Open the **Board** link in your browser. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // The agent's one command for a board. `node mock.mjs help` lists the commands.
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, origin, register, savedView, saveTargets, saveView, setShare, shareTargets, sortBoards, stampFile, startingViews, unregister, useWorkspace, withLock, workspace, workspaceOf, workspaces } from './registry.mjs';
+import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, origin, place, register, savedView, saveTargets, saveView, setShare, shareTargets, sortBoards, stampFile, startingViews, unregister, useWorkspace, withLock, workspace, workspaceOf, workspaces } from './registry.mjs';
 import { codexThread, dropCodex, readRun, saveCodex } from './iterate.mjs';
 import { shellFiles } from '../manifest.mjs';
-import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -22,7 +22,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   brand use <name>              select an existing brand skill for this project
   view [desktop|mobile|both]    show or remember your starting view across projects
   start <dir> --title T --brief B   create, serve, resolve brand and print start time.
-                                New boards go in <project>/.mocks/<task>
+                                New boards go in <project>/.mocks/<task>. A worktree saves to its main checkout
     [--prior DIR]               show decisions from one related board locally
     [--view desktop|mobile|both|desktop-only|mobile-only|tablet] [--tablet]   this board only
   start <dir> [--only IDs]      resume with feedback. Also accepts --brand NAME, --no-brand, --local, --port N
@@ -44,7 +44,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   sketch <project>              open the project's lasting board of drawings, made on first use.
                                 Prints its folder and the next drawing's number. See reference/draw.md
   serve <dir> [--port N]        put the board on its workspace's server, print its link and the home link
-  list                          every board, by workspace, with its link and folder
+  list [project]                every board, by workspace, with its link and folder. Name a project for only its boards
   share <https://host> [dir]    let anyone with the link comment and toggle Keep on the boards in dir's workspace until restart
   unshare [dir]                 turn off tunnel access for dir's workspace without stopping local boards
   forget <dir>                  take the board off its server's list; its files stay
@@ -63,6 +63,8 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   tablet <dir>                  add tablet to an existing board
   quote <dir> <id> "text" [--round N]   add a quote to a round's said (latest by default)
   note <dir> <id> "text"        add to an option's note
+  hold <dir> <id> "text"        something liked that every later round must keep
+    [--drop N]                  take one off the list
   keep|cut|open <dir> <id> [--round N]  record a pick. With no round,
                                 keep marks the latest round, cut and open mark every round
   hide|show <dir> <id>          take an option off the canvas, or put it back
@@ -114,7 +116,7 @@ const parse = () => {
     doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
-    handoff: ['scope', 'rules'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], keep: ['round'], cut: ['round'], open: ['round'],
+    handoff: ['scope', 'rules'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
   };
   const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) ? 'boolean' : 'string' }]));
   try {
@@ -153,7 +155,50 @@ const sketches = (dir) => {
   const shared = git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout?.trim();
   return join(basename(shared ?? '') === '.git' ? dirname(shared) : dir, '.mocks', 'sketches');
 };
-const root = command === 'demo' ? resolve(base, 'examples', 'listening-room') : command === 'sketch' ? sketches(resolve(dirArg)) : moved(resolve(dirArg ?? '.'));
+const writable = (dir) => {
+  while (!existsSync(dir)) dir = dirname(dir);
+  try {
+    accessSync(dir, constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// Every worktree of a project uses the boards in its main checkout. A board already in
+// the worktree stays there, and so does a new one when a sandbox blocks the main checkout.
+const mainBoard = (dir) => {
+  const project = dirname(dirname(dir));
+  if (basename(dirname(dir)) !== '.mocks' || !existsSync(project)) return dir;
+  if (existsSync(dir) && (!statSync(dir).isDirectory() || readdirSync(dir).length)) return dir;
+  const [own, shared, prefix = ''] = (git(project, 'rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir', '--show-prefix').stdout ?? '').split('\n');
+  if (!shared || own === shared || basename(shared) !== '.git') return dir;
+  const main = dirname(shared);
+  const same = join(main, prefix);
+  const at = moved(join(existsSync(same) ? same : main, '.mocks', basename(dir)));
+  return existsSync(join(at, 'board.json')) || writable(at) ? at : dir;
+};
+const asked = resolve(dirArg ?? '.');
+const root = command === 'demo' ? resolve(base, 'examples', 'listening-room') : command === 'sketch' ? sketches(asked) : mainBoard(moved(asked));
+// Leave a link in the worktree, so paths there reach the board.
+const linkBoard = () => {
+  if (root === moved(asked)) return;
+  console.log(`Shared by every worktree: ${root}`);
+  try {
+    mkdirSync(dirname(asked), { recursive: true });
+    if (existsSync(asked)) rmdirSync(asked);
+    symlinkSync(root, asked, 'junction');
+  } catch {
+    console.log('Could not link it here. Use that folder for the board and its files.');
+  }
+};
+// Keep boards out of the project's commits.
+const ignoreBoards = (project) => {
+  if (git(project, 'check-ignore', '-q', join('.mocks', basename(root))).status !== 1) return;
+  const [exclude, prefix = ''] = git(project, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude', '--show-prefix').stdout.split('\n');
+  const was = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
+  mkdirSync(dirname(exclude), { recursive: true });
+  writeFileSync(exclude, `${was}${was && !was.endsWith('\n') ? '\n' : ''}/${prefix}.mocks/\n`);
+};
 // Each GitHub owner's boards get their own list and server. See registry.mjs.
 try {
   await sortBoards();
@@ -184,7 +229,7 @@ const change = async (op, input) => {
   const live = await hub();
   // Versioned hubs share the board file lock. Use our writer on a version
   // mismatch so a running older hub cannot discard timing or comparison data.
-  const versioned = ['add', 'round', 'report', 'choose', 'tablet'].includes(op);
+  const versioned = ['add', 'round', 'report', 'choose', 'tablet', 'hold'].includes(op);
   const local = versioned && live?.build && live.build !== (await import('../manifest.mjs')).boardBuild();
   if (local && !listed()) await register(root);
   if (live && !local) {
@@ -231,10 +276,12 @@ const init = async () => {
   const views = newViews();
   mkdirSync(command === 'start' ? root : join(root, 'system'), { recursive: true });
   await withLock(boardFile, async () => {
-    if (existsSync(boardFile)) throw new Error(`${boardFile} already exists.`);
+    if (existsSync(boardFile)) throw new Error(`${boardFile} already exists. Run start without --title and --brief to add to it.`);
     await writeBoard(root, { v: 1, title, brief, ...views, options: [], log: [] });
   });
+  ignoreBoards(dirname(dirname(root)));
   console.log(`Board: ${root}`);
+  linkBoard();
   console.log(`Sizes: ${Object.keys(views.sizes).join(', ')}`);
 };
 
@@ -268,13 +315,7 @@ const sketch = async () => {
   if (rest.length) fail(usage, 2);
   if (!inProject) fail('Name a project folder, not the home folder.', 2);
   mkdirSync(root, { recursive: true });
-  const project = dirname(dirname(root));
-  if (git(project, 'check-ignore', '-q', '.mocks/sketches').status === 1) {
-    const exclude = git(project, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude').stdout.trim();
-    const was = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
-    mkdirSync(dirname(exclude), { recursive: true });
-    writeFileSync(exclude, `${was}${was && !was.endsWith('\n') ? '\n' : ''}/.mocks/\n`);
-  }
+  ignoreBoards(dirname(dirname(root)));
   await withLock(boardFile, async () => {
     if (existsSync(boardFile)) return;
     await writeBoard(root, { v: 1, title: 'Sketches', brief: 'Drawings that explain how things work.', sizes: { drawing: [960, 600] }, options: [], log: [] });
@@ -341,15 +382,22 @@ const forget = async () => {
 };
 
 const list = async () => {
+  if (rest.length) fail(usage, 2);
+  // Worktrees share their repo's name, as in the board menu.
+  const projectOf = (dir) => place(dir).project;
+  const project = dirArg === undefined ? null : projectOf(join(asked, '.mocks', 'board'));
   for (const name of workspaces()) {
     useWorkspace(name);
-    const listed = boards();
+    const listed = boards().filter((b) => !project || projectOf(b.dir) === project);
     if (!listed.length) continue;
     const live = await hub();
     console.log(`\n${name === local ? 'Local boards, outside GitHub repos' : `Workspace ${name}`}`);
     console.log(live ? allBoards(live.port) : 'Its board server is not running (mock.mjs serve <dir>).');
     if (live?.share) console.log(`Shared for review: ${live.share}/ (Comment and Keep)`);
-    for (const b of listed) console.log(`${live ? boardLink(live.port, b.id) : b.id}  ${b.dir}`);
+    for (const b of listed) {
+      const title = project ? `${(await readBoard(b.dir).catch(() => null))?.title ?? 'Unreadable board'}  ` : '';
+      console.log(`${title}${live ? boardLink(live.port, b.id) : b.id}  ${b.dir}`);
+    }
   }
 };
 
@@ -470,6 +518,7 @@ const describe = (board, lines = []) => {
     const state = refs.size ? '' : ` [${optionStatus(o)}${o.hidden ? ', hidden' : ''}]`;
     lines.push(`${o.id} ${o.name}${state}`, `  axis: ${o.axis ?? ''}`);
     if (o.note) lines.push(`  note: ${o.note}`);
+    (o.holds ?? []).forEach((held, i) => lines.push(`  hold ${i + 1}: ${JSON.stringify(held)}`));
     o.rounds.forEach((r, i) => {
       if (!include(r, i)) return;
       if (command === 'start') {
@@ -567,7 +616,10 @@ const start = async () => {
   } else {
     const board = await readBoard(root);
     if (opts.from) copyDraft = draft(board, opts.from);
+    linkBoard();
     describe(board);
+    const tries = opts.from ? sinceKeep(board, opts.from) : 0;
+    if (tries >= 3) console.log(`${tries} rounds in a row with no Keep. If the feedback says it still misses, stop patching and follow "When a round keeps missing" in reference/iterate.md. If it asks for something new, carry on.`);
   }
   reusable();
   console.log(`Start: ${began}`);
@@ -875,6 +927,7 @@ const handoff = async () => {
     ...(at.round.said ?? []).filter((q) => typeof q === 'string').map((q) => `  - Said: ${JSON.stringify(q)}`),
   ]);
   if (option.note) decisions.push(`- **${option.id}** ${option.note}`);
+  for (const held of option.holds ?? []) decisions.push(`- Must stay: ${JSON.stringify(held)}`);
 
   const parts = [...new Set([...readFileSync(join(root, page), 'utf8').matchAll(/\sdata-part="([^"]+)"/g)].map((m) => m[1]))];
   const sizes = Object.entries(roundSizes(board, option, index)).map(([name, [w, h]]) => `${name} ${w}x${h}`).join(', ');
@@ -1084,6 +1137,10 @@ const commands = {
   wait: waitForRun,
   say,
   quote: () => change('comment', { id: need(rest[0], 'an option id'), text: need(rest[1], 'the quote'), round }),
+  hold: () => {
+    const drop = opts.drop === undefined ? undefined : Number(opts.drop);
+    return change('hold', { id: need(rest[0], 'an option id'), drop, text: drop === undefined ? need(rest[1], 'what to keep') : undefined });
+  },
   note: () => change('note', { id: need(rest[0], 'an option id'), text: need(rest[1], 'the note text') }),
   keep: () => status('kept'),
   cut: () => status('cut'),
@@ -1104,6 +1161,7 @@ if (command === 'add' || command === 'round') {
   const option = result?.options?.find((o) => o.id === rest[0]);
   const slot = option?.rounds.at(-1).slot;
   if (option) console.log(`Round: ${option.id}/${option.rounds.length}${slot ? `, shown in place of ${option.id}/${slot} as "Round ${slot} → ${option.rounds.length}"` : ''}`);
+  if (option?.holds?.length) console.log(`Must still be in this round: ${option.holds.map((held) => JSON.stringify(held)).join(', ')}`);
 }
 if (['add', 'round'].includes(command)) {
   const run = readRun(root);

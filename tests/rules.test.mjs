@@ -2,12 +2,12 @@
 // canvas shows, which frames run, and safe writes to board.json.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { files, source, version } from '../skills/mach/manifest.mjs';
-import { canvasView, edits, leadRound, optionStatus, problems, roundStatus } from '../skills/mach/board/shape.mjs';
+import { canvasView, edits, leadRound, optionStatus, problems, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
 const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
@@ -439,7 +439,7 @@ test('an unknown command and a failed command each exit with one clear message',
     assert.equal(run('init', board, '--title', 'Test', '--view', 'desktop').status, 0);
     const again = run('init', board, '--title', 'Test', '--view', 'desktop');
     assert.equal(again.status, 1);
-    assert.equal(again.stderr, `${join(board, 'board.json')} already exists.\n`);
+    assert.equal(again.stderr, `${join(board, 'board.json')} already exists. Run start without --title and --brief to add to it.\n`);
     for (const stray of [join(dir, 'Documents', 'mocks', 'hero'), join(dir, '.mocks', 'hero')]) {
       const refused = run('init', stray, '--title', 'Test', '--view', 'desktop');
       assert.equal(refused.status, 2);
@@ -644,4 +644,94 @@ test('sketch makes one lasting board for a project, also from its worktree, and 
     run('stop');
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('a new board from a worktree lives in the main checkout, and later chats in any worktree reach it', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'mach-shared-')));
+  const project = join(home, 'project');
+  const [one, two] = [join(home, 'worktrees', 'one', 'project'), join(home, 'worktrees', 'two', 'project')];
+  const env = { ...process.env, MOCK_HOME: join(home, 'mocks'), MACH_NO_UPDATE_CHECK: '1' };
+  const git = (...args) => execFileSync('git', ['-C', project, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { stdio: 'pipe' }).toString();
+  const run = (cwd, ...args) => spawnSync(process.execPath, [join(source, 'board/mock.mjs'), ...args], { encoding: 'utf8', env, cwd });
+  const fresh = ['--title', 'Hero', '--brief', 'Book', '--view', 'desktop', '--no-brand', '--local'];
+  mkdirSync(join(project, 'site'), { recursive: true });
+  try {
+    git('init', '-q');
+    writeFileSync(join(project, 'site', 'a.txt'), 'a');
+    git('add', '.');
+    git('commit', '-q', '-m', 'start');
+    git('worktree', 'add', '-q', '-b', 'one', one);
+    git('worktree', 'add', '-q', '-b', 'two', two);
+
+    const made = run(one, 'start', '.mocks/hero', ...fresh);
+    assert.equal(made.status, 0, made.stderr);
+    const folder = join(project, '.mocks', 'hero');
+    assert.ok(made.stdout.includes(`Shared by every worktree: ${folder}`), made.stdout);
+    writeFileSync(join(one, '.mocks/hero/01.html'), '<p>hi');
+    assert.equal(run(one, 'add', '.mocks/hero', '01', '--name', 'A', '--axis', 'B', '--src', '01.html').status, 0);
+    assert.ok(existsSync(join(folder, '01.html')));
+
+    assert.match(run(two, 'start', '.mocks/hero', ...fresh).stderr, /already exists\. Run start without/);
+    assert.match(run(two, 'start', '.mocks/hero', '--no-brand', '--local').stdout, /01 A/);
+    assert.ok(existsSync(join(two, '.mocks/hero/01.html')));
+    for (const cwd of [project, one, two]) assert.equal(execFileSync('git', ['-C', cwd, 'status', '--porcelain']).toString(), '');
+
+    // A project in a subfolder keeps its place in the main checkout.
+    assert.equal(run(join(one, 'site'), 'start', '.mocks/nav', ...fresh).status, 0);
+    assert.ok(existsSync(join(project, 'site/.mocks/nav/board.json')));
+
+    // A board made in a worktree before this rule stays there.
+    mkdirSync(join(two, '.mocks/old'));
+    writeFileSync(join(two, '.mocks/old/board.json'), JSON.stringify(board(option('01', 1))));
+    assert.ok(run(two, 'summary', '.mocks/old', '--local').stdout.includes(`Folder: ${join(two, '.mocks/old')}`));
+
+    // Without write access to the main checkout, the board stays in the worktree.
+    mkdirSync(join(project, '.mocks'), { recursive: true });
+    chmodSync(join(project, '.mocks'), 0o500);
+    assert.equal(run(one, 'start', '.mocks/boxed', ...fresh).status, 0);
+    chmodSync(join(project, '.mocks'), 0o700);
+    assert.ok(existsSync(join(one, '.mocks/boxed/board.json')));
+
+    assert.equal(run(two, 'serve', '.mocks/hero').status, 0);
+    assert.match(run(one, 'list', '.').stdout, /^Hero  http.+hero$/m);
+    assert.doesNotMatch(run(home, 'list', home).stdout, /Hero/);
+
+    rmSync(join(one, '.mocks/boxed'), { recursive: true });
+    git('worktree', 'remove', one);
+    assert.ok(existsSync(join(folder, '01.html')));
+  } finally {
+    run(home, 'stop');
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('holds stay with an option, reach a new one made from it, and stop at six short lines', () => {
+  const b = board(option('01', 1));
+  assert.equal(edits.hold(b, { id: '01', text: 'The old swarm' }), null);
+  assert.equal(edits.hold(b, { id: '01', text: 'The old swarm' }), null);
+  assert.deepEqual(b.options[0].holds, ['The old swarm']);
+  assert.match(edits.hold(b, { id: '01', text: 'two\nlines' }), /one short line/);
+  assert.equal(edits.add(b, { id: '02', name: 'B', axis: 'B', src: '02.html', from: '01/1' }, () => true), null);
+  assert.deepEqual(b.options[1].holds, ['The old swarm']);
+  assert.equal(edits.hold(b, { id: '02', drop: 1 }), null);
+  assert.deepEqual([b.options[0].holds, b.options[1].holds], [['The old swarm'], []]);
+  assert.match(edits.hold(b, { id: '01', drop: 4 }), /no hold 4/);
+  for (const n of [2, 3, 4, 5, 6]) assert.equal(edits.hold(b, { id: '01', text: `Part ${n}` }), null);
+  assert.match(edits.hold(b, { id: '01', text: 'Part 7' }), /Six/);
+});
+
+test('rounds without a Keep add up until a Keep or a fresh set of alternatives', () => {
+  const b = board(option('01', 1));
+  const next = (from, group) => assert.equal(edits.round(b, { id: '01', src: `01-r${b.options[0].rounds.length + 1}.html`, from, group }, () => true), null);
+  next('01/1');
+  next('01/2');
+  assert.equal(sinceKeep(b, '01/3'), 3);
+  next('01/3', 'g');
+  next('01/3', 'g');
+  assert.equal(sinceKeep(b, '01/5'), 1);
+  next('01/5');
+  assert.equal(sinceKeep(b, '01/6'), 2);
+  edits.pick(b, { id: '01', round: 5, status: 'kept' });
+  assert.equal(sinceKeep(b, '01/6'), 1);
+  assert.equal(sinceKeep(b, '01/5'), 0);
 });
