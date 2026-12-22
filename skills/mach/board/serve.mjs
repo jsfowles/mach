@@ -89,7 +89,7 @@ const body = (req) =>
 
 // mock.mjs sends these through the hub while it runs, so its writes queue
 // behind the reviewer's picks and comments instead of racing them.
-const agentEdits = ['status', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
+const agentEdits = ['status', 'plan', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
 const edit = (board, { op, ...input }, exists) => (agentEdits.includes(op) ? edits[op](board, input, exists) : `Unknown edit ${op}`);
 
 

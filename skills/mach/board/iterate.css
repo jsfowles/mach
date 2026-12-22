@@ -120,7 +120,8 @@
 }
 
 /* A dot marks each round this run made. */
-.round.fresh .head strong::after {
+.round.fresh .head strong::after,
+.solo:has(.round.fresh) .opt .id::after {
   content: "";
   display: inline-block;
   width: 0.5em;

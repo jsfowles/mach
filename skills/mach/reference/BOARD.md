@@ -63,6 +63,7 @@ Boards live inside the project they are for. A worktree's new boards go in the m
 - `said`: words about one round, as a list of quotes. Name the speaker when someone else supplied the feedback. Comments the reviewer adds on the board land here. The round's Comment button shows how many there are and opens them.
 - `hidden`: true takes the option off the canvas. It stays in the file.
 - `kind`: `"system"` marks the System row, which `sheet` makes. It sits above the options, and `source` names the round its tokens came from. See [system](system.md).
+- `plan`: the options named by `plan` and not added yet. The board shows a skeleton for each, with a clock on the one being made. `add` takes its option off, and `finish` clears the rest. After ten quiet minutes they read **Not finished**.
 - `log`: the board appends each pick the reviewer makes. Leave it as it is.
 
 ## The command
@@ -72,6 +73,7 @@ Run `board/mock.mjs` from this skill. Set the path to match the installation.
 ```
 M="<skill folder>/board/mock.mjs"
 node "$M" start <dir> --title "Hair salon hero" --brief "Help salon owners book a demo."
+node "$M" plan <dir> 01 "In the chair" "Photo-led." 02 "Before opening" "The empty salon."   # skeletons for what is coming. --drop clears them
 node "$M" add <dir> 01 --name "In the chair" --axis "Photo-led." --src 01-in-the-chair.html --note "First pass"
 node "$M" round <dir> 01 --from 01/1 --src 01-in-the-chair-r2.html --note "Shorter headline, copy from round 1"
 node "$M" quote <dir> 01/1 "Reviewer liked the photo"
@@ -96,7 +98,7 @@ node "$M" forget <dir>
 - `view desktop`, `view mobile` or `view both` saves a starting view in `$MOCK_HOME/view.json` (default `~/.mocks/view.json`). Use `--view` for a single new board. `tablet <dir>` adds tablet on request.
 - Use `--group "$T"` on each alternative in a batch. `choose <dir> 01/2` archives just its siblings. See [iterate](iterate.md) for revisions, comparisons and new directions.
 - `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310, and its home link prints as `All boards:`; other workspaces print their name, such as `All mangomint boards: http://127.0.0.1:4311/`. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
-- `add`, `round`, `quote`, `note`, `hold`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` with just an option goes to its latest round.
+- `plan`, `add`, `round`, `quote`, `note`, `hold`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` with just an option goes to its latest round.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `handoff` writes `handoff.md` for the agent that builds a kept round: the source file, scope, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It needs `--scope` and a kept round. `--rules FILE` replaces the default code rules. The file stays local. See [Build](iterate.md#build).
 - `built` marks a kept round as built. With `--url` the board shows the real page beside the mock at each size. `--drop` undoes it. Only the local board shows it. A page that refuses to be framed stays blank, and the command says so.
@@ -104,6 +106,8 @@ node "$M" forget <dir>
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
 - `list` prints every board, grouped by workspace, with its link and folder. `list .` prints only this project's boards, with their titles, from every worktree.
 - `forget` takes a board off the server's list and leaves its files. `stop` stops every workspace's server, so run it only when the user asks.
+
+The board opens with every option as large as the window allows. An option with one round showing is a tile, and tiles sit side by side. One with several rounds takes a row of its own.
 
 The board redraws when `board.json` changes. Loaded frames reload when their page or an asset changes. Each page is available at `f/<src>` under the board link. Send the link for the user to open. Previews load in their tab. The hub never starts a browser.
 

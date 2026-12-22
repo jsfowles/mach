@@ -2,8 +2,8 @@ import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } f
 import { createCamera } from './camera.js';
 import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawRows, panelOf, rowOf, selectPanel, whereIs } from './rows.js';
-import { canvasView, commentMax, flaw, roundStatus } from './shape.mjs';
+import { drawComing, drawRows, panelOf, rowOf, selectPanel, whereIs } from './rows.js';
+import { canvasView, comingOptions, commentMax, flaw, roundStatus, sizesDefault } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
@@ -65,7 +65,11 @@ const cam = createCamera({
     frames.leave(from);
     return true;
   },
-  tap: (from) => frames.tap(from) || select(null),
+  tap: (from) => {
+    if (frames.tap(from)) return;
+    select(null);
+    goHome();
+  },
   placed: ({ k }) => {
     const zoom = `${Math.round(k * 100)}%`;
     if (level.value !== zoom) level.value = zoom;
@@ -90,7 +94,13 @@ const focus = (id, round) => {
   if (expand) draw(`${id}/${round}`);
   else drawSelection();
   drawSide();
-  cam.focus(panelOf(world, id, round), right());
+  cam.focus(closeUp(id, round), right());
+};
+
+// A tile shares one header, so bring all of it.
+const closeUp = (id, round) => {
+  const row = rowOf(world, id);
+  return row.classList.contains('solo') ? rowBox(row) : panelOf(world, id, round);
 };
 
 // A link ending in #05 opens the board on option 05's row.
@@ -156,8 +166,20 @@ const followLink = () => {
 };
 window.addEventListener('hashchange', followLink);
 
-const fit = () => cam.fit(right());
+// The tiles on the canvas, how many and how wide.
+let tiles = { count: 0, wide: 0 };
+// Whether Fit asked for every option, however small.
+let whole = false;
+// Whether leaving a close-up goes back to the fitted view it came from.
+let home = false;
+const fit = () => cam.fit(right(), tiles, whole);
+const goHome = () => {
+  if (home || cam.auto) fit();
+  home = false;
+};
 const showAll = () => {
+  home = false;
+  whole = true;
   frames.leave();
   if (linked) select(null);
   fit();
@@ -185,11 +207,18 @@ const frames = createFrames({
   entered: (box, { small }) => {
     const { id, round } = whereIs(box);
     select(id, round);
-    if (small) cam.focus(pane.clientWidth <= 600 ? box : panelOf(world, id, round), right());
+    if (!small && cam.view.k >= 0.5) return;
+    home ||= cam.auto;
+    cam.focus(pane.clientWidth <= 600 ? box : closeUp(id, round), right());
   },
   focused: reveal,
   grew: stretched,
-  ready: (box, doc) => tuner?.ready(box, doc),
+  left: () => goHome(),
+  ready: (box, doc) => {
+    tuner?.ready(box, doc);
+    // The page has faded in over its skeleton by then.
+    setTimeout(() => box.querySelector('.sketch')?.remove(), 400);
+  },
 });
 
 const post = async (path, data) => {
@@ -312,12 +341,14 @@ const closeSide = () => {
   side = null;
   drawSelection();
   drawSide();
+  if (cam.auto) fit();
 };
 
 const talk = (id, round) => {
   if (side === 'comments' && sel === id && target === round) return closeSide();
   side = 'comments';
   select(id, round);
+  if (cam.auto) fit();
   notes.querySelector('textarea')?.focus();
 };
 
@@ -406,13 +437,23 @@ const drawSelection = () => {
   reportButton.setAttribute('aria-expanded', String(side === 'behind'));
 };
 
+// Skeletons for the options still to come. The clock on the one being made ticks.
+let ticking = 0;
+const drawPlan = () => {
+  clearTimeout(ticking);
+  const coming = comingOptions(board);
+  drawComing(world, coming, { at: board.plan?.at, sizes: board.sizes ?? sizesDefault });
+  if (coming[0]?.state === 'now') ticking = setTimeout(drawPlan, 1000);
+};
+
 // Draws the board as it stands: which rounds are on the canvas, the words and
 // picks on them, and the counts in the bar.
 const draw = (revealRound = linked) => {
   if (!board) return;
   const view = canvasView(board, { showCut, unfolded, reveal: revealRound });
   linked = view.revealed;
-  drawRows(world, view, reviewOrigin, frames);
+  tiles = drawRows(world, view, reviewOrigin, frames, { coming: comingOptions(board), sizes: board.sizes ?? sizesDefault });
+  drawPlan();
   reportButton.hidden = !board.runs?.length;
   drawSelection();
   drawTally(view.counts);
@@ -667,7 +708,7 @@ const drawSide = () => {
 const render = () => {
   byId('title').textContent = board.title ?? 'Mach 1.0';
   document.title = board.title ? `${board.title} · Mach 1.0` : 'Mach 1.0';
-  const options = shown();
+  const options = [...shown(), ...comingOptions(board)];
   empty.hidden = options.length > 0;
   empty.textContent = empty.hidden ? '' : 'Waiting for the first option. Options appear here as they are built.';
   if (sel !== null && !option(sel)) sel = null;
@@ -692,6 +733,11 @@ const applyBoard = (next) => {
     board = next;
     render();
     say('');
+    const landed = last?.plan?.options.filter(({ id }) => option(id)) ?? [];
+    if (landed.length) {
+      const left = comingOptions(board).length;
+      byId('spoken').textContent = `${landed.map(({ id, name }) => `${id} ${name}`).join(', ')} ready.${left ? ` ${left} still to come.` : ''}`;
+    }
   } catch (err) {
     board = last;
     if (last) render();
@@ -718,7 +764,8 @@ const load = async () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (document.querySelector(':popover-open') || frames.leave()) return;
+    if (document.querySelector(':popover-open')) return;
+    if (frames.leave()) return goHome();
     if (side) return closeSide();
     return select(null);
   }

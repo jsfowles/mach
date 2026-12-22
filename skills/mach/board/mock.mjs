@@ -59,6 +59,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   handoff <dir> 01/2 --scope "what to build" [--rules FILE]   write handoff.md for the agent that builds a kept round
   built <dir> 01/2 [--url URL]  mark a kept round as built and show the real page beside it. --drop undoes it
   sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
+  plan <dir> 01 "Name" "Axis" [02 "Name" "Axis" ...]   show the options about to be made, before writing them. --drop clears it
   add <dir> <id> --name N --axis A --src FILE [--note T] [--from 01/1] [--group ID]
   round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
   choose <dir> 01/2             keep this round and archive only its comparison siblings
@@ -118,9 +119,9 @@ const parse = () => {
     doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
-    handoff: ['scope', 'rules'], built: ['url', 'drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
+    handoff: ['scope', 'rules'], built: ['url', 'drop'], plan: ['drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) || (command === 'built' && key === 'drop') ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) || (['built', 'plan'].includes(command) && key === 'drop') ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -237,7 +238,7 @@ const change = async (op, input) => {
   const live = await hub();
   // Versioned hubs share the board file lock. Use our writer on a version
   // mismatch so a running older hub cannot discard timing or comparison data.
-  const versioned = ['add', 'round', 'report', 'choose', 'tablet', 'hold', 'built'].includes(op);
+  const versioned = ['plan', 'add', 'round', 'report', 'choose', 'tablet', 'hold', 'built'].includes(op);
   const local = versioned && live?.build && live.build !== (await import('../manifest.mjs')).boardBuild();
   if (local && !listed()) await register(root);
   if (live && !local) {
@@ -1144,6 +1145,12 @@ const endRun = async () => {
   console.log('The board shows this run as done. Run wait again for the next one.');
 };
 
+const plan = () => {
+  if (opts.drop) return change('plan', {});
+  if (!rest.length || rest.length % 3) fail('plan needs an id, a name and an axis for each option, such as 01 "In the chair" "Photo-led."', 2);
+  return change('plan', { options: rest.flatMap((id, i) => (i % 3 ? [] : [{ id, name: rest[i + 1], axis: rest[i + 2] }])) });
+};
+
 const status = (value) => change('status', { id: need(rest[0], 'an option id'), round, status: value });
 // What the reviewer typed beside Start belongs with each round it led to.
 const runNote = () => {
@@ -1182,6 +1189,7 @@ const commands = {
   handoff,
   built,
   sheet,
+  plan,
   add: () => change('add', { ...revision(), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis') }),
   round: () => change('round', revision()),
   choose: () => change('choose', { ref: rest[0] }),

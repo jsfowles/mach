@@ -29,7 +29,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 
 ## Default: get the mocks on the board
 
-For new mocks and revisions, including polish and motion, send the board link as soon as the first preview is registered. Add remaining options as they are ready. Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
+For new mocks and revisions, including polish and motion, send the board link as soon as `plan` has named the options, or the first preview is registered. Add remaining options as they are ready. Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
 
 ## Save picks made in chat
 

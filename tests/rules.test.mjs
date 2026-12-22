@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { files, source, version } from '../skills/mach/manifest.mjs';
-import { boardState, canvasView, edits, leadRound, optionStatus, preview, problems, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
+import { boardState, canvasView, comingOptions, edits, flaw, leadRound, optionStatus, preview, problems, quietMax, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
 const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
@@ -164,6 +164,8 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
     const all = () => children.flatMap((child) => [child, ...child.all()]);
     return {
       tag, children, attrs, all, dataset: {},
+      classList: { toggle() {} },
+      style: { setProperty() {} },
       get childElementCount() { return children.length; },
       get lastElementChild() { return children.at(-1); },
       setAttribute(key, val) {
@@ -171,6 +173,7 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
         if (key.startsWith('data-')) this.dataset[key.slice(5)] = String(val);
       },
       append(...kids) { for (const kid of kids) this.insertBefore(typeof kid === 'string' ? element('#text') : kid, null); },
+      prepend(...kids) { children.unshift(...kids.map((kid) => { kid.remove(); return kid; })); },
       insertAdjacentHTML() {},
       insertBefore(kid, next) {
         children.splice(next ? children.indexOf(next) : children.length, 0, kid);
@@ -230,6 +233,26 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
   edits.choose(b, { ref: '01/2' });
   edits.pick(b, { id: '01', round: 2, status: 'cut' });
   assert.equal(leadRound(o), 1);
+});
+
+test('a plan holds a place for each option until it lands, stalls or the batch ends', () => {
+  const b = board(option('01', 1));
+  const two = [{ id: '02', name: 'On stage', axis: 'One fills the window' }, { id: '03', name: 'In a row', axis: 'Side by side' }];
+  assert.match(edits.plan(b, { options: [{ id: '01', name: 'Taken', axis: 'Taken' }] }), /already exists/);
+  assert.match(edits.plan(b, { options: [{ id: '02', name: 'No idea' }] }), /axis/);
+  assert.match(edits.plan(b, { options: [two[0], two[0]] }), /twice/);
+  assert.equal(b.plan, undefined);
+  assert.equal(edits.plan(b, { options: two }), null);
+  assert.equal(flaw(b), null);
+  assert.deepEqual(comingOptions(b).map(({ id, state }) => [id, state]), [['02', 'now'], ['03', 'next']]);
+  assert.deepEqual(comingOptions(b, b.plan.at + quietMax).map(({ state }) => state), ['stopped', 'stopped']);
+  assert.equal(edits.add(b, { ...two[0], src: '02.html' }, yes), null);
+  assert.deepEqual(comingOptions(b).map(({ id, state }) => [id, state]), [['03', 'now']]);
+  assert.equal(edits.add(b, { ...two[1], src: '03.html' }, yes), null);
+  assert.equal(b.plan, undefined);
+  edits.plan(b, { options: [{ id: '04', name: 'Last', axis: 'Never made' }] });
+  edits.plan(b, {});
+  assert.deepEqual(comingOptions(b), []);
 });
 
 const spot = (more = {}) => ({ seen: true, wide: 400, d: 0, idle: Infinity, ...more });

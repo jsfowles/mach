@@ -26,8 +26,9 @@ export const plan = (items, limit = 16) => {
 // `pane` is the area that counts as the screen. `entered` runs when a tap opens
 // a frame, with `small` true when it was too small to use where it sat.
 // `focused` runs when Tab reaches a frame. `grew` runs after Full pages changed
-// a frame's height. `ready` runs when a page has loaded.
-export const createFrames = ({ pane = null, entered = () => {}, focused = () => {}, grew = () => {}, ready = () => {} } = {}) => {
+// a frame's height. `ready` runs when a page has loaded. `left` runs when Esc
+// inside a page leaves it.
+export const createFrames = ({ pane = null, entered = () => {}, focused = () => {}, grew = () => {}, ready = () => {}, left = () => {} } = {}) => {
   const recs = new Map();
   let live = null;
   // The frames of the round being tuned, which all play while they are on screen.
@@ -125,7 +126,9 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     const doc = frame.contentDocument;
     if (doc) {
       doc.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && live === rec) leave();
+        if (e.key !== 'Escape' || live !== rec) return;
+        leave();
+        left();
       });
       doc.addEventListener('keydown', passKey);
       doc.addEventListener('animationstart', () => {

@@ -52,6 +52,11 @@ export const pageUrl = (src, base) => {
   return `${base}f/${path.split('/').map(encodeURIComponent).join('/')}${src.slice(path.length)}`;
 };
 
+// The options an agent named and has not added yet. The first is being made now.
+export const comingOptions = (board, now = Date.now()) => (board.plan?.options ?? [])
+  .filter(({ id }) => !find(board, id))
+  .map((o, i) => ({ ...o, state: now - board.plan.at >= quietMax ? 'stopped' : i ? 'next' : 'now' }));
+
 // Keep and cut live on each round. A board from before that carries one status on
 // the option: kept meant its latest round, cut meant all of them.
 export const roundStatus = (o, i) => o.rounds[i].status ?? (o.status === 'cut' ? 'cut' : o.status === 'kept' && i === o.rounds.length - 1 ? 'kept' : 'open');
@@ -181,7 +186,7 @@ export const flaw = (board) => {
     if (!Array.isArray(o.rounds) || o.rounds.length === 0) return `option ${o.id} needs at least one round`;
     if (o.rounds.some((round) => typeof round?.src !== 'string' || round.src === '')) return `option ${o.id} has a round without src`;
   }
-  return null;
+  return board.plan === undefined ? null : planProblem(board.plan);
 };
 
 // Every problem `check` reports. `exists(rel)` says whether a file is in the board folder.
@@ -197,6 +202,8 @@ export const problems = (board, exists) => {
     if (!ok) out.push(`size "${name}" must be [width, height] in whole pixels from 40 to ${largest}`);
   }
   if (!Array.isArray(board.options)) return [...out, 'options must be a list'];
+  const unplanned = board.plan === undefined ? null : planProblem(board.plan);
+  if (unplanned) out.push(unplanned);
   if (board.runs !== undefined && !Array.isArray(board.runs)) out.push('runs must be a list');
   if (Array.isArray(board.runs)) board.runs.forEach((run, i) => {
     const issue = runProblem(run);
@@ -246,6 +253,14 @@ export const problems = (board, exists) => {
     if (!seen.has(id)) out.push(`option ${id} has a pick on record but is gone from options`);
   }
   return out;
+};
+
+const planProblem = (plan) => {
+  const options = plan?.options;
+  if (!Number.isSafeInteger(plan?.at) || !Array.isArray(options) || !options.length || options.length > 8) return 'plan needs a start time and one to eight options';
+  if (new Set(options.map((o) => o?.id)).size !== options.length) return 'plan uses an option id twice';
+  const bad = options.some((o) => typeof o?.id !== 'string' || !idPattern.test(o.id) || text(o.name) === '' || text(o.axis) === '');
+  return bad ? 'plan needs a short id, a name and an axis for each option' : null;
 };
 
 const validSystem = (file, exists) => typeof file === 'string' && safeRel(file) && exists(file);
@@ -336,6 +351,8 @@ const report = (board, { refs, start, data }, exists) => {
   board.runs ??= [];
   for (const r of rounds) r.run = board.runs.length;
   board.runs.push(run);
+  // The batch is over, so nothing it planned is still coming.
+  if (!run.historical) delete board.plan;
   return null;
 };
 
@@ -423,6 +440,22 @@ export const edits = {
     return null;
   },
 
+  // Names the options about to be made, so the board can hold their places. None clears it.
+  plan: (board, { options }) => {
+    if (options === undefined) {
+      delete board.plan;
+      return null;
+    }
+    const plan = { at: Date.now(), options };
+    const why = planProblem(plan);
+    if (why) return why;
+    const taken = options.find(({ id }) => find(board, id));
+    if (taken) return `Option ${taken.id} already exists`;
+    plan.options = options.map(({ id, name, axis }) => ({ id, name: text(name), axis: text(axis) }));
+    board.plan = plan;
+    return null;
+  },
+
   add: (board, { id, name, axis, kind, source, ...input }, exists) => {
     if (typeof id !== 'string' || !idPattern.test(id)) return 'id must be a short string such as "01"';
     if (find(board, id)) return `Option ${id} already exists`;
@@ -441,6 +474,11 @@ export const edits = {
     // The system row leads, above the options it was drawn from.
     if (kind === 'system') board.options.unshift(option);
     else board.options.push(option);
+    if (board.plan) {
+      const options = board.plan.options.filter((o) => o.id !== id);
+      if (options.length) board.plan = { at: Date.now(), options };
+      else delete board.plan;
+    }
     return null;
   },
 

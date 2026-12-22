@@ -663,13 +663,15 @@ svg {
   left: 0;
   top: 0;
   transform-origin: 0 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(28 * var(--u, 1px));
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), var(--tile, max-content));
+  align-items: start;
+  gap: calc(30 * var(--u, 1px)) calc(28 * var(--u, 1px));
 }
 
 .row {
+  grid-column: 1 / -1;
+  width: max-content;
   font-size: calc(13 * var(--u, 1px));
   line-height: 1.4;
   min-width: 100%;
@@ -998,6 +1000,11 @@ svg {
   outline: var(--u, 1px) solid var(--line);
 }
 
+/* The round's border already marks it, so its open frame adds no second one. */
+.row:not(.solo) .view[data-level="live"] {
+  outline: var(--u, 1px) solid var(--line);
+}
+
 .round[data-status="cut"] .view {
   opacity: 0.3;
   filter: grayscale(1);
@@ -1044,6 +1051,263 @@ svg {
 
 .view[data-level="live"] .veil {
   display: none;
+}
+
+/* An option with one round on the canvas is a tile. Its name, its idea and its
+   buttons share one header over the page. */
+.row.solo {
+  position: relative;
+  grid-column: auto;
+  width: var(--tile);
+  min-width: 0;
+  padding-top: 0;
+  border-top: 0;
+  container-type: inline-size;
+}
+
+.solo .opt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 0.7em;
+  margin-bottom: 0.65em;
+}
+
+/* The margin keeps a long name clear of the buttons. */
+.solo .opt h2 {
+  height: 1.3em;
+  margin-right: 11.8em;
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+}
+
+.solo:has(.tune:not([hidden])) .opt h2 {
+  margin-right: 15em;
+}
+
+.solo .opt .id {
+  line-height: 2em;
+}
+
+.solo .opt .axis {
+  grid-area: 2 / 1 / 3 / 3;
+  width: auto;
+}
+
+.solo .opt .more {
+  grid-area: 2 / 3;
+  height: 1.4em;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.solo .opt .more:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+.solo .opt .link,
+.solo .head :is(strong, .link) {
+  display: none;
+}
+
+.solo .round {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.world .solo .head {
+  position: absolute;
+  inset: 0 0 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.solo .head > * {
+  pointer-events: auto;
+}
+
+.solo .head .talk {
+  margin-left: 0;
+}
+
+/* What a revision changed, or what the agent is doing to it, takes the idea's
+   line. The margins cancel out, so nothing moves. */
+.solo :is(.why, .live) {
+  position: relative;
+  height: 1.4em;
+  margin: -2.05em 0 0.65em;
+  background: var(--canvas);
+}
+
+.solo .round:not([data-from]) .why {
+  display: none;
+}
+
+.solo:has(.more:not([hidden])) :is(.why, .live) {
+  min-width: calc(100% - 6.5em);
+}
+
+.solo .holds {
+  margin: -0.45em 0 0.65em;
+}
+
+.solo .holds:not([hidden]) + .rounds :is(.why, .live) {
+  margin: -3.65em 0 2.25em;
+}
+
+.solo .frames {
+  margin-top: 0;
+}
+
+.solo .round:is(.sel, [data-status="kept"]) .view {
+  outline: calc(2 * var(--u, 1px)) solid var(--accent);
+}
+
+/* The size's name shows only beside another size. The hint sits over the idea. */
+.solo .frame:only-child {
+  position: relative;
+}
+
+.solo .frame:only-child figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0.75em;
+  background: var(--canvas);
+  pointer-events: none;
+}
+
+.solo .frame:only-child .hint,
+.solo .frame:only-child figcaption::after {
+  padding-left: 0.8em;
+}
+
+.solo .frame:only-child figcaption b {
+  display: none;
+}
+
+@container (width >= 60em) {
+  .solo .opt h2,
+  .solo:has(.tune:not([hidden])) .opt h2 {
+    margin-right: 22em;
+  }
+}
+
+@container (width < 60em) {
+  .solo .head :is(.open, .done) {
+    display: none;
+  }
+}
+
+@container (width < 21em) {
+  .solo .opt h2,
+  .solo:has(.tune:not([hidden])) .opt h2 {
+    margin-right: 7em;
+  }
+
+  .world[data-shared] .solo .opt h2 {
+    margin-right: 8.5em;
+  }
+}
+
+@container (width < 13em) {
+  .world .solo .opt h2 {
+    margin-right: 0;
+  }
+
+  .world .solo .head {
+    display: none;
+  }
+}
+
+/* An option still to come: a plain sketch of a page. Only the one being made moves. */
+[data-coming] .opt :is(h2, .axis),
+.doing {
+  color: var(--muted);
+}
+
+[data-coming="now"] .opt h2 {
+  color: var(--ink);
+}
+
+/* Where Keep and Cut will be. */
+.doing {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  font-weight: 600;
+  line-height: 2em;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-coming="now"] .doing {
+  color: var(--accent);
+}
+
+[data-coming="stopped"] .view {
+  outline-style: dashed;
+}
+
+.view:has(> .sketch) {
+  background: var(--canvas);
+}
+
+.sketch {
+  position: absolute;
+  inset: 0;
+}
+
+.sketch i {
+  position: absolute;
+  background: color-mix(in oklab, var(--ink) 17%, var(--canvas));
+}
+
+[data-coming]:not([data-coming="now"]) .sketch i {
+  background: color-mix(in oklab, var(--ink) 7%, var(--canvas));
+}
+
+/* The finished page fades in over its sketch once it has loaded. */
+.view:has(> .sketch):not([data-page]) iframe {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .view:has(> .sketch) iframe {
+    transition: opacity 240ms ease-out;
+  }
+
+  [data-coming="now"] .sketch i {
+    animation: swell 2s ease-in-out infinite backwards;
+    animation-delay: calc(var(--at) * 0.1s);
+  }
+}
+
+@keyframes swell {
+  0%,
+  60%,
+  100% {
+    opacity: 1;
+  }
+
+  30% {
+    opacity: 0.35;
+  }
+}
+
+@media (forced-colors: active) {
+  .sketch i,
+  [data-coming]:not([data-coming="now"]) .sketch i {
+    forced-color-adjust: none;
+    background: GrayText;
+  }
 }
 
 .side {

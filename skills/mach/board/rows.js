@@ -48,7 +48,7 @@ const buildRound = (o, round, i) => {
   page.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>');
   // A revision sits in the place of the round it replaced, so name that round too.
   const was = round.slot && round.slot !== i + 1 ? round.slot : null;
-  return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
+  return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'data-from': round.from, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
     el('header', { class: 'head' }, [
       el('strong', {}, ['Round ', ...(was ? [el('span', { class: 'was', text: `${was} → ` })] : []), String(i + 1)]),
       el('span', { class: 'done', text: 'Built' }),
@@ -77,7 +77,7 @@ const buildRow = (o) =>
     el('div', { class: 'rounds' }),
   ]);
 
-export const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escape(id)}"]`);
+export const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CSS.escape(id)}"]:not([data-coming])`);
 
 export const panelOf = (world, id, round) => rowOf(world, id)?.querySelector(`.round[data-round="${round}"]`);
 
@@ -108,8 +108,17 @@ const put = (node, text) => {
 // because a sign-in on a shared host keeps the query and loses the hash.
 const spot = (reviewOrigin, at) => `${reviewOrigin ?? ''}${here}?at=${at}#${at}`;
 
-const fill = (row, { option: o, shown, early, unfolded, rounds }, reviewOrigin) => {
+// An option with one round on the canvas is a tile: its name, its idea and its
+// buttons share one header. The System row keeps a row of its own.
+const tileOf = ({ option: o, shown, rounds }) => {
+  const on = rounds.filter((r) => r.shown);
+  return shown && on.length === 1 && o.kind !== 'system' ? viewsOf(on[0].round, on[0].sizes) : null;
+};
+
+const fill = (row, item, reviewOrigin) => {
+  const { option: o, shown, early, unfolded, rounds } = item;
   row.hidden = !shown;
+  row.classList.toggle('solo', Boolean(tileOf(item)));
   row.dataset.kind = o.kind ?? '';
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
@@ -169,15 +178,80 @@ const syncRounds = (row, { option: o, rounds }, frames) => {
   }
 };
 
-export const drawRows = (world, view, reviewOrigin, frames) => {
-  const old = new Map([...world.children].map((row) => [row.dataset.id, row]));
+// Left, top, width and height of each block in a skeleton, in percent of the page.
+const wideSketch = [[5, 5, 11, 3], [73, 5, 6, 3], [81, 5, 6, 3], [89, 5, 6, 3], [5, 27, 40, 9], [5, 39, 29, 9], [5, 55, 36, 2.6], [5, 60, 32, 2.6], [5, 70, 15, 7.5], [54, 18, 41, 70]];
+const tallSketch = [[6, 4, 26, 2.4], [84, 4, 10, 2.4], [6, 12, 88, 38], [6, 55, 78, 5], [6, 62, 52, 5], [6, 71, 88, 1.8], [6, 75, 80, 1.8], [6, 84, 88, 7]];
+
+const buildComing = ({ id, name, axis }, sizes) =>
+  el('section', { class: 'row solo', 'data-id': id, 'data-coming': '' }, [
+    el('header', { class: 'opt' }, [
+      el('span', { class: 'id', text: id }),
+      el('h2', { text: name }),
+      el('p', { class: 'axis', text: axis, title: axis }),
+    ]),
+    el('p', { class: 'doing' }),
+    el('div', { class: 'frames' }, Object.entries(sizes).map(([size, [w, h]]) =>
+      el('div', { class: 'frame' }, [
+        el('figcaption', {}, [el('b', { text: `${size.charAt(0).toUpperCase()}${size.slice(1)}` })]),
+        el('div', { class: 'view', style: `width: ${w}px; height: ${h}px` }, [
+          el('div', { class: 'sketch', 'aria-hidden': 'true' }, (w > h ? wideSketch : tallSketch).map(([x, y, bw, bh], i) =>
+            el('i', { style: `left: ${x}%; top: ${y}%; width: ${bw}%; height: ${bh}%; --at: ${i}` }))),
+        ]),
+      ]))),
+  ]);
+
+const isComing = (row) => 'coming' in row.dataset;
+const elapsed = (ms) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+// A skeleton holds the place of each option still to come. Call after drawRows, and
+// again each second while one is being made.
+export const drawComing = (world, coming, { at, sizes }) => {
+  const old = new Map([...world.children].filter(isComing).map((row) => [row.dataset.id, row]));
+  for (const item of coming) {
+    let row = old.get(item.id);
+    if (!row) {
+      row = buildComing(item, sizes);
+      world.append(row);
+    }
+    old.delete(item.id);
+    row.dataset.coming = item.state;
+    const words = { now: `Building ${elapsed(Date.now() - at)}`, next: 'Up next', stopped: 'Not finished' }[item.state];
+    const doing = row.querySelector('.doing');
+    if (doing.textContent !== words) doing.textContent = words;
+    row.setAttribute('aria-busy', String(item.state === 'now'));
+    row.setAttribute('aria-label', `${item.id} ${item.name}, ${{ now: 'being built', next: 'up next', stopped: 'not finished' }[item.state]}`);
+  }
+  for (const [id, row] of old) {
+    // A finished option keeps the sketch behind its page until the page has loaded.
+    const views = [...(rowOf(world, id)?.querySelectorAll('.view') ?? [])];
+    const sketches = [...row.querySelectorAll('.sketch')];
+    row.remove();
+    if (views.length === sketches.length) views.forEach((view, i) => 'page' in view.dataset || view.prepend(sketches[i]));
+  }
+};
+
+// How many tiles the board has and how wide the widest one is, in page pixels.
+const measure = (world, view, coming, sizes) => {
+  const tiles = [...view.rows.map(tileOf).filter(Boolean).map((views) => views.map(({ dims }) => dims[0])), ...coming.map(() => Object.values(sizes).map(([w]) => w))];
+  const sum = (widths) => widths.reduce((all, w) => all + w, 0);
+  const widest = tiles.reduce((most, widths) => (sum(widths) > sum(most) ? widths : most), []);
+  const wide = sum(widest);
+  world.style.setProperty('--tile', `calc(${wide}px + ${Math.max(0, widest.length - 1) * 10.4} * var(--u, 1px))`);
+  return { count: tiles.length, wide };
+};
+
+export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes = {} } = {}) => {
+  const old = new Map([...world.children].filter((row) => !isComing(row)).map((row) => [row.dataset.id, row]));
   const rows = view.rows.map((item) => {
     const o = item.option;
     let row = old.get(o.id);
     if (row?.dataset.name !== o.name) {
       const fresh = buildRow(o);
       if (row) row.replaceWith(fresh);
-      else world.append(fresh);
+      else world.insertBefore(fresh, [...world.children].find(isComing) ?? null);
       row = fresh;
     }
     old.delete(o.id);
@@ -187,5 +261,6 @@ export const drawRows = (world, view, reviewOrigin, frames) => {
   });
   for (const stale of old.values()) stale.remove();
   // Moving a frame reloads its page, so rows move only when their order changed.
-  if (rows.some((row, i) => world.children[i] !== row)) world.append(...rows);
+  if (rows.some((row, i) => world.children[i] !== row)) world.prepend(...rows);
+  return measure(world, view, coming, sizes);
 };

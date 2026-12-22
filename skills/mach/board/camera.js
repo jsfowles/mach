@@ -6,6 +6,8 @@
 // keeps the frame the reviewer aimed at where it was while the layout shifts around it.
 
 const labelFloor = 0.12;
+// A tile narrower than this on screen is too small to compare.
+const smallest = 280;
 const unitFor = (k) => `${1 / Math.min(Math.max(k, labelFloor), 1.5)}px`;
 
 // `press` says whether a pointer-down may start a drag. `tap` gets a click that
@@ -172,14 +174,31 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     return { k, ...measure(k) };
   };
 
-  // Shows the whole board.
-  cam.fit = (right = 32) => {
+  // Shows the whole board, with its tiles in as many columns as makes them biggest.
+  // Too many to be useful at that size stay readable and run down, unless `whole`
+  // asks for every one.
+  cam.fit = (right = 32, { count, wide }, whole = false) => {
     wheel = null;
     cam.auto = true;
     const space = room(right);
-    const at = settleOn(() => ({ w: world.offsetWidth, h: world.offsetHeight }), space);
+    // An opened history can run past the columns.
+    const size = () => ({ w: Math.max(world.offsetWidth, ...[...world.children].map((row) => row.offsetWidth)), h: world.offsetHeight });
+    const settleIn = (cols, box = size) => {
+      world.style.setProperty('--cols', cols);
+      return settleOn(box, space);
+    };
+    let best = { cols: 1, k: 0 };
+    for (let cols = 1; cols <= count; cols++) {
+      const k = settleIn(cols)?.k ?? 0;
+      if (k > best.k) best = { cols, k };
+    }
+    const least = Math.min(smallest, wide * 0.55, space.w);
+    const down = !whole && count > 1 && best.k * wide < least;
+    const at = down
+      ? settleIn(Math.min(count, Math.max(1, Math.floor((space.w + 28) / (least + 28)))), () => ({ w: size().w, h: 1 }))
+      : settleIn(best.cols);
     if (!at) return;
-    cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: 48 + Math.max(0, (space.h - at.h * at.k) / 2) };
+    cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: down ? 28 : 48 + Math.max(0, (space.h - at.h * at.k) / 2) };
     draw();
   };
 
