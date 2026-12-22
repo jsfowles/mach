@@ -12,7 +12,7 @@ import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, o
 import { codexThread, dropCodex, readRun, saveCodex } from './iterate.mjs';
 import { knobsIn } from './knobs.mjs';
 import { shellFiles } from '../manifest.mjs';
-import { boardState, edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, comingOptions, edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -1231,6 +1231,11 @@ if (command === 'add' || command === 'round') {
     }
   }
   if (option?.holds?.length) console.log(`Must still be in this round: ${option.holds.map((held) => JSON.stringify(held)).join(', ')}`);
+}
+// Options written together land together, so say to write just the next one.
+if (['plan', 'add'].includes(command) && !opts.drop) {
+  const [next, ...later] = comingOptions(await readBoard(root));
+  if (next) console.log(`Next: write only ${next.id} ${next.name}, and add it in the same command.${later.length ? ` Leave ${later.map(({ id }) => id).join(', ')} for later commands.` : ''}`);
 }
 if (['add', 'round'].includes(command)) {
   const run = readRun(root);

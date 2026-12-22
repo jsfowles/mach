@@ -255,6 +255,29 @@ test('a plan holds a place for each option until it lands, stalls or the batch e
   assert.deepEqual(comingOptions(b), []);
 });
 
+test('plan and add name the one option to write next', () => {
+  const home = mkdtempSync(join(tmpdir(), 'mach-next-'));
+  const folder = join(home, 'project', '.mocks', 'hero');
+  const env = { ...process.env, MOCK_HOME: join(home, 'mocks'), MACH_NO_UPDATE_CHECK: '1' };
+  const run = (...args) => spawnSync(process.execPath, [join(source, 'board/mock.mjs'), ...args], { encoding: 'utf8', env });
+  const add = (id) => {
+    writeFileSync(join(folder, `${id}.html`), '<p>hi');
+    return run('add', folder, id, '--name', `Option ${id}`, '--axis', 'x', '--src', `${id}.html`).stdout;
+  };
+  mkdirSync(join(home, 'project'));
+  try {
+    assert.equal(run('init', folder, '--title', 'Hero').status, 0);
+    const planned = run('plan', folder, '01', 'One', 'x', '02', 'Two', 'x', '03', 'Three', 'x');
+    assert.match(planned.stdout, /Next: write only 01 One, .*Leave 02, 03 for later/, planned.stderr);
+    assert.match(add('01'), /Next: write only 02 Two, .*Leave 03 for later/);
+    assert.match(add('02'), /Next: write only 03 Three, and add it in the same command\.\n/);
+    assert.doesNotMatch(add('03'), /Next:/);
+    assert.doesNotMatch(run('plan', folder, '--drop').stdout, /Next:/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 const spot = (more = {}) => ({ seen: true, wide: 400, d: 0, idle: Infinity, ...more });
 
 test('only the nearest watchable preview runs and user interaction takes priority', () => {

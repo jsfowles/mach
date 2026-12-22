@@ -29,7 +29,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 
 ## Default: get the mocks on the board
 
-For new mocks and revisions, including polish and motion, send the board link as soon as `plan` has named the options, or the first preview is registered. Add remaining options as they are ready. Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
+For new mocks and revisions, including polish and motion, send the board link as soon as `plan` has named the options, or the first preview is registered. Write and add one option per command, so each shows as soon as it is written. See [Get each option up fast](reference/explore.md#get-each-option-up-fast). Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
 
 ## Save picks made in chat
 
@@ -49,7 +49,7 @@ An edit to a kept round starts open. Keep the new round once they approve it. To
    - **Brand first.** Honor overrides and opt-outs. Use the selected guide or one clear match for the organization and surface. Check project candidates and enabled host skills. Verify fit by description. For conflicts or missing pins see [brands](reference/brands.md). For critique use `node "$M" brand` unless overridden.
    - **Gaps.** Use Impeccable only where the project and brand lack guidance. With no match use its context, craft floor and relevant workflow. Skip workshops. Without Impeccable use [Mach’s design guide](reference/DESIGN.md). Preserve the brand’s voice, facts and visual rules.
    - **Motion.** Follow brand timing and linked motion rules. Only if absent use Impeccable / Animate or [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate.
-5. Reuse real type, spacing, assets and components. For Figma use the supplied frame and source values. Preserve hierarchy, keyboard access and the primary interaction. Before registering each preview, check its source against the brief, defaults and requested behavior. Keep mock work in this session. Do not delegate.
+5. Reuse real type, spacing, assets and components. For Figma use the supplied frame and source values. Preserve hierarchy, keyboard access and the primary interaction. Before registering each preview, check its source against the brief and defaults. Check requested behavior before `finish`. Keep mock work in this session. Do not delegate.
 
 ## Finish a batch
 
