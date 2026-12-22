@@ -63,12 +63,12 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
   choose <dir> 01/2             keep this round and archive only its comparison siblings
   tablet <dir>                  add tablet to an existing board
-  quote <dir> <id> "text" [--round N]   add a quote to a round's said (latest by default)
+  quote <dir> 01/2 "text"       add a quote to a round's said. With just 01, the latest round
   note <dir> <id> "text"        add to an option's note
   hold <dir> <id> "text"        something liked that every later round must keep
     [--drop N]                  take one off the list
-  keep|cut|open <dir> <id> [--round N]  record a pick. With no round,
-                                keep marks the latest round, cut and open mark every round
+  keep|cut|open <dir> 01/2      record a pick. With just 01, keep marks the latest round,
+                                cut and open mark every round
   hide|show <dir> <id>          take an option off the canvas, or put it back
   wait <dir>                    wait for the reviewer to press Iterate, then print what to change.
                                 Claude Code: run it in the background. Codex: it saves this chat and returns
@@ -128,9 +128,15 @@ const parse = () => {
   }
 };
 const { values: opts, positionals: [dirArg, ...rest] } = parse();
+// These also take 01 --round 2.
+if (['keep', 'cut', 'open', 'quote'].includes(command) && rest[0]?.includes('/')) {
+  if (opts.round !== undefined) fail('Name the round once, such as 01/2.', 2);
+  const [, id, n] = rest[0].match(/^([^/]+)\/([1-9]\d*)$/) ?? fail('Name one round, such as 01/2.', 2);
+  [rest[0], opts.round] = [id, n];
+}
 const round = opts.round === undefined ? undefined : Number(opts.round);
 if (round !== undefined && (!/^[1-9]\d*$/.test(opts.round) || !Number.isSafeInteger(round))) fail('--round needs a positive whole number.', 2);
-if (['keep', 'cut', 'open'].includes(command) && rest.length > 1) fail('Use --round N to select one round.', 2);
+if (['keep', 'cut', 'open'].includes(command) && rest.length > 1) fail('Name one round, such as 01/2.', 2);
 if (opts.refs !== undefined && opts.only !== undefined) fail('Use --refs or --only, not both.', 2);
 if (opts.decisions && (opts.refs !== undefined || opts.only !== undefined)) fail('Use --decisions without --only or --refs.', 2);
 if ((command === 'choose' && rest.length !== 1) || (command === 'tablet' && rest.length)) fail(usage, 2);
@@ -456,10 +462,11 @@ const decision = (option, index, note) => {
   const round = option.rounds[index];
   const status = roundStatus(option, index);
   const quotes = Array.isArray(round.said) ? round.said.slice(-2).filter((q) => typeof q === 'string') : [];
-  if (status === 'open' && !quotes.length && !note) return;
+  if (status === 'open' && !quotes.length && !note && !round.asked) return;
   const label = [option.name, round.note, option.axis].filter(Boolean).join(' · ');
   const line = [`${option.id}/${index + 1} [${status}]`, excerpt(label)];
   if (note) line.push('note:', excerpt(note));
+  if (round.asked) line.push('asked:', excerpt(round.asked));
   if (quotes.length) line.push('said:', quotes.map(excerpt).join(', '));
   return { line: line.join(' '), kept: status === 'kept', earlier: false, at: round.addedAt ?? 0 };
 };
@@ -533,6 +540,7 @@ const describe = (board, lines = []) => {
       const extra = board.polish && !board.sizes?.[board.polish] && views[board.polish] ? ` +${board.polish}` : '';
       const status = [roundStatus(o, i), r.archived && 'history', r.from && 'from ' + r.from, r.group && 'group ' + r.group].filter(Boolean);
       lines.push(`  round ${i + 1} [${status.join(', ')}]: ${r.src}${extra}${r.note ? ` (${r.note})` : ''}`);
+      if (r.asked) lines.push(`    asked: ${JSON.stringify(r.asked)}`);
       for (const q of r.said ?? []) lines.push(`    said: ${JSON.stringify(q)}`);
     });
   }
@@ -581,8 +589,10 @@ const draft = (board, ref) => {
   if (parent !== realpathSync(root) && !parent.startsWith(realpathSync(root) + sep)) fail('Draft must stay inside the board.');
   if (board.options.some((o) => o.rounds.some((r) => filePart(r.src) === dest))) fail('Already registered: ' + dest);
   return () => {
-    copyFileSync(join(root, path), join(root, dest), constants.COPYFILE_EXCL);
+    const kept = existsSync(join(root, dest));
+    if (!kept) copyFileSync(join(root, path), join(root, dest), constants.COPYFILE_EXCL);
     console.log('Draft: ' + dest + src.slice(path.length));
+    if (kept && !readFileSync(join(root, dest)).equals(readFileSync(join(root, path)))) console.log(`That draft was already there and differs from ${ref}, so nothing was copied. Read it before editing. For a fresh copy, delete it and run this again.`);
   };
 };
 
@@ -622,7 +632,7 @@ const start = async () => {
     if (opts.from) copyDraft = draft(board, opts.from);
     linkBoard();
     describe(board);
-    const tries = opts.from ? sinceKeep(board, opts.from) : 0;
+    const tries = opts.from ? sinceKeep(board, opts.from).tries : 0;
     if (tries >= 3) console.log(`${tries} rounds in a row with no Keep. If the feedback says it still misses, stop patching and follow "When a round keeps missing" in reference/iterate.md. If it asks for something new, carry on.`);
   }
   reusable();
@@ -928,6 +938,7 @@ const handoff = async () => {
   for (let at = found; at && !history.some((h) => h.round === at.round); at = at.round.from ? resolveRound(board, at.round.from) : null) history.unshift(at);
   const decisions = history.flatMap((at) => [
     `- **${at.option.id}/${at.index + 1}** ${at.round.note || '(no note)'}`,
+    ...(at.round.asked ? [`  - Asked for: ${JSON.stringify(at.round.asked)}`] : []),
     ...(at.round.said ?? []).filter((q) => typeof q === 'string').map((q) => `  - Said: ${JSON.stringify(q)}`),
   ]);
   if (option.note) decisions.push(`- **${option.id}** ${option.note}`);
@@ -940,6 +951,11 @@ const handoff = async () => {
     ? [`Approved tokens: \`${join(root, board.system)}\`. Use these names and values.`]
     : ['No approved tokens yet. These are the values the mock uses.', '', audit(root, round.src, `${option.id} ${option.name}, round ${index + 1}`).markdown.replace(/^#/gm, '###')];
 
+  // One file can hold several variants, so the address needs its ending too.
+  const ending = round.src.slice(page.length);
+  const live = await hub();
+  const id = listed()?.id;
+
   const lines = [
     `# Handoff: ${board.title}`,
     '',
@@ -947,7 +963,8 @@ const handoff = async () => {
     '',
     '## Source',
     '',
-    `- Mock: \`${join(root, page)}\`. Open it. It is the visual truth.`,
+    `- Mock: \`${join(root, page)}\`. Open it${ending ? ` with \`${ending}\` on the end, as the file can hold other versions` : ''}. It is the visual truth.`,
+    ...(live && id ? [`- On the board: ${boardLink(live.port, id)}#${ref}`] : []),
     `- Mocked at: ${sizes}. Anything else is not designed yet.`,
     `- Brief: ${board.brief || '(none)'}`,
     '',
@@ -1128,7 +1145,12 @@ const endRun = async () => {
 };
 
 const status = (value) => change('status', { id: need(rest[0], 'an option id'), round, status: value });
-const revision = () => ({ id: need(rest[0], 'an option id'), src: need(opts.src, '--src'), note: opts.note, from: opts.from, group: opts.group });
+// What the reviewer typed beside Start belongs with each round it led to.
+const runNote = () => {
+  const run = readRun(root);
+  return run?.state === 'working' && run.refs.some(({ ref }) => ref === opts.from) ? run.note : undefined;
+};
+const revision = () => ({ id: need(rest[0], 'an option id'), src: need(opts.src, '--src'), note: opts.note, from: opts.from, group: opts.group, asked: runNote() });
 const commands = {
   start,
   finish: async () => {

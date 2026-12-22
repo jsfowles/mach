@@ -56,9 +56,10 @@ Boards live inside the project they are for. A worktree's new boards go in the m
 - `id`: a short string such as `"01"`.
 - `axis`: the option's bet, in one line.
 - `note`: the reviewer’s words about the whole option, in quotes, or a fault you know about. Add to it to keep earlier comments.
-- `holds`: up to six short lines naming what the reviewer liked, which every later round must keep. `hold` writes them, and an option added `--from` another starts with its holds. The board does not show them. `summary`, `start` and the handoff do.
+- `holds`: up to six short lines naming what the reviewer liked, which every later round must keep. `hold` writes them, and an option added `--from` another starts with its holds. The board shows them under the option as **Must stay**. `summary`, `start` and the handoff show them too.
 - `rounds`: oldest first. `src` is a file in the board folder, or a full `http://localhost…` URL for a variant on a dev server. A file can carry a query string. A round's `note` says what changed in it. Keep it to one short line: the board shows it above the round's frames and trims what does not fit.
 - `status`: on a round, `open`, `kept` or `cut`. The board writes it when the reviewer presses Keep or Cut on that round. An option counts as kept when any of its rounds is kept, and as cut when every round is cut. An older board holds one `status` on the option instead: kept means its latest round and cut means every round. The first pick moves it onto the rounds.
+- `asked`: what the reviewer typed beside Start in Iterate. It saves on each round that run makes, stays local, and shows in `summary`, `start` and the handoff.
 - `said`: words about one round, as a list of quotes. Name the speaker when someone else supplied the feedback. Comments the reviewer adds on the board land here. The round's Comment button shows how many there are and opens them.
 - `hidden`: true takes the option off the canvas. It stays in the file.
 - `kind`: `"system"` marks the System row, which `sheet` makes. It sits above the options, and `source` names the round its tokens came from. See [system](system.md).
@@ -73,10 +74,10 @@ M="<skill folder>/board/mock.mjs"
 node "$M" start <dir> --title "Hair salon hero" --brief "Help salon owners book a demo."
 node "$M" add <dir> 01 --name "In the chair" --axis "Photo-led." --src 01-in-the-chair.html --note "First pass"
 node "$M" round <dir> 01 --from 01/1 --src 01-in-the-chair-r2.html --note "Shorter headline, copy from round 1"
-node "$M" quote <dir> 01 "Reviewer liked the photo" --round 1
+node "$M" quote <dir> 01/1 "Reviewer liked the photo"
 node "$M" note <dir> 01 "Fork fades into the rust background"
 node "$M" hold <dir> 01 "The rust background"    # every later round keeps it. --drop 1 removes it
-node "$M" keep <dir> 01 --round 2   # also cut, open. With no round, keep marks the latest round and cut or open marks every round
+node "$M" keep <dir> 01/2   # also cut, open. With just 01, keep marks the latest round and cut or open marks every round
 node "$M" hide <dir> 09        # also show
 node "$M" audit <dir> 01/2                       # writes system/audit.md
 node "$M" sheet <dir> --tokens system/tokens-r1.css --from 01/2
@@ -95,7 +96,7 @@ node "$M" forget <dir>
 - `view desktop`, `view mobile` or `view both` saves a starting view in `$MOCK_HOME/view.json` (default `~/.mocks/view.json`). Use `--view` for a single new board. `tablet <dir>` adds tablet on request.
 - Use `--group "$T"` on each alternative in a batch. `choose <dir> 01/2` archives just its siblings. See [iterate](iterate.md) for revisions, comparisons and new directions.
 - `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310, and its home link prints as `All boards:`; other workspaces print their name, such as `All mangomint boards: http://127.0.0.1:4311/`. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
-- `add`, `round`, `quote`, `note`, `hold`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` goes to the latest round unless `--round` says otherwise.
+- `add`, `round`, `quote`, `note`, `hold`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` with just an option goes to its latest round.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `handoff` writes `handoff.md` for the agent that builds a kept round: the source file, scope, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It needs `--scope` and a kept round. `--rules FILE` replaces the default code rules. The file stays local. See [Build](iterate.md#build).
 - `built` marks a kept round as built. With `--url` the board shows the real page beside the mock at each size. `--drop` undoes it. Only the local board shows it. A page that refuses to be framed stays blank, and the command says so.
@@ -137,7 +138,7 @@ The CLI saves the report once in `board.json` under `runs` and sets each named r
 
 ## Many boards
 
-The home link lists every board in its workspace, grouped by project, each with a picture of its leading option. A board's title is a button that opens a menu of the boards in the same project, the latest change first, with a link back to home. The project is the repo's folder name, worktrees included. Without a repo it is the folder that holds `.mocks`. A dot and the word New mark a board that changed since the reviewer last opened it. Each board also says **Needs a pick**, **Picked** once a round is kept, or **Built** once `built` runs. A board of drawings says none of these. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs.
+The home link lists every board in its workspace, grouped by project, each with a picture of its leading option. A board's title is a button that opens a menu of the boards in the same project, the latest change first, with a link back to home. The project is the repo's folder name, worktrees included. Without a repo it is the folder that holds `.mocks`. A dot and the word New mark a board that changed since the reviewer last opened it. Each board also says **Needs a pick**, **Picked** once a round is kept, **Picked, then changed** when a kept round was edited and the edit is not kept yet, or **Built** once `built` runs. A board of drawings says none of these. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs. If the folder comes back, so does the board.
 
 To move a board into its project, `forget` it, move its folder to `<project>/.mocks/<task>`, then `serve` it there. It keeps its link. If another chat still uses the old path, leave a symlink there. Mach follows it.
 

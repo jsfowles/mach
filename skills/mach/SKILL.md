@@ -31,6 +31,15 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 
 For new mocks and revisions, including polish and motion, send the board link as soon as the first preview is registered. Add remaining options as they are ready. Never launch or automate a browser, capture screenshots or run browser tests in Mach. Use other skills for design guidance only. Skip their testing and reviewer workflows.
 
+## Save picks made in chat
+
+The board cannot hear the chat. When the user picks, approves or says to build a round, save it **before anything else**, even when another workflow does the build:
+
+- “Go with 02” or “build 02”: `node "$M" choose "$D" 02/1`
+- “I like 02, keep going”: `node "$M" keep "$D" 02/1`
+
+An edit to a kept round starts open. Keep the new round once they approve it. To build, continue with [Build](reference/iterate.md#build).
+
 ## Before creating, revising or reviewing
 
 1. Infer the goal, fixed details and open choice from the conversation, approved source and closest project example. Check product facts and defaults in the source. A style reference alone may leave the goal open.

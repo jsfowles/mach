@@ -358,6 +358,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
   if (shared) {
     if (path === '/api/board') return sendJson(res, 200, preview(await readBoard(dir)));
     if (path === '/api/events') return send(res, 204, '');
+    if (path === '/api/published') return send(res, 403, 'Forbidden');
     const file = path.match(/^\/(f|still)\/(.*)$/);
     if (file) {
       const [, route, rel] = file;

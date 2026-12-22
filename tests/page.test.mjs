@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { copy, files, source } from '../skills/mach/manifest.mjs';
 import { canvasView } from '../skills/mach/board/shape.mjs';
@@ -102,6 +102,37 @@ test('summary respects the scope and leaves forgotten boards unlisted', inWorld(
   assert.ok(!w.cli('list').includes(w.wheel));
 }));
 
+test('a board whose folder goes missing comes back, and gives up its link only when another needs it', inWorld(async (w) => {
+  const away = `${w.wheel}-away`;
+  const add = async (at) => {
+    const dir = join(w.root, at);
+    w.save(dir, salon());
+    return (await w.run('serve', dir)).stdout.split(' ')[1];
+  };
+  const link = (dir) => w.cli('list').split('\n').find((line) => line.endsWith(`  ${dir}`))?.split('  ')[0];
+  const was = link(w.wheel);
+  renameSync(w.wheel, away);
+  await add('one/other');
+  assert.equal(link(w.wheel), undefined);
+  renameSync(away, w.wheel);
+  assert.equal(link(w.wheel), was);
+  renameSync(w.wheel, away);
+  assert.equal(await add(`two/${basename(w.wheel)}`), was);
+  renameSync(away, w.wheel);
+  assert.ok(link(w.wheel) && link(w.wheel) !== was);
+}));
+
+test('one round is named the same way by every command', inWorld(async (w) => {
+  w.cli('keep', w.nav, '05/1');
+  w.cli('quote', w.nav, '05/1', 'Good photo');
+  w.cli('cut', w.nav, '05/2');
+  const { rounds } = (await w.read(w.nav)).options[1];
+  assert.deepEqual(rounds.map((r) => r.status), ['kept', 'cut']);
+  assert.deepEqual(rounds[0].said, ['Good photo']);
+  assert.throws(() => w.cli('keep', w.nav, '05/1', '--round', '2'), /round once/);
+  assert.throws(() => w.cli('keep', w.nav, '05/0'), /such as 01\/2/);
+}));
+
 test('a second installation recognizes the same hub and warns when versions differ', inWorld(async (w) => {
   const other = join(w.root, 'second install');
   copy(source, other, files);
@@ -173,6 +204,7 @@ test('a tunnel allows only comments and Keep on visible rounds at the approved H
   assert.equal(review.options[0].rounds[0].run, undefined);
   assert.deepEqual(review.options[0].rounds[0].said, ['First impression']);
   assert.equal(review.options[1].rounds[0].status, 'kept');
+  assert.equal((await get(path + 'api/published')).code, 403);
   for (const file of ['f/board.json', 'f/outside/01.html', 'still/board.json']) assert.equal((await get(path + file)).code, 404);
   for (const op of ['pick', 'comment', 'edit']) assert.equal((await get(path + 'api/' + op, { origin: w.hub }, 'POST')).code, 403);
   const pick = { id: '01', round: 1, status: 'kept' };
@@ -352,7 +384,9 @@ test('start, add and finish serve a responsive example and track only the reques
   const edit = html.replace('<h1>Blue Hour</h1>', '<h1>After Hours</h1>');
   assert.notEqual(edit, html);
   writeFileSync(join(dir, '01-r2.html'), edit);
-  assert.throws(() => w.cli('start', dir, '--from', '01/1'), /EEXIST/);
+  const again = w.cli('start', dir, '--from', '01/1');
+  assert.match(again, /Draft: 01-r2.html\nThat draft was already there and differs from 01\/1/);
+  assert.match(again, /Keep the sleeve/);
   assert.equal(read('01-r2.html'), edit);
   assert.equal(read('01.html'), html);
   assert.equal((await w.read(dir)).options[0].rounds.length, 1);

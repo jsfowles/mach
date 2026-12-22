@@ -570,13 +570,13 @@ test('handoff writes one file for a kept round and refuses an open one or a miss
     writeFileSync(join(dir, 'rules.md'), '- Styles live in a colocated module file.');
     writeFileSync(join(dir, 'board.json'), JSON.stringify(board({ ...option('01', 1), rounds: [
       { src: '01.html', note: 'First pass', said: ['Keep the headline'] },
-      { src: '01-r2.html', note: 'Warmer', from: '01/1', status: 'kept' },
+      { src: '01-r2.html?variant=b#form', note: 'Warmer', from: '01/1', status: 'kept', asked: 'Calmer button' },
     ] })));
     assert.match(run('01/2').stderr, /needs --scope/);
     assert.match(run('01/1', '--scope', 'One screen').stderr, /not kept/);
     assert.match(run('01/2', '--scope', 'One screen: /pricing', '--rules', join(dir, 'rules.md')).stdout, /2 marked parts, 2 rounds/);
     const text = readFileSync(join(dir, 'handoff.md'), 'utf8');
-    for (const want of ['One screen: /pricing', '**01/1** First pass', 'Said: "Keep the headline"', '- Hero\n- PriceCard', 'colocated module file', '`#a84e35`', '01-r2.html', '- [ ] PriceCard:', 'built "']) assert.ok(text.includes(want), want);
+    for (const want of ['One screen: /pricing', '**01/1** First pass', 'Said: "Keep the headline"', '- Hero\n- PriceCard', 'colocated module file', '`#a84e35`', '01-r2.html`. Open it with `?variant=b#form` on the end', 'Asked for: "Calmer button"', '- [ ] PriceCard:', 'built "']) assert.ok(text.includes(want), want);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
@@ -725,15 +725,15 @@ test('rounds without a Keep add up until a Keep or a fresh set of alternatives',
   const next = (from, group) => assert.equal(edits.round(b, { id: '01', src: `01-r${b.options[0].rounds.length + 1}.html`, from, group }, () => true), null);
   next('01/1');
   next('01/2');
-  assert.equal(sinceKeep(b, '01/3'), 3);
+  assert.deepEqual(sinceKeep(b, '01/3'), { tries: 3, kept: false });
   next('01/3', 'g');
   next('01/3', 'g');
-  assert.equal(sinceKeep(b, '01/5'), 1);
+  assert.equal(sinceKeep(b, '01/5').tries, 1);
   next('01/5');
-  assert.equal(sinceKeep(b, '01/6'), 2);
+  assert.equal(sinceKeep(b, '01/6').tries, 2);
   edits.pick(b, { id: '01', round: 5, status: 'kept' });
-  assert.equal(sinceKeep(b, '01/6'), 1);
-  assert.equal(sinceKeep(b, '01/5'), 0);
+  assert.deepEqual(sinceKeep(b, '01/6'), { tries: 1, kept: true });
+  assert.deepEqual(sinceKeep(b, '01/5'), { tries: 0, kept: true });
 });
 
 test('a board in an app wears its accent and passes its shortcuts back, and listens to no one else', async () => {
@@ -786,4 +786,20 @@ test('a board says what it waits for, and only a kept round can be built', () =>
   assert.equal(boardState({ ...board(option('01', 1)), sizes: { drawing: [960, 600] } }), '');
   assert.equal(boardState(board(option('01', 1, { status: 'cut' }))), '');
   assert.equal(boardState(board()), '');
+});
+
+test('editing a pick says so, and new alternatives ask for a new pick', () => {
+  const b = board(option('01', 1), option('02', 1));
+  const next = (from, group) => assert.equal(edits.round(b, { id: '01', src: `01-r${b.options[0].rounds.length + 1}.html`, from, group }, yes), null);
+  next('01/1');
+  assert.equal(boardState(b), 'Needs a pick');
+  edits.pick(b, { id: '01', round: 2, status: 'kept' });
+  next('01/2');
+  next('01/3');
+  assert.equal(boardState(b), 'Picked, then changed');
+  edits.pick(b, { id: '01', round: 4, status: 'kept' });
+  assert.equal(boardState(b), 'Picked');
+  next('01/4', 'g');
+  next('01/4', 'g');
+  assert.equal(boardState(b), 'Needs a pick');
 });

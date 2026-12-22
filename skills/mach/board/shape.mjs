@@ -107,6 +107,8 @@ export const boardState = (board) => {
   if (board.sizes?.drawing || !options.length) return '';
   const kept = options.flatMap((o) => o.rounds.filter((r, i) => !r.archived && roundStatus(o, i) === 'kept'));
   if (kept.length) return kept.some((r) => r.built) ? 'Built' : 'Picked';
+  const changed = options.some((o) => o.rounds.some((r, i) => !r.archived && roundStatus(o, i) === 'open' && sinceKeep(board, `${o.id}/${i + 1}`).kept));
+  if (changed) return 'Picked, then changed';
   return options.some((o) => optionStatus(o) === 'open') ? 'Needs a pick' : '';
 };
 
@@ -231,6 +233,7 @@ export const problems = (board, exists) => {
       }
       if (r.run !== undefined && (!Number.isInteger(r.run) || !board.runs?.[r.run])) out.push(`${at}, round ${i + 1}: missing run`);
       if (r.built !== undefined && (typeof r.built !== 'object' || (r.built?.url !== undefined && !webUrl(r.built.url)))) out.push(`${at}, round ${i + 1}: built needs the address of the real page`);
+      if (r.asked !== undefined && text(r.asked) === '') out.push(`${at}, round ${i + 1}: asked must be the words of the request`);
       const quotes = r.said ?? [];
       if (!Array.isArray(quotes) || quotes.some((q) => typeof q !== 'string' || q === '')) out.push(`${at}, round ${i + 1}: said must be a list of quotes`);
       if (r.status !== undefined && !statuses.includes(r.status)) out.push(`${at}, round ${i + 1}: status must be open, kept or cut`);
@@ -269,15 +272,19 @@ export const resolveRound = (board, ref) => {
   if (round) return { option, round, index: n - 1 };
 };
 
-// How many rounds led to this one without a Keep. A batch of alternatives starts a new count.
+// How many rounds led to this one without a Keep, and whether they started from one.
+// A batch of alternatives starts a new count and needs a new pick.
 export const sinceKeep = (board, ref) => {
   const seen = new Set();
-  for (let at = resolveRound(board, ref); at && !seen.has(at.round) && roundStatus(at.option, at.index) !== 'kept'; at = resolveRound(board, at.round.from)) {
+  let at = resolveRound(board, ref);
+  while (at && !seen.has(at.round)) {
+    if (roundStatus(at.option, at.index) === 'kept') return { tries: seen.size, kept: true };
     seen.add(at.round);
     const { from, group } = at.round;
     if (group && from && board.options.some((o) => o.rounds.some((r) => r !== at.round && r.group === group && r.from === from))) break;
+    at = resolveRound(board, from);
   }
-  return seen.size;
+  return { tries: seen.size, kept: false };
 };
 
 const lists = ['skills', 'agents', 'tools', 'guides', 'passed', 'failed', 'skipped'];
@@ -334,12 +341,13 @@ const report = (board, { refs, start, data }, exists) => {
 
 // A revision takes its source's place. A fresh group starts a separate comparison,
 // even when two batches branch from the same source.
-const appendRound = (board, option, { src, note, from, group }, exists) => {
+const appendRound = (board, option, { src, note, from, group, asked }, exists) => {
   const why = srcProblem(src, exists, option.rounds.findIndex((r) => r.src === src) + 1);
   if (why) return why;
   if (group !== undefined && !validGroup(group)) return 'Use a short comparison ID such as the start timestamp.';
   const next = { src, note: text(note), status: 'open', addedAt: Date.now() };
   if (group) next.group = group;
+  if (text(asked)) next.asked = text(asked);
   if (from !== undefined) {
     const base = resolveRound(board, from);
     if (!base) return `No round ${from}`;

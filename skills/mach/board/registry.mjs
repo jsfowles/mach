@@ -212,15 +212,17 @@ export const sortBoards = async () => {
 // Adds the board and returns its id. A board keeps its id for as long as it is listed.
 // A board that moved workspace leaves its old list.
 export const register = (dir) => withLock(listFile, async () => {
-  const list = boards();
+  const list = read(listFile);
   const known = list.find((b) => b.dir === dir);
   if (known) return known.id;
   for (const name of workspaces()) {
     if (name === workspace || !read(listOf(name)).some((b) => b.dir === dir)) continue;
     await withLock(listOf(name), () => save(read(listOf(name)).filter((b) => b.dir !== dir), listOf(name)));
   }
-  const id = freeId(list, dir);
-  save([...list, { id, dir }]);
+  // A missing folder may come back, so its board stays listed. It gives up its
+  // link when a board that is here needs it, as after a move.
+  const id = freeId(boards(), dir);
+  save([...list.map((b) => (b.id === id ? { ...b, id: freeId([...list, { id }], b.dir) } : b)), { id, dir }]);
   return id;
 });
 
@@ -235,7 +237,7 @@ export const workspacePort = () => withLock(portsFile, () => {
   return ports[workspace];
 });
 
-export const unregister = (dir) => withLock(listFile, () => save(boards().filter((b) => b.dir !== dir)));
+export const unregister = (dir) => withLock(listFile, () => save(read(listFile).filter((b) => b.dir !== dir)));
 
 // The project a board belongs to, and the worktree folder when its repo sits in one.
 // Without a repo, the folder that holds .mocks is the project.

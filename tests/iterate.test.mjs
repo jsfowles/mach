@@ -60,9 +60,14 @@ test('Start wakes the waiting chat with the picks, and notes and rounds follow t
   w.cli('round', w.nav, '05', '--from', '05/2', '--src', '05-r3.html');
   const run = await now(w);
   assert.deepEqual(run.steps.map(({ text, on }) => [text, on]), [['Making the photo bigger', '05/2']]);
+  assert.equal((await w.read(w.nav)).options[1].rounds[2].asked, 'Warmer');
+  assert.match(w.cli('summary', w.nav), /asked: "Warmer"/);
   assert.deepEqual(madeRounds(await w.read(w.nav), run).map(({ id, round }) => `${id}/${round}`), ['05/3']);
   assert.match(w.cli('finish', w.nav, '05/3', '--start', start), /shows this run as done/);
   assert.equal((await now(w)).state, 'done');
+  writeFileSync(join(w.nav, '05-r4.html'), '<title>4</title>');
+  w.cli('round', w.nav, '05', '--from', '05/2', '--src', '05-r4.html');
+  assert.equal((await w.read(w.nav)).options[1].rounds[3].asked, undefined);
 }));
 
 test('a press with nobody listening is saved, and a chat can pick it up later', inWorld(async (w) => {
