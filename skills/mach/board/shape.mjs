@@ -349,7 +349,10 @@ const report = (board, { refs, start, data }, exists) => {
   // Accept older clients' reports without saving their price estimates.
   delete run.costUsd;
   board.runs ??= [];
-  for (const r of rounds) r.run = board.runs.length;
+  for (const r of rounds) {
+    r.run = board.runs.length;
+    delete r.draft;
+  }
   board.runs.push(run);
   // The batch is over, so nothing it planned is still coming.
   if (!run.historical) delete board.plan;
@@ -475,6 +478,8 @@ export const edits = {
     if (kind === 'system') board.options.unshift(option);
     else board.options.push(option);
     if (board.plan) {
+      // It lands as a first pass. finish says when it is done.
+      if (!kind) option.rounds[0].draft = true;
       const options = board.plan.options.filter((o) => o.id !== id);
       if (options.length) board.plan = { at: Date.now(), options };
       else delete board.plan;
@@ -556,8 +561,8 @@ export const preview = ({ title, sizes, polish, options }, { comments = true } =
   title, sizes, polish,
   options: options.filter((o) => !o.hidden).map((o) => ({
     id: o.id, name: o.name, axis: o.axis,
-    rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot }, i) => ({
-      src, note, ...(comments ? { said } : {}), polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
+    rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot, draft }, i) => ({
+      src, note, draft, ...(comments ? { said } : {}), polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
     })),
   })),
 });

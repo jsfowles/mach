@@ -250,6 +250,10 @@ test('a plan holds a place for each option until it lands, stalls or the batch e
   assert.deepEqual(comingOptions(b).map(({ id, state }) => [id, state]), [['03', 'now']]);
   assert.equal(edits.add(b, { ...two[1], src: '03.html' }, yes), null);
   assert.equal(b.plan, undefined);
+  assert.deepEqual(b.options.map((o) => o.rounds[0].draft), [undefined, true, true]);
+  assert.equal(preview(b).options[1].rounds[0].draft, true);
+  assert.equal(edits.report(b, { refs: ['02/1'], start: b.options[1].rounds[0].addedAt - 1000, data: { tools: ['Mach CLI'] } }, yes), null);
+  assert.deepEqual(b.options.map((o) => o.rounds[0].draft), [undefined, undefined, true]);
   edits.plan(b, { options: [{ id: '04', name: 'Last', axis: 'Never made' }] });
   edits.plan(b, {});
   assert.deepEqual(comingOptions(b), []);
@@ -271,7 +275,7 @@ test('plan and add name the one option to write next', () => {
     assert.match(planned.stdout, /Next: write only 01 One, .*Leave 02, 03 for later/, planned.stderr);
     assert.match(add('01'), /Next: write only 02 Two, .*Leave 03 for later/);
     assert.match(add('02'), /Next: write only 03 Three, and add it in the same command\.\n/);
-    assert.doesNotMatch(add('03'), /Next:/);
+    assert.match(add('03'), /Every option is up.*then run finish/);
     assert.doesNotMatch(run('plan', folder, '--drop').stdout, /Next:/);
   } finally {
     rmSync(home, { recursive: true, force: true });

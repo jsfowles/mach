@@ -122,7 +122,9 @@ const fill = (row, item, reviewOrigin) => {
   row.dataset.kind = o.kind ?? '';
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
-  put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
+  const axis = row.querySelector('.opt .axis');
+  put(axis, [o.axis, o.note].filter(Boolean).join(' '));
+  if (o.rounds.at(-1).draft) axis.prepend(el('b', { class: 'early', text: 'First pass, not finished yet' }), ' · ');
   put(row.querySelector('.holds'), o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '');
   const more = row.querySelector('.more');
   more.hidden = early === 0;

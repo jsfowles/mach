@@ -1234,8 +1234,10 @@ if (command === 'add' || command === 'round') {
 }
 // Options written together land together, so say to write just the next one.
 if (['plan', 'add'].includes(command) && !opts.drop) {
-  const [next, ...later] = comingOptions(await readBoard(root));
+  const board = await readBoard(root);
+  const [next, ...later] = comingOptions(board);
   if (next) console.log(`Next: write only ${next.id} ${next.name}, and add it in the same command.${later.length ? ` Leave ${later.map(({ id }) => id).join(', ')} for later commands.` : ''}`);
+  else if (board.options.some((o) => o.rounds.at(-1).draft)) console.log('Every option is up, marked as a first pass. Fill in what the brief still needs, then run finish to clear the mark.');
 }
 if (['add', 'round'].includes(command)) {
   const run = readRun(root);

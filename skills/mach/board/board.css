@@ -1227,6 +1227,12 @@ svg {
   }
 }
 
+/* Shown until the agent finishes the batch. */
+.early {
+  font-weight: 600;
+  color: var(--accent);
+}
+
 /* An option still to come: a plain sketch of a page. Only the one being made moves. */
 [data-coming] .opt :is(h2, .axis),
 .doing {
