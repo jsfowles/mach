@@ -134,6 +134,18 @@ export const orderedRounds = (o) => o.rounds.map((round, index) => ({ round, ind
 // What the canvas shows for a board: its rows, each round with its pick and
 // whether it is on the canvas, and the counts for the bar. `showCut` puts cut
 // rounds back; `unfolded` holds the ids of options whose earlier rounds are open.
+// The time spent on an option across its finished rounds. A round counts its own
+// time on the board's clock, and an equal share of the rest of its run.
+export const timeSpent = (board, option) => {
+  const all = board.options.flatMap((o) => o.rounds);
+  return option.rounds.reduce((sum, round) => {
+    const run = board.runs?.[round.run];
+    if (!run) return sum;
+    const own = all.filter((r) => r.run === round.run).reduce((ms, r) => ms + (r.took ?? 0), 0);
+    return sum + (own > run.totalMs ? run.totalMs / run.count : (round.took ?? 0) + (run.totalMs - own) / run.count);
+  }, 0);
+};
+
 export const canvasView = (board, { showCut = false, unfolded = new Set(), reveal } = {}) => {
   const options = board.options.filter((o) => !o.hidden);
   const counts = { open: 0, kept: 0, cut: 0 };
@@ -159,7 +171,7 @@ export const canvasView = (board, { showCut = false, unfolded = new Set(), revea
       }
       return { round, n, status, shown, sizes: shown ? roundSizes(board, o, i) : undefined };
     });
-    return { option: o, shown: rounds.some((r) => r.shown), early, unfolded: open, rounds };
+    return { option: o, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
   });
   return { rows, counts, revealed };
 };
@@ -479,7 +491,7 @@ export const edits = {
     else board.options.push(option);
     if (board.plan) {
       // It lands as a first pass. finish says when it is done.
-      if (!kind) option.rounds[0].draft = true;
+      if (!kind) Object.assign(option.rounds[0], { draft: true, took: Date.now() - board.plan.at });
       const options = board.plan.options.filter((o) => o.id !== id);
       if (options.length) board.plan = { at: Date.now(), options };
       else delete board.plan;

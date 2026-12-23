@@ -115,16 +115,37 @@ const tileOf = ({ option: o, shown, rounds }) => {
   return shown && on.length === 1 && o.kind !== 'system' ? viewsOf(on[0].round, on[0].sizes) : null;
 };
 
+const elapsed = (ms) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
+// Where an option stands: a first pass, or done and how long it took in all.
+const stateOf = (o, spent) => {
+  if (o.rounds.at(-1).draft) return el('b', { class: 'early', text: 'First pass, not finished yet' });
+  if (spent < 1000) return null;
+  const count = o.rounds.length;
+  return el('span', { class: 'spent', title: 'Time spent making this option, all rounds together', text: `${elapsed(spent)} total${count > 1 ? `, ${count} rounds` : ''}` });
+};
+
+// The state starts the line under the name. On a tile, what a revision changed
+// covers the idea, so the state starts that line instead.
+const lead = (row, item, state) => {
+  if (!state) return;
+  const on = item.rounds.find((r) => r.shown);
+  const revised = tileOf(item) && on.round.from && on.round.note;
+  const line = revised ? row.querySelector(`.round[data-round="${on.n}"] .why`) : row.querySelector('.opt .axis');
+  line.prepend(state, ' · ');
+};
+
 const fill = (row, item, reviewOrigin) => {
-  const { option: o, shown, early, unfolded, rounds } = item;
+  const { option: o, shown, early, unfolded, spent, rounds } = item;
   row.hidden = !shown;
   row.classList.toggle('solo', Boolean(tileOf(item)));
   row.dataset.kind = o.kind ?? '';
   row.querySelector('.opt .id').textContent = o.id;
   row.querySelector('.opt h2').textContent = o.name;
-  const axis = row.querySelector('.opt .axis');
-  put(axis, [o.axis, o.note].filter(Boolean).join(' '));
-  if (o.rounds.at(-1).draft) axis.prepend(el('b', { class: 'early', text: 'First pass, not finished yet' }), ' · ');
+  put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
   put(row.querySelector('.holds'), o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '');
   const more = row.querySelector('.more');
   more.hidden = early === 0;
@@ -146,6 +167,7 @@ const fill = (row, item, reviewOrigin) => {
     keep.setAttribute('aria-pressed', String(status === 'kept'));
     put(panel.querySelector('.why'), round.note ?? '');
   }
+  lead(row, item, stateOf(o, spent));
 };
 
 // Leave unchanged panels mounted so appending a round keeps the reviewer's
@@ -203,10 +225,6 @@ const buildComing = ({ id, name, axis }, sizes) =>
   ]);
 
 const isComing = (row) => 'coming' in row.dataset;
-const elapsed = (ms) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
 
 // A skeleton holds the place of each option still to come. Call after drawRows, and
 // again each second while one is being made.

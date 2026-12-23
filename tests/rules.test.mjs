@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { files, source, version } from '../skills/mach/manifest.mjs';
-import { boardState, canvasView, comingOptions, edits, flaw, leadRound, optionStatus, preview, problems, quietMax, roundStatus, sinceKeep } from '../skills/mach/board/shape.mjs';
+import { boardState, canvasView, comingOptions, edits, flaw, leadRound, optionStatus, preview, problems, quietMax, roundStatus, sinceKeep, timeSpent } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
 const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
@@ -280,6 +280,19 @@ test('plan and add name the one option to write next', () => {
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('an option totals its own time and an even share of the rest of each run', () => {
+  const b = board(option('01', 2), option('02', 1), option('03', 1));
+  const [one, two, three] = b.options;
+  b.runs = [{ totalMs: 100000, count: 2 }, { totalMs: 30000, count: 1 }];
+  Object.assign(one.rounds[0], { run: 0, took: 50000 });
+  Object.assign(two.rounds[0], { run: 0, took: 20000 });
+  Object.assign(one.rounds[1], { run: 1 });
+  assert.deepEqual([one, two, three].map((o) => timeSpent(b, o)), [95000, 35000, 0]);
+  // A plan left over from an earlier chat can hold more time than the run did.
+  one.rounds[0].took = 9000000;
+  assert.deepEqual([one, two].map((o) => timeSpent(b, o)), [80000, 50000]);
 });
 
 const spot = (more = {}) => ({ seen: true, wide: 400, d: 0, idle: Infinity, ...more });

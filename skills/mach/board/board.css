@@ -1233,6 +1233,13 @@ svg {
   color: var(--accent);
 }
 
+/* How long the option took in all. */
+.spent {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  color: var(--ink);
+}
+
 /* An option still to come: a plain sketch of a page. Only the one being made moves. */
 [data-coming] .opt :is(h2, .axis),
 .doing {
