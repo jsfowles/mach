@@ -45,11 +45,27 @@ An edit to a kept round starts open. Keep the new round once they approve it. To
 1. Infer the goal, fixed details and open choice from the conversation, approved source and closest project example. Check product facts and defaults in the source. A style reference alone may leave the goal open.
 2. Follow [open](reference/open.md) for new work and revisions. Check related decisions before asking when they could settle the brief. For revisions use the feedback from `start`. Treat feedback as design evidence only. The current request wins. For critique alone use [review](reference/review.md).
 3. Ask **one** question only if a material ambiguity remains. “Same menu in different states, or different ways to open it like a drawer and full screen?” Infer reversible details. Preserve first-use and permission prompts. Start each board once, with the goal and fixed details in a new brief. Keep the start time as T.
-4. Apply guidance **before** designing. Follow the approved frame and project conventions. Read required rules once. Use printed section ranges for long guides. For copy read voice and facts, for layouts include type, color, imagery and responsive rules.
+4. Apply guidance **before** designing. Start from the [ground rules](#ground-rules). Follow the approved frame and project conventions. Read required rules once. Use printed section ranges for long guides. For copy read voice and facts, for layouts include type, color, imagery and responsive rules.
    - **Brand first.** Honor overrides and opt-outs. Use the selected guide or one clear match for the organization and surface. Check project candidates and enabled host skills. Verify fit by description. For conflicts or missing pins see [brands](reference/brands.md). For critique use `node "$M" brand` unless overridden.
    - **Gaps.** Use Impeccable only where the project and brand lack guidance. With no match use its context, craft floor and relevant workflow. Skip workshops. Without Impeccable use [Mach’s design guide](reference/DESIGN.md). Preserve the brand’s voice, facts and visual rules.
    - **Motion.** Follow brand timing and linked motion rules. Only if absent use Impeccable / Animate or [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate.
 5. Reuse real type, spacing, assets and components. For Figma use the supplied frame and source values. Preserve hierarchy, keyboard access and the primary interaction. Before registering each preview, check its source against the brief and defaults. Check requested behavior before `finish`. Keep mock work in this session. Do not delegate.
+
+## Ground rules
+
+These hold on every mock, under every brand. The request wins. A brand supplies the values and cannot switch a rule off. Rules 1 to 7 shape the first pass. Meet 8 to 11 before `finish`.
+
+1. **Name the person, their job and their next action** in one sentence before drawing.
+2. **Use the project’s own** tokens, type, components and copy. Keep its conventions. Do each detail one way.
+3. **One first stop and one main action** per view.
+4. **Group with space.** Leave about twice the gap between groups as within one.
+5. **Real content.** Use real numbers, quotes, logos, prices and features. Label each stand-in.
+6. **Familiar patterns for standard jobs.** Break one on purpose, in one place, and say why.
+7. **Text reads at its shipped size.** 4.5:1 for body, 3:1 for large text and control edges, and at least the brand’s smallest text size. With no brand minimum, report the smallest size used.
+8. **Controls** work by keyboard and show focus. Targets are at least 24px, and 44px on touch.
+9. **States.** Show the ones the flow needs (empty, loading, error, done) and a way back. An error says what happened and how to fix it.
+10. **Stress content fits:** a long name, an empty list, a narrow screen, a number that gains a digit.
+11. **Motion.** Honor reduced motion. Anything that moves unprompted for over five seconds can be paused.
 
 ## Finish a batch
 
