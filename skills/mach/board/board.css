@@ -98,6 +98,102 @@ button {
   background: var(--surface);
 }
 
+#journey {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+
+#journey label {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  max-width: 16em;
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+#journey label:hover {
+  background: color-mix(in oklch, var(--ink) 7%, var(--surface));
+}
+
+#journey label:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#journey label span {
+  grid-area: 1 / 1;
+  justify-self: start;
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  pointer-events: none;
+  z-index: 1;
+}
+
+#journey select {
+  grid-area: 1 / 1;
+  appearance: none;
+  min-width: 0;
+  text-overflow: ellipsis;
+  height: 32px;
+  padding-block: 0;
+  padding-inline: 56px 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+#journey #mode {
+  padding-inline-start: 43px;
+}
+
+#journey select:focus-visible {
+  outline: 0;
+}
+
+#journey svg {
+  position: absolute;
+  inset-inline-end: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  #journey select {
+    appearance: auto;
+    padding-inline-end: 8px;
+  }
+
+  #journey svg {
+    display: none;
+  }
+}
+
+@media (max-width: 1220px) {
+  .bar:has(#journey:not([hidden])) {
+    flex-wrap: wrap;
+  }
+
+  #journey {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  #journey label {
+    flex: 1 1 0;
+    max-width: none;
+  }
+}
+
 .brand {
   flex: none;
   width: 27px;
@@ -340,7 +436,8 @@ button {
   text-overflow: ellipsis;
 }
 
-#switch svg {
+#switch svg,
+#journey svg {
   flex: none;
   width: 16px;
   height: 16px;
@@ -667,6 +764,14 @@ svg {
   grid-template-columns: repeat(var(--cols, 1), var(--tile, max-content));
   align-items: start;
   gap: calc(30 * var(--u, 1px)) calc(28 * var(--u, 1px));
+}
+
+.world[data-flow] {
+  grid-template-columns: repeat(var(--cols), minmax(var(--tile), max-content));
+}
+
+.world[data-flow] .row:not(.solo) .rounds {
+  flex-direction: column;
 }
 
 .row {
@@ -1096,6 +1201,7 @@ svg {
 
 .solo .opt .more {
   grid-area: 2 / 3;
+  z-index: 1;
   height: 1.4em;
   padding: 0;
   border: 0;
@@ -1149,14 +1255,15 @@ svg {
 }
 
 .solo:has(.more:not([hidden])) :is(.why, .live) {
-  min-width: calc(100% - 6.5em);
+  padding-right: 6.5em;
 }
 
 .solo .holds {
   margin: -0.45em 0 0.65em;
 }
 
-.solo .holds:not([hidden]) + .rounds :is(.why, .live) {
+/* Let tiles with a separate controls row stack these lines normally. */
+.solo :where(.holds:not([hidden])) + .rounds :is(.why, .live) {
   margin: -3.65em 0 2.25em;
 }
 
@@ -1223,6 +1330,243 @@ svg {
   }
 
   .world .solo .head {
+    display: none;
+  }
+}
+
+/* Leave room for Keep and Cut even when the screen number is empty. */
+.world[data-flow] .solo:not([data-matrix-cell]) .opt {
+  grid-template-rows: minmax(2.4em, auto);
+}
+
+/* Keep direction names visible above the controls on narrow frames. */
+.world[data-flow] .solo .opt h2 {
+  align-self: center;
+  font-size: 1.22em;
+}
+
+.world[data-flow] .opt h2:has(.step-title) > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world[data-flow] .opt .step-title {
+  color: var(--muted);
+  font-size: 0.78em;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+.world[data-comparison] .opt .id {
+  display: none;
+}
+
+.world[data-flow] .solo .opt h2:has(.step-title) {
+  height: auto;
+}
+
+.world[data-comparison] .solo .opt h2 {
+  grid-column: 1 / 3;
+  margin-right: 0;
+}
+
+.world[data-comparison] .solo .opt .more {
+  grid-row: 1;
+  align-self: start;
+  min-height: 2em;
+}
+
+.world[data-comparison] .solo :is(.head, .doing) {
+  position: static;
+  margin-bottom: 0.3em;
+}
+
+.world[data-comparison] .solo :is(.why, .live, .holds) {
+  margin: 0 0 0.45em;
+}
+
+@container (width < 30em) {
+  .world[data-flow] .solo .opt h2 {
+    margin-right: 0;
+  }
+
+  .world[data-flow] .solo :is(.head, .doing) {
+    position: static;
+    margin-bottom: 0.65em;
+  }
+
+  .world[data-flow] .solo .doing {
+    text-align: right;
+  }
+
+  .world[data-flow] .solo .head .talk {
+    margin-right: auto;
+  }
+
+  [data-frozen] .world[data-flow] .solo .head:not(:has(.talk:not([title=""]))) {
+    display: none;
+  }
+
+  .world[data-flow] .solo .head {
+    min-height: 0;
+    margin-bottom: 0.3em;
+  }
+
+  .world[data-flow] .solo :is(.why, .live, .holds) {
+    margin: 0 0 0.45em;
+  }
+}
+
+.world[data-matrix] {
+  grid-template-columns: max-content repeat(var(--cols), minmax(var(--tile), max-content));
+  gap: 0 calc(24 * var(--u, 1px));
+}
+
+[data-flow-heading] {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+[data-flow-heading="screens"] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: end;
+  margin-top: calc(16 * var(--u, 1px));
+  padding: calc(8 * var(--u, 1px)) 0;
+  z-index: 2;
+}
+
+[data-flow-heading="screens"]:first-child {
+  margin-top: 0;
+}
+
+[data-flow-heading][data-pinned] {
+  box-shadow: inset 0 calc(-1 * var(--u, 1px)) var(--line);
+  background: var(--canvas);
+}
+
+.flow-section {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: calc(20 * var(--u, 1px));
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.flow-section span {
+  display: block;
+  width: fit-content;
+  max-width: calc(320 * var(--u, 1px));
+  padding-bottom: 0.65em;
+}
+
+[data-flow-heading="direction"] {
+  grid-column: 1;
+  max-width: 9em;
+  color: var(--muted);
+  font: calc(13 * var(--u, 1px))/1.4 var(--mono);
+  z-index: 1;
+}
+
+[data-pin-left] [data-flow-heading="direction"],
+[data-pin-left] [data-flow-heading="screens"]::after {
+  align-self: stretch;
+  background: var(--canvas);
+  box-shadow: 0 0 0 calc(12 * var(--u)) var(--canvas);
+  translate: var(--rail) 0;
+}
+
+[data-pin-left] [data-flow-heading="screens"]::after {
+  content: "";
+  grid-column: 1;
+  grid-row: 1;
+}
+
+[data-pin-left] [data-flow-heading="screens"]:has(.flow-section)::after {
+  grid-row: 2;
+}
+
+[data-pin-left] .flow-section span {
+  translate: var(--rail) 0;
+}
+
+.flow-screen {
+  display: flex;
+  align-items: baseline;
+  gap: calc(7 * var(--u, 1px));
+  min-width: 0;
+  margin: 0;
+  font-size: calc(15 * var(--u, 1px));
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+
+.flow-screen > [aria-hidden] {
+  flex: none;
+  white-space: nowrap;
+  color: var(--muted);
+  font: calc(11 * var(--u, 1px)) var(--mono);
+}
+
+.world .row[data-matrix-cell] {
+  position: relative;
+  padding-top: 0;
+  margin-bottom: calc(16 * var(--u, 1px));
+  border-top: 0;
+}
+
+[data-matrix-cell] .opt .id {
+  display: none;
+}
+
+[data-matrix-cell] .opt {
+  margin-bottom: 0.35em;
+}
+
+.world[data-matrix] [data-matrix-cell] .opt h2 {
+  display: block;
+  position: absolute;
+  inset: auto 0 100%;
+  height: auto;
+  margin-right: 0;
+  padding: 0.45em 0 0.25em;
+  overflow: hidden;
+  background: var(--canvas);
+  visibility: hidden;
+}
+
+.world[data-close-matrix] [data-flow-heading="screens"] {
+  visibility: hidden;
+}
+
+.world[data-close-matrix] [data-matrix-cell][data-focused-row] .opt h2 {
+  z-index: 1;
+  visibility: visible;
+}
+
+[data-matrix-cell].solo .opt .more {
+  grid-area: 1 / 3;
+}
+
+[data-matrix-cell].solo .opt:not(:has(.axis:not([hidden]), .more:not([hidden]))) {
+  margin-bottom: 0;
+}
+
+.world [data-matrix-cell].solo :is(.head, .doing) {
+  position: static;
+  margin-bottom: 0.3em;
+}
+
+.world [data-matrix-cell].solo :is(.why, .live, .holds) {
+  margin: 0 0 0.45em;
+}
+
+@container (width < 60em) {
+  [data-frozen] :is(.world[data-comparison] .solo, [data-matrix-cell].solo) .head:not(:has(.talk:not([title=""]))) {
     display: none;
   }
 }
@@ -1610,6 +1954,10 @@ svg {
     flex-basis: 100%;
   }
 
+  .bar:has(#journey:not([hidden]))::before {
+    content: none;
+  }
+
   .bar > :is(.iterate, #report, #share, #full, .zoom) {
     order: 2;
   }
@@ -1619,6 +1967,7 @@ svg {
   }
 
   .bar-text {
+    min-width: 46px;
     gap: 9px;
   }
 
@@ -1637,6 +1986,10 @@ svg {
 }
 
 @media (max-width: 600px) {
+  .bar:has(#journey:not([hidden]))::before {
+    content: "";
+  }
+
   .tally {
     gap: 4px;
     font-size: 10px;
@@ -1662,6 +2015,7 @@ svg {
 
 @media (max-width: 960px) and (pointer: coarse) {
   .zoom button,
+  #journey select,
   #gear,
   #report,
   #share,

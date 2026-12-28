@@ -2,7 +2,7 @@
 // the board makes the next ones. The side panel shows what will be sent, then
 // steps aside. The live note sits on the round being changed.
 import { el } from './dom.js';
-import { commentMax, keptRounds, liveNote, madeRounds, quietMax, runPhase } from './shape.mjs';
+import { cellsOf, commentMax, keptRounds, liveNote, madeRounds, quietMax, resolveRound, runPhase, staleTarget } from './shape.mjs';
 
 const rounds = (n) => `${n} round${n === 1 ? '' : 's'}`;
 const titles = {
@@ -14,9 +14,9 @@ const titles = {
   failed: () => 'The agent stopped',
 };
 const helps = {
-  waiting: (run) => (run.note ? 'Your picks and note are sent.' : 'Your picks are sent.'),
-  absent: () => 'Go to the chat that made this board and say “iterate”. Your picks are saved, so it starts from them.',
-  failed: (run, made, ready) => `${ready} of ${rounds(run.refs.length)} ready. ${ready < run.refs.length ? 'The rest are still kept, so you can try again.' : ''}`,
+  waiting: (run) => run.target ? `${run.target}${run.field ? ` · ${run.field}` : ''} is queued.` : (run.note ? 'Your picks and note are sent.' : 'Your picks are sent.'),
+  absent: (run) => run.target ? 'Ask the chat that made this board to pick up this exact request.' : 'Go to the chat that made this board and say “iterate”. Your picks are saved, so it starts from them.',
+  failed: (run, made, ready) => `${ready} of ${rounds(run.refs.length)} ready. ${ready < run.refs.length && !run.target ? 'The rest are still kept, so you can try again.' : ''}`,
 };
 const icons = { done: 'm3 8.5 3.2 3.2L13 4.8', absent: 'M8 3v6M8 12.4v.1', failed: 'M8 3v6M8 12.4v.1' };
 const icon = (name) => {
@@ -36,8 +36,16 @@ const clock = (ms) => {
 
 // `open` says whether the panel is the open side panel and `show` opens or closes
 // it. `fit` shows the whole board. `tell` shows a short message.
-export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) => {
-  const go = button('', () => show(!open()), 'iterate');
+export const createIterate = ({ world, getBoard, selection, open, show, fit, tell, copy }) => {
+  const go = button('', () => {
+    if (!open()) {
+      const captured = selection();
+      if (target !== captured?.ref || field !== captured?.field) draft = '';
+      target = captured?.ref;
+      field = captured?.field;
+    }
+    show(!open());
+  }, 'iterate');
   go.setAttribute('aria-controls', 'iterate');
   const panel = el('aside', { class: 'side', id: 'iterate', 'aria-label': 'Iterate', hidden: true });
   const spoken = el('p', { class: 'spoken', role: 'status' });
@@ -45,6 +53,9 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
   document.getElementById('comments').after(panel, spoken);
 
   let run = null;
+  let targeted = false;
+  let target = null;
+  let field;
   let was;
   let draft = '';
   let busy = false;
@@ -53,6 +64,7 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
   const send = async (data) => {
     if (busy) return false;
     busy = true;
+    asked++;
     try {
       const res = await fetch('api/iterate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
       if (!res.ok) throw new Error(await res.text());
@@ -66,8 +78,11 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
     }
   };
   const start = async () => {
-    const note = draft;
-    if (!await send({ op: 'start', refs: keptRounds(getBoard()).map(({ ref }) => ref), note })) return;
+    const retry = runPhase(run) === 'failed';
+    const note = retry ? run.note : draft;
+    const ref = retry ? run.target : target;
+    const refs = ref ? [ref] : keptRounds(getBoard()).map((r) => r.ref);
+    if (!await send({ op: 'start', refs, target: ref ?? undefined, field: ref ? (retry ? run.field : field) : undefined, note })) return;
     if (draft === note) draft = '';
     draw();
   };
@@ -126,10 +141,24 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
     const isOpen = open();
     panel.hidden = !isOpen;
     if (!isOpen) return;
-    const sig = JSON.stringify([phase, run?.at, phase === 'idle' ? kept : [run.steps.length, made.length]]);
+    const board = getBoard();
+    const issue = target && (!targeted
+      ? `This server only edits kept rounds. Send ${target}${field ? ' · ' + field : ''} in chat to change just this selection.`
+      : staleTarget(board, target));
+    const selected = target && !issue && resolveRound(board, target);
+    const sig = JSON.stringify([phase, run?.at, target, field, issue, selected?.round?.said, phase === 'idle' ? kept : [run.steps.length, made.length]]);
     put(panel, sig, () => {
       const top = el('header', {}, [el('h2', { text: titles[phase](run, made) }), button('Close', () => show(false))]);
       if (phase === 'idle') {
+        if (target) {
+          const all = button('Use kept rounds instead', () => { target = null; field = undefined; draft = ''; draw(); });
+          if (issue) return [top, el('p', { text: issue }), all];
+          const { option, index, round } = selected;
+          const name = cellsOf(board.flow).get(option.id)?.name ?? option.name;
+          return [top, el('p', { text: field ? `Change only ${field} on this frame.` : 'Change this frame only.' }),
+            el('ul', { class: 'picks' }, [pick({ id: option.id, name, round: index + 1, said: round.said ?? [] })]), form(), ...(kept.length ? [all] : [])];
+        }
+        if (kept.length > 20) return [top, el('p', { text: 'Select one frame, or keep up to 20 rounds for a batch.' })];
         if (!kept.length) return [top, el('p', { text: 'Press Keep on a round you like. Then come back here to get a new version of it.' })];
         return [top, el('p', { text: 'You get a new version of each round you kept.' }), el('ul', { class: 'picks' }, kept.map(pick)), form()];
       }
@@ -141,8 +170,11 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
           show(false);
           fit();
         }, 'main')],
-        absent: () => [button('Copy “iterate”', async () => tell(await copy('iterate') ? 'Copied. Paste it in the chat.' : 'Say “iterate” in the chat.'), 'main'), button('Cancel', cancel)],
-        failed: () => (kept.length ? [button('Try again', start, 'main'), button('Dismiss', close)] : [button('Dismiss', close)]),
+        absent: () => {
+          const request = run.target ? `Pick up the selected Iterate request for ${run.target}${run.field ? ` · ${run.field}` : ''} on ${location.href.split(/[?#]/)[0]}.` : 'iterate';
+          return [button(run.target ? 'Copy request' : 'Copy “iterate”', async () => tell(await copy(request) ? 'Copied. Paste it in the chat.' : request), 'main'), button('Cancel', cancel)];
+        },
+        failed: () => ((run.target ? !staleTarget(board, run.target) : kept.length) ? [button('Try again', start, 'main'), button('Dismiss', close)] : [button('Dismiss', close)]),
       }[phase]();
       const help = helps[phase]?.(run, made, ready);
       return [
@@ -215,8 +247,10 @@ export const createIterate = ({ world, getBoard, open, show, fit, tell, copy }) 
   const load = async () => {
     const id = ++asked;
     const res = await fetch('api/iterate').catch(() => null);
-    if (!res?.ok || id !== asked || busy) return;
-    run = await res.json();
+    const next = res?.ok ? await res.json().catch(() => undefined) : undefined;
+    if (next === undefined || id !== asked || busy) return;
+    targeted = res.headers.get('x-mach-selection') === '1';
+    run = next;
     draw();
   };
 

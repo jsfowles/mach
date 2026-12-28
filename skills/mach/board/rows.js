@@ -1,6 +1,7 @@
 // The rows on the canvas: one per option, holding a panel per round with its
 // frames. This module owns a row's markup and the words and states on it.
 import { el, here, url } from './dom.js';
+import { cellsOf, inView, orderedIds } from './shape.mjs';
 
 // `frames` makes the box that shows the round's page.
 const buildFrame = (o, { key, size, dims, src }, i, frames) => {
@@ -135,7 +136,9 @@ const lead = (row, item, state) => {
   const on = item.rounds.find((r) => r.shown);
   const revised = tileOf(item) && on.round.from && on.round.note;
   const line = revised ? row.querySelector(`.round[data-round="${on.n}"] .why`) : row.querySelector('.opt .axis');
-  line.prepend(state, ' · ');
+  line.hidden = false;
+  if (line.textContent) line.prepend(state, ' · ');
+  else line.prepend(state);
 };
 
 const fill = (row, item, reviewOrigin) => {
@@ -143,9 +146,10 @@ const fill = (row, item, reviewOrigin) => {
   row.hidden = !shown;
   row.classList.toggle('solo', Boolean(tileOf(item)));
   row.dataset.kind = o.kind ?? '';
-  row.querySelector('.opt .id').textContent = o.id;
-  row.querySelector('.opt h2').textContent = o.name;
-  put(row.querySelector('.opt .axis'), [o.axis, o.note].filter(Boolean).join(' '));
+  row.querySelector('.opt .id').textContent = item.cell?.row ?? o.id;
+  row.querySelector('.opt h2').textContent = item.cell?.name ?? o.name;
+  const axis = o.axis === item.cell?.label ? '' : o.axis;
+  put(row.querySelector('.opt .axis'), [axis, o.note].filter(Boolean).join(' '));
   put(row.querySelector('.holds'), o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '');
   const more = row.querySelector('.more');
   more.hidden = early === 0;
@@ -238,11 +242,11 @@ export const drawComing = (world, coming, { at, sizes }) => {
     }
     old.delete(item.id);
     row.dataset.coming = item.state;
-    const words = { now: `Building ${elapsed(Date.now() - at)}`, next: 'Up next', stopped: 'Not finished' }[item.state];
+    const words = { now: `Building ${elapsed(Date.now() - at)}`, next: 'Up next', stopped: 'Not finished', reserved: 'Reserved' }[item.state];
     const doing = row.querySelector('.doing');
     if (doing.textContent !== words) doing.textContent = words;
     row.setAttribute('aria-busy', String(item.state === 'now'));
-    row.setAttribute('aria-label', `${item.id} ${item.name}, ${{ now: 'being built', next: 'up next', stopped: 'not finished' }[item.state]}`);
+    row.setAttribute('aria-label', `${item.id} ${item.name}, ${{ now: 'being built', next: 'up next', stopped: 'not finished', reserved: 'reserved' }[item.state]}`);
   }
   for (const [id, row] of old) {
     // A finished option keeps the sketch behind its page until the page has loaded.
@@ -264,23 +268,162 @@ const measure = (world, view, coming, sizes) => {
 };
 
 export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes = {} } = {}) => {
-  const old = new Map([...world.children].filter((row) => !isComing(row)).map((row) => [row.dataset.id, row]));
-  const rows = view.rows.map((item) => {
+  const old = new Map([...world.children].filter((row) => row.dataset.id && !isComing(row)).map((row) => [row.dataset.id, row]));
+  for (const item of view.rows) {
     const o = item.option;
     let row = old.get(o.id);
     if (row?.dataset.name !== o.name) {
       const fresh = buildRow(o);
       if (row) row.replaceWith(fresh);
-      else world.insertBefore(fresh, [...world.children].find(isComing) ?? null);
+      else world.append(fresh);
       row = fresh;
     }
     old.delete(o.id);
     syncRounds(row, item, frames);
     fill(row, item, reviewOrigin);
-    return row;
-  });
+  }
   for (const stale of old.values()) stale.remove();
-  // Moving a frame reloads its page, so rows move only when their order changed.
-  if (rows.some((row, i) => world.children[i] !== row)) world.prepend(...rows);
   return measure(world, view, coming, sizes);
+};
+
+// Read across a design, then down to its alternatives. Keep missing variants
+// empty so the same step lines up in every design.
+export const flowGrid = (flow, visible, leading = 0) => {
+  const groups = [];
+  for (const cell of visible) {
+    const { section } = flow.steps[cell.row - 1];
+    let group = groups.at(-1);
+    if (!group || group.section !== section) {
+      group = { section, screens: [], lanes: new Map() };
+      groups.push(group);
+    }
+    if (group.screens.at(-1)?.step !== cell.step) group.screens.push(cell);
+    if (!group.lanes.has(cell.direction)) group.lanes.set(cell.direction, []);
+    group.lanes.get(cell.direction).push({ id: cell.id, col: group.screens.length + 1 });
+  }
+  if (!groups.length || (groups.length === 1 && groups[0].screens.length === 1)) return null;
+  const slots = new Map();
+  const headings = [];
+  let columns = 0;
+  let row = leading;
+  for (const { section, screens, lanes } of groups) {
+    columns = Math.max(columns, screens.length);
+    const header = { section, screens, row: ++row };
+    headings.push(header);
+    for (const dir of flow.directions) {
+      const lane = lanes.get(dir.id);
+      if (!lane) continue;
+      header.first ??= lane[0].id;
+      headings.push({ first: lane[0].id, label: dir.name, row: ++row });
+      for (const { id, col } of lane) slots.set(id, { col, row });
+    }
+  }
+  return { slots, headings, columns, last: row };
+};
+
+const drawHeading = ({ section, screens, label, row }) => {
+  const style = 'grid-row: ' + row;
+  if (!screens) return el('p', { 'data-flow-heading': 'direction', style, text: label });
+  return el('div', { 'data-flow-heading': 'screens', style }, [
+    ...(section ? [el('h2', { class: 'flow-section' }, [el('span', { text: section })])] : []),
+    ...screens.map((cell, i) => el(section ? 'h3' : 'h2', { class: 'flow-screen', style: 'grid-column: ' + (i + 2) }, [
+      el('span', { 'aria-hidden': 'true', text: cell.row }),
+      el('span', { text: cell.stepLabel }),
+    ])),
+  ]);
+};
+
+export const pinHeadings = (world, { k, x, y }) => {
+  if (!world.hasAttribute('data-matrix')) return;
+  const focused = world.querySelector(':scope > [data-focused-row]:not([hidden])');
+  const pane = world.parentElement;
+  const close = focused && focused.offsetWidth * k >= pane.clientWidth * 0.55
+    && focused.offsetLeft * k + x < pane.clientWidth && (focused.offsetLeft + focused.offsetWidth) * k + x > 0
+    && focused.offsetTop * k + y < pane.clientHeight && (focused.offsetTop + focused.offsetHeight) * k + y > 0;
+  world.toggleAttribute('data-close-matrix', Boolean(close));
+  const left = !close && x < 12 && x + world.offsetWidth * k > 0;
+  world.toggleAttribute('data-pin-left', left);
+  if (left) world.style.setProperty('--rail', (12 - x) / k + 'px');
+  const bands = [...world.querySelectorAll(':scope > [data-flow-heading="screens"]')];
+  const top = Math.max(0, -y / k);
+  const next = bands.findIndex((band) => band.offsetTop > top);
+  const active = close ? null : next === -1 ? bands.at(-1) : bands[next - 1];
+  const prior = world.querySelector(':scope > [data-pinned]');
+  if (prior && prior !== active) {
+    prior.removeAttribute('data-pinned');
+    prior.style.translate = '';
+  }
+  if (!active) return;
+  const bottom = bands[next]?.offsetTop ?? world.offsetHeight;
+  const shift = Math.max(0, Math.min(top, bottom - active.offsetHeight) - active.offsetTop);
+  active.toggleAttribute('data-pinned', shift > 0);
+  active.style.translate = shift ? `0 ${shift}px` : '';
+};
+
+// Keep keyboard order in sync with the visible grid. New arrivals move into their
+// own slots instead of remounting all the pages that came before them.
+export const placeRows = (world, board, coming, projection) => {
+  const { mode, width } = projection;
+  for (const node of world.querySelectorAll(':scope > [data-flow-heading]')) node.remove();
+  const nodes = new Map([...world.children].map((node) => [node.dataset.id, node]));
+  const cells = cellsOf(board.flow);
+  const comparison = board.flow?.presentation === 'comparison';
+  const leading = !mode && board.options.some((o) => o.kind === 'system' && !o.hidden) ? 1 : 0;
+  const compare = mode === 'compare';
+  const visible = [...cells.values()].filter((cell) => {
+    const node = nodes.get(cell.id);
+    return inView(cell, projection) && node && (isComing(node) || !node.hidden);
+  });
+  const matrix = board.flow && !comparison && !compare && mode !== 'chosen' ? flowGrid(board.flow, visible, leading) : null;
+  const lanes = compare ? visible.map((cell) => cell.direction) : board.flow?.directions.map((d) => d.id) ?? [];
+  const narrow = !matrix && ((mode && !compare) || width < 320 * lanes.length);
+  const cols = matrix?.columns ?? (board.flow ? (narrow ? 1 : Math.max(1, lanes.length)) : 0);
+  let position = leading;
+  let extra = matrix?.last ?? leading + (board.flow?.steps.length ?? 0);
+  world.toggleAttribute('data-flow', Boolean(cols));
+  world.toggleAttribute('data-comparison', comparison);
+  if (cols) world.style.setProperty('--cols', cols);
+  const order = orderedIds(board, coming);
+  const ids = matrix ? [
+    ...order.slice(0, leading), ...matrix.slots.keys(),
+    ...order.slice(leading).filter((id) => !matrix.slots.has(id)),
+  ] : order;
+  ids.forEach((id, i) => {
+    const node = nodes.get(id);
+    const cell = cells.get(id);
+    if (!node) return;
+    if (isComing(node)) node.hidden = false;
+    if (!inView(cell, projection)) node.hidden = true;
+    const col = compare && cell ? lanes.indexOf(cell.direction) + 1 : cell?.col;
+    const slot = matrix?.slots.get(id);
+    node.toggleAttribute('data-matrix-cell', Boolean(slot));
+    node.style.gridColumn = slot ? String(slot.col) : col ? String(narrow ? 1 : col) : matrix ? '1 / -1' : '';
+    let row = '';
+    if (cols && !node.hidden) {
+      if (i < leading) row = 1;
+      else if (narrow) row = ++position;
+      else if (cell) row = compare ? 1 : slot?.row ?? cell.row + leading;
+      else row = ++extra;
+    }
+    node.style.gridRow = row;
+    if (cell) {
+      node.dataset.step = cell.step;
+      node.querySelector('.opt .id').textContent = !comparison && (narrow || col === 1) ? cell.row : '';
+      const heading = node.querySelector('.opt h2');
+      heading.title = cell.name;
+      heading.setAttribute('aria-label', cell.name);
+      if (comparison || slot || narrow || compare) {
+        const detail = comparison ? board.flow.steps[cell.row - 1].state ?? cell.stepLabel : cell.stepLabel;
+        heading.replaceChildren(el('span', { text: cell.label }), el('span', { class: 'step-title', text: detail }));
+      } else heading.textContent = cell.name;
+      node.setAttribute('aria-label', comparison ? cell.name : `${cell.row} ${cell.name}`);
+    }
+    if (node !== world.children[i]) {
+      if (world.moveBefore) world.moveBefore(node, world.children[i] ?? null);
+      else world.insertBefore(node, world.children[i] ?? null);
+    }
+  });
+  for (const heading of matrix?.headings ?? []) world.insertBefore(drawHeading(heading), nodes.get(heading.first));
+  world.toggleAttribute('data-matrix', Boolean(matrix));
+  return cols;
 };

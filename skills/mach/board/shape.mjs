@@ -1,11 +1,113 @@
 // The rules for board.json, shared by the server, the page and mock.mjs.
 
+// Coordinates belong to the flow. An option id and its revision links never move.
+export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
+const named = (item) => typeof item?.id === 'string' && idPattern.test(item.id)
+  && typeof item.name === 'string' && item.name.trim() && item.name.length <= 120;
+const validList = (list) => Array.isArray(list) && list.length && list.every(named)
+  && new Set(list.map((item) => item.id)).size === list.length;
+
+export const flowProblem = (flow, validFrame = (frame) => typeof frame === 'string' && idPattern.test(frame)) => {
+  if (!validList(flow?.steps) || !validList(flow.directions)) return 'Give steps and directions unique short IDs and names.';
+  if (flow.presentation !== undefined && flow.presentation !== 'comparison') return 'Use presentation: comparison for a board that shows every combination.';
+  const directions = new Set(flow.directions.map(({ id }) => id));
+  const steps = new Set(flow.steps.map(({ id }) => id));
+  const seen = new Set();
+  for (const { id, state, section, frames, actions } of flow.steps) {
+    if (section !== undefined && (typeof section !== 'string' || !section.trim() || section.length > 80)) return `Check the section of ${id}.`;
+    if (state !== undefined && (typeof state !== 'string' || !state.trim() || state.length > 80)) return `Check the state of ${id}.`;
+    if (actions !== undefined && (!Array.isArray(actions) || actions.some((a) => !short(a?.name) || !steps.has(a.step))
+      || new Set(actions.map((a) => a.name.toLowerCase())).size !== actions.length)) return `Give each action on ${id} a unique name and an existing step.`;
+    if (!frames || Array.isArray(frames) || typeof frames !== 'object') return `List the frames for ${id}.`;
+    for (const [key, frame] of Object.entries(frames)) {
+      if (!directions.has(key)) return `Unknown direction ${key}.`;
+      if (!validFrame(frame) || seen.has(frame)) return `Give each frame a unique valid reference. Check ${id} / ${key}.`;
+      seen.add(frame);
+    }
+  }
+  return null;
+};
+
+const routeProblem = ({ flow, route }) => {
+  if (!flow || route === undefined) return null;
+  const known = (id) => flow.directions.some((d) => d.id === id);
+  const steps = new Set(flow.steps.map((s) => s.id));
+  if (!known(route?.direction) || !Array.isArray(route.pins)
+    || !route.pins.every((pin) => steps.delete(pin?.step) && known(pin.direction)
+      && (pin.ref === null || /^([A-Za-z0-9][\w-]{0,15})\/[1-9]\d*$/.test(pin.ref)))) return 'Check the chosen path and its step references.';
+  return null;
+};
+
+export const cellsOf = (flow) => {
+  const cells = new Map();
+  flow?.steps.forEach((step, y) => {
+    const label = [step.name, step.state].filter(Boolean).join(' · ');
+    flow.directions.forEach((direction, x) => {
+      if (!Object.hasOwn(step.frames, direction.id)) return;
+      const id = step.frames[direction.id];
+      cells.set(id, { id, step: step.id, direction: direction.id, label: direction.name, stepLabel: label, row: y + 1, col: x + 1, name: `${label} · ${direction.name}` });
+    });
+  });
+  return cells;
+};
+
+const saveFlow = (board, { flow, after, beside }) => {
+  if (after !== undefined || beside !== undefined) {
+    if (!board.flow || (after !== undefined && beside !== undefined)) return 'Use one insertion point in an existing flow.';
+    const next = structuredClone(board.flow);
+    if (after !== undefined) {
+      const at = next.steps.findIndex((step) => step.id === after);
+      if (at < 0) return `No step ${after}.`;
+      next.steps.splice(at + 1, 0, flow);
+    } else {
+      const base = cellsOf(next).get(beside);
+      if (!base || !Array.isArray(flow) || !flow.length || !flow.every(named)) return 'Name a frame and a list of new directions.';
+      const step = next.steps[base.row - 1];
+      next.directions.splice(base.col, 0, ...flow.map(({ id, name }) => ({ id, name })));
+      for (const item of flow) step.frames[item.id] = item.frame;
+    }
+    flow = next;
+  }
+  const why = flowProblem(flow);
+  if (why) return why;
+  const next = cellsOf(flow);
+  for (const [id, old] of cellsOf(board.flow)) {
+    const cell = next.get(id);
+    if (cell?.step !== old.step || cell.direction !== old.direction || flow.steps[cell.row - 1].state !== board.flow.steps[old.row - 1].state) return `Keep ${id} assigned to ${old.step} / ${old.direction}.`;
+  }
+  if (board.options.some((o) => o.kind === 'system' && next.has(o.id))) return 'Keep the system row outside the flow.';
+  const pathIssue = routeProblem({ ...board, flow });
+  if (pathIssue) return pathIssue;
+  board.flow = flow;
+  return null;
+};
+
+// Only display names and visible frame positions can leave the local board.
+const publicFlow = (flow, visible) => {
+  if (!flow) return;
+  const steps = flow.steps.map(({ id, name, state, section, frames }) => ({
+    id, name, state, section, frames: Object.fromEntries(Object.entries(frames).filter(([, frame]) => visible.has(frame))),
+  })).filter(({ frames }) => Object.keys(frames).length);
+  if (!steps.length) return;
+  const directions = flow.directions.filter((d) => steps.some((s) => Object.hasOwn(s.frames, d.id))).map(({ id, name }) => ({ id, name }));
+  return { directions, steps, ...(flow.presentation && { presentation: flow.presentation }) };
+};
+
+// While a short plan is running the skeletons and finished pages share one order.
+export const orderedIds = (board, coming) => {
+  const ids = [...board.options.filter((o) => !o.hidden), ...coming].map((o) => o.id);
+  const planned = board.plan?.order ?? [];
+  const row = new Set(ids);
+  const front = board.options.filter((o) => o.kind === 'system' && !o.hidden).map((o) => o.id);
+  return [...new Set([...front, ...cellsOf(board.flow).keys(), ...ids.filter((id) => !planned.includes(id)), ...planned])].filter((id) => row.has(id));
+};
+
 export const statuses = ['open', 'kept', 'cut'];
 export const sizesDefault = { phone: [390, 844], tablet: [820, 1180], desktop: [1440, 900] };
 const polishSizes = ['phone', 'desktop'];
 // A system row holds design-token pages drawn from a kept round.
 export const kinds = ['system'];
-export const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
+export const fieldKey = (value) => typeof value === 'string' && /^[a-z][\w-]{0,47}\.[a-z][\w-]{0,47}$/i.test(value);
 export const commentMax = 2000;
 export const tallest = 20000;
 // A run with no news for this long has stopped.
@@ -53,9 +155,16 @@ export const pageUrl = (src, base) => {
 };
 
 // The options an agent named and has not added yet. The first is being made now.
-export const comingOptions = (board, now = Date.now()) => (board.plan?.options ?? [])
-  .filter(({ id }) => !find(board, id))
-  .map((o, i) => ({ ...o, state: now - board.plan.at >= quietMax ? 'stopped' : i ? 'next' : 'now' }));
+export const comingOptions = (board, now = Date.now()) => {
+  const pending = (board.plan?.options ?? []).filter(({ id }) => !find(board, id))
+    .map((o, i) => ({ ...o, state: now - board.plan.at >= quietMax ? 'stopped' : i ? 'next' : 'now' }));
+  if (!board.flow) return pending;
+  const taken = new Set([...board.options, ...pending].map((o) => o.id));
+  for (const cell of cellsOf(board.flow).values()) {
+    if (!taken.has(cell.id)) pending.push({ id: cell.id, name: cell.name, axis: '', state: 'reserved' });
+  }
+  return pending;
+};
 
 // Keep and cut live on each round. A board from before that carries one status on
 // the option: kept meant its latest round, cut meant all of them.
@@ -146,32 +255,47 @@ export const timeSpent = (board, option) => {
   }, 0);
 };
 
-export const canvasView = (board, { showCut = false, unfolded = new Set(), reveal } = {}) => {
+export const inView = (cell, { mode, step, pins }) => {
+  if (pins) return pins.has(cell?.id);
+  if (!mode) return true;
+  return mode === 'compare' ? cell?.step === step : mode === 'dir:' + cell?.direction;
+};
+
+export const canvasView = (board, view = {}) => {
+  const { showCut = false, unfolded = new Set(), reveal, pins } = view;
   const options = board.options.filter((o) => !o.hidden);
+  const cells = cellsOf(board.flow);
   const counts = { open: 0, kept: 0, cut: 0 };
-  for (const o of options) o.rounds.forEach((r, i) => {
-    if (!r.archived) counts[roundStatus(o, i)] += 1;
-  });
+  for (const o of options) {
+    if (!inView(cells.get(o.id), view)) continue;
+    const pin = pins?.get(o.id);
+    o.rounds.forEach((r, i) => {
+      if (pin ? i + 1 === pin : !r.archived) counts[roundStatus(o, i)] += 1;
+    });
+  }
   // The old size threshold only folds ungrouped rounds. Never split a comparison.
   const folds = counts.open + counts.kept > 12;
   let revealed = null;
   const rows = options.map((o) => {
+    const cell = cells.get(o.id);
     const newest = latestRound(o);
-    const open = unfolded.has(o.id);
+    const pinned = pins?.get(o.id);
+    const open = !pinned && unfolded.has(o.id);
     let early = 0;
     const rounds = orderedRounds(o).map(({ round, index: i }) => {
       const n = i + 1;
       const status = roundStatus(o, i);
-      const earlier = round.archived || (folds && !round.group && status === 'open' && i !== newest);
-      if (earlier) early++;
+      const earlier = round.archived || (cell && newest >= 0 && i !== newest && status !== 'cut') || (folds && !round.group && status === 'open' && i !== newest);
+      if (earlier && !pinned) early++;
       let shown = earlier ? open : status !== 'cut' || showCut;
       if (!shown && reveal === `${o.id}/${n}`) {
         revealed = reveal;
         shown = true;
       }
+      if (pinned) shown = pinned === n;
       return { round, n, status, shown, sizes: shown ? roundSizes(board, o, i) : undefined };
     });
-    return { option: o, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
+    return { option: o, cell, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
   });
   return { rows, counts, revealed };
 };
@@ -198,6 +322,8 @@ export const flaw = (board) => {
     if (!Array.isArray(o.rounds) || o.rounds.length === 0) return `option ${o.id} needs at least one round`;
     if (o.rounds.some((round) => typeof round?.src !== 'string' || round.src === '')) return `option ${o.id} has a round without src`;
   }
+  const issue = board.flow !== undefined && (flowProblem(board.flow) || routeProblem(board));
+  if (issue) return issue;
   return board.plan === undefined ? null : planProblem(board.plan);
 };
 
@@ -216,6 +342,8 @@ export const problems = (board, exists) => {
   if (!Array.isArray(board.options)) return [...out, 'options must be a list'];
   const unplanned = board.plan === undefined ? null : planProblem(board.plan);
   if (unplanned) out.push(unplanned);
+  const flowIssue = board.flow !== undefined && (flowProblem(board.flow) || routeProblem(board));
+  if (flowIssue) out.push(flowIssue);
   if (board.runs !== undefined && !Array.isArray(board.runs)) out.push('runs must be a list');
   if (Array.isArray(board.runs)) board.runs.forEach((run, i) => {
     const issue = runProblem(run);
@@ -271,6 +399,8 @@ const planProblem = (plan) => {
   const options = plan?.options;
   if (!Number.isSafeInteger(plan?.at) || !Array.isArray(options) || !options.length || options.length > 8) return 'plan needs a start time and one to eight options';
   if (new Set(options.map((o) => o?.id)).size !== options.length) return 'plan uses an option id twice';
+  if (plan.order !== undefined && (!Array.isArray(plan.order) || plan.order.length > 8 || new Set(plan.order).size !== plan.order.length
+    || plan.order.some((id) => typeof id !== 'string' || !idPattern.test(id)) || options.some((o) => !plan.order.includes(o?.id)))) return 'Invalid plan order';
   const bad = options.some((o) => typeof o?.id !== 'string' || !idPattern.test(o.id) || text(o.name) === '' || text(o.axis) === '');
   return bad ? 'plan needs a short id, a name and an axis for each option' : null;
 };
@@ -297,6 +427,55 @@ export const resolveRound = (board, ref) => {
   const option = find(board, id);
   const round = option?.rounds?.[n - 1];
   if (round) return { option, round, index: n - 1 };
+};
+
+// Rechecked under the board lock. A stale selection can never replace a newer edit.
+export const staleTarget = (board, ref) => {
+  const { option, round, index } = resolveRound(board, ref) ?? {};
+  const latest = round && latestRound(option);
+  const sibling = round?.group && round.group === option.rounds[latest]?.group && !cellsOf(board.flow).has(option.id);
+  if (!round || option.hidden || option.kind === 'system' || round.archived || roundStatus(option, index) === 'cut' || (latest !== index && !sibling)) {
+    return `${ref} is no longer current. Select the frame again.`;
+  }
+  return null;
+};
+
+// A route pins revisions without changing a pick, archiving siblings or moving a step.
+// Joining by step ID keeps the order current even when a new step needs a decision.
+export const routeOf = (board) => {
+  if (!board.flow || !board.route) return [];
+  const { steps, directions } = board.flow;
+  const pins = new Map(board.route.pins.map((pin) => [pin.step, pin]));
+  return steps.map((step, i) => {
+    const choice = pins.get(step.id);
+    const direction = choice?.direction ?? board.route.direction;
+    const ref = choice?.ref;
+    const found = resolveRound(board, ref);
+    const valid = found && !found.option.hidden && found.option.id === step.frames[direction] && roundStatus(found.option, found.index) !== 'cut';
+    return { step: step.id, name: [step.name, step.state].filter(Boolean).join(' · '), direction,
+      label: directions.find((d) => d.id === direction)?.name, ref: valid ? ref : null,
+      src: valid ? found.round.src : null, next: step.actions === undefined ? steps[i + 1]?.id ?? null : null,
+      actions: step.actions };
+  });
+};
+
+const saveRoute = (board, { direction, exceptions = {} }) => {
+  const flow = board.flow;
+  if (!flow) return 'Reserve the flow first.';
+  if (!exceptions || Array.isArray(exceptions) || typeof exceptions !== 'object') return 'Give exceptions as step and direction pairs.';
+  const known = (key) => flow.directions.some((d) => d.id === key);
+  if (!known(direction)) return `Unknown direction ${direction}.`;
+  for (const [id, key] of Object.entries(exceptions)) {
+    if (!flow.steps.some((s) => s.id === id) || !known(key)) return `Check the exception ${id}=${key}.`;
+  }
+  const pins = flow.steps.map((step) => {
+    const key = Object.hasOwn(exceptions, step.id) ? exceptions[step.id] : direction;
+    const o = find(board, step.frames[key]);
+    const index = o && !o.hidden ? latestRound(o) : -1;
+    return { step: step.id, direction: key, ref: index === -1 ? null : `${o.id}/${index + 1}` };
+  });
+  board.route = { direction, pins };
+  return null;
 };
 
 // How many rounds led to this one without a Keep, and whether they started from one.
@@ -367,7 +546,7 @@ const report = (board, { refs, start, data }, exists) => {
   }
   board.runs.push(run);
   // The batch is over, so nothing it planned is still coming.
-  if (!run.historical) delete board.plan;
+  if (!run.historical && board.plan?.order?.some((id) => refs.some((ref) => ref.startsWith(`${id}/`)))) delete board.plan;
   return null;
 };
 
@@ -390,7 +569,7 @@ const appendRound = (board, option, { src, note, from, group, asked }, exists) =
       if (base.round.group) next.group = base.round.group;
       if (board.polish && (base.round.polish || roundStatus(option, base.index) === 'kept')) next.polish = true;
     }
-    base.round.archived = true;
+    if (base.option === option || !cellsOf(board.flow).has(option.id)) base.round.archived = true;
   }
   settle(option);
   option.rounds.push(next);
@@ -401,6 +580,8 @@ const appendRound = (board, option, { src, note, from, group, asked }, exists) =
 // The page sends pick and comment; mock.mjs sends the rest.
 export const edits = {
   report,
+  flow: saveFlow,
+  route: saveRoute,
   pick: (board, { id, round, status }) => {
     const o = find(board, id);
     if (!o) return `No option ${id}`;
@@ -441,7 +622,7 @@ export const edits = {
     const chosen = resolveRound(board, ref);
     if (!chosen) return `No round ${ref}`;
     const { option, round, index } = chosen;
-    if (round.group) {
+    if (round.group && !cellsOf(board.flow).has(option.id)) {
       for (const o of board.options) {
         for (const r of o.rounds) if (r.group === round.group && r !== round) r.archived = true;
       }
@@ -467,6 +648,7 @@ export const edits = {
     const taken = options.find(({ id }) => find(board, id));
     if (taken) return `Option ${taken.id} already exists`;
     plan.options = options.map(({ id, name, axis }) => ({ id, name: text(name), axis: text(axis) }));
+    plan.order = options.map((o) => o.id);
     board.plan = plan;
     return null;
   },
@@ -477,6 +659,7 @@ export const edits = {
     if (text(name) === '') return 'name is missing';
     if (text(axis) === '') return 'axis is missing';
     if (kind !== undefined && !kinds.includes(kind)) return `kind must be ${kinds.join(' or ')}`;
+    if (kind === 'system' && cellsOf(board.flow).has(id)) return 'Keep the system row outside the flow.';
     if (kind === 'system' && board.options.some((o) => o.kind === 'system')) return 'This board already has a system row.';
     if (source !== undefined && !resolveRound(board, source)) return `No round ${source}`;
     const option = { id, name: text(name), axis: text(axis), note: '', rounds: [] };
@@ -488,12 +671,17 @@ export const edits = {
     if (why) return why;
     // The system row leads, above the options it was drawn from.
     if (kind === 'system') board.options.unshift(option);
-    else board.options.push(option);
-    if (board.plan) {
+    else {
+      const order = board.plan?.order ?? [];
+      const at = order.indexOf(id);
+      const before = at < 0 ? -1 : board.options.findIndex((o) => order.indexOf(o.id) > at);
+      board.options.splice(before < 0 ? board.options.length : before, 0, option);
+    }
+    if (board.plan?.options.some((pending) => pending.id === id)) {
       // It lands as a first pass. finish says when it is done.
       if (!kind) Object.assign(option.rounds[0], { draft: true, took: Date.now() - board.plan.at });
       const options = board.plan.options.filter((o) => o.id !== id);
-      if (options.length) board.plan = { at: Date.now(), options };
+      if (options.length) board.plan = { ...board.plan, at: Date.now(), options };
       else delete board.plan;
     }
     return null;
@@ -502,6 +690,14 @@ export const edits = {
   round: (board, { id, ...input }, exists) => {
     const o = find(board, id);
     if (!o) return `No option ${id}`;
+    const frame = cellsOf(board.flow).has(id);
+    if (frame && !input.from) return 'Revise a saved frame with --from and its current revision.';
+    const expected = input.expect ?? (frame ? input.from : undefined);
+    if (expected !== undefined) {
+      const why = staleTarget(board, expected);
+      if (expected !== input.from || resolveRound(board, expected)?.option !== o) return 'Revise only the selected frame and revision.';
+      if (why) return why;
+    }
     return appendRound(board, o, input, exists);
   },
 
@@ -569,8 +765,9 @@ export const edits = {
 };
 
 // GET and save responses expose the same review fields.
-export const preview = ({ title, sizes, polish, options }, { comments = true } = {}) => ({
+export const preview = ({ title, sizes, polish, options, flow }, { comments = true } = {}) => ({
   title, sizes, polish,
+  ...(flow ? { flow: publicFlow(flow, new Set(options.filter((o) => !o.hidden).map((o) => o.id))) } : {}),
   options: options.filter((o) => !o.hidden).map((o) => ({
     id: o.id, name: o.name, axis: o.axis,
     rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot, draft }, i) => ({

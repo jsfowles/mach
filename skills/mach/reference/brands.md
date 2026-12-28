@@ -10,6 +10,14 @@ Use ordinary SKILL.md files. A brand can supply identity, tokens, components, co
 
 Read only the sections relevant to this request. For example, apply a pricing rule to a pricing card and read a motion reference only when animating it. Resolve relative links from the brand skill. Leave private instructions outside the board. Report decisions actually applied, such as `Studio Design / Layout`. Distinguish brand work during creation from independent checks.
 
+## Choose a specialty for an open decision
+
+The host agent interprets the request and chooses guidance. The CLI resolves brand files. Start with the exact approved reference and the components, tokens and behavior of the requested surface. Load one matching project guide, once. An app surface can use its existing components even when the same organization has separate marketing guidance. Honor an explicit choice of guide or opt-out.
+
+If the project leaves a decision open, apply one relevant installed or built-in guide. For a risk trend, verify the periods, denominator and what changed. Pair color with text or another cue. For an approval or permission flow, trace allowed, denied and recovery states. For a gesture or motion choice, check the interaction and reduced-motion behavior. Use Deft as a directory when finding a focused guide would help. Reuse already-loaded Impeccable guidance and skip duplicate copies or installs.
+
+For a meaningful open pattern question, use Mobbin if available. Run a small read-only search with generic terms such as “permission denied recovery”. Keep project names, user data and screenshots out of the search. Skip paid or deep research and bundled redesign flows. Proceed with project evidence and available guidance if the provider is absent. Keep the requested scope and explain a specialist choice in one line when it affects the result. Ask only when the remaining ambiguity could change the work.
+
 ## Configure only on request
 
 - `node "$M" brand use studio-design` saves an existing skill's name in the project's `.mach/brand`. It records no local paths or private content.

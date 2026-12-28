@@ -5,7 +5,7 @@ import { accessSync, constants, readFileSync, renameSync, statSync, writeFileSyn
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { changeRunners, runners } from './registry.mjs';
-import { commentMax, resolveRound, roundStatus, runPhase } from './shape.mjs';
+import { commentMax, fieldKey, resolveRound, roundStatus, runPhase, staleTarget } from './shape.mjs';
 
 const mock = join(dirname(fileURLToPath(import.meta.url)), 'mock.mjs');
 // A dot file is never served, exported or shared.
@@ -83,21 +83,45 @@ export const hold = (dir, res, changed) => {
 const oneLine = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
 const gone = 'The reviewer cancelled this run. Stop now and leave the finished rounds as they are.';
 
+// Called with the board lock held by both CLI and hub writers.
+export const iterationEdit = (dir, op, input) => {
+  const run = readRun(dir);
+  if (input.request !== undefined && (!run || run.state !== 'working' || input.request !== String(run.at))) {
+    return run?.state === 'cancelled' ? gone : 'This Iterate request is no longer active.';
+  }
+  if (!run || !['add', 'round', 'field', 'undo', 'compose'].includes(op)) return null;
+  if (['working', 'waiting'].includes(run.state) && run.target) {
+    if (run.state === 'waiting') return 'Take the selected request before saving a revision.';
+    if (run.field && op !== 'field') return `Edit only ${run.field} with the field command.`;
+    const matches = op === 'round' ? input.from === run.target : op === 'field' && input.refs.length === 1 && input.refs[0] === run.target;
+    if (!matches || (run.field && input.key !== run.field)) return `This request is only for ${run.target}${run.field ? ' ' + run.field : ''}.`;
+    if (op === 'round') input.expect = run.target;
+  }
+  if (run.state === 'working' && run.refs.some(({ ref }) => ref === (input.from ?? input.refs?.[0]))) input.asked = run.note;
+  return null;
+};
+
 // Each returns a run, or the reason it cannot.
 const ops = {
-  start: (dir, { refs, note = '' }, board) => {
+  start: (dir, { refs, target, field, note = '' }, board) => {
     if (['waiting', 'working'].includes(runPhase(readRun(dir)))) return 'This board is already iterating.';
     if (!Array.isArray(refs) || !refs.length || refs.length > 20 || new Set(refs).size !== refs.length) return 'Keep a round first.';
     if (typeof note !== 'string' || note.length > commentMax) return `The note is over ${commentMax} characters.`;
+    if (field !== undefined && (!target || !fieldKey(field))) return 'Select a named field on one frame.';
+    if (target !== undefined) {
+      if (typeof target !== 'string' || refs.length !== 1 || refs[0] !== target) return 'Select one exact round.';
+      const why = staleTarget(board, target);
+      if (why) return why;
+    }
     const sent = [];
     for (const ref of refs) {
       const { option, round, index } = resolveRound(board, ref) ?? {};
-      if (!round || option.hidden || round.archived || roundStatus(option, index) !== 'kept') return 'Your picks changed. Check the list and press Start again.';
+      if (!target && (!round || option.hidden || round.archived || roundStatus(option, index) !== 'kept')) return 'Your picks changed. Check the list and press Start again.';
       // Keep the comments as they are now. Later ones wait for the next run.
       sent.push({ ref, name: option.name, src: round.src, said: round.said ?? [] });
     }
-    const at = Date.now();
-    const run = { state: 'waiting', at, until: at, refs: sent, note: note.trim(), steps: [] };
+    const at = Math.max(Date.now(), (readRun(dir)?.at ?? 0) + 1);
+    const run = { state: 'waiting', at, until: at, refs: sent, target, field, note: note.trim(), steps: [] };
     const chat = line(dir).at(-1);
     if (chat) {
       const taken = claim(dir, run);
@@ -107,8 +131,12 @@ const ops = {
     if (wakeCodex(dir)) run.until = at + patience;
     return saveRun(dir, run);
   },
-  take: (dir) => {
+  take: (dir, input, board) => {
     const run = readRun(dir);
+    if (run?.state === 'waiting' && run.target) {
+      const why = staleTarget(board, run.target);
+      if (why) return why;
+    }
     return run?.state === 'waiting' ? claim(dir, run) : 'No request is waiting.';
   },
   say: (dir, { text, on, failed }) => {
@@ -121,9 +149,10 @@ const ops = {
     const news = Date.now();
     return saveRun(dir, { ...run, state: failed ? 'failed' : 'working', news, steps: [...run.steps, { at: news, text: words, on }].slice(-60) });
   },
-  done: (dir) => {
+  done: (dir, { request }) => {
     const run = readRun(dir);
     if (run?.state === 'cancelled') return gone;
+    if (request !== undefined && request !== String(run?.at)) return 'This Iterate request is no longer active.';
     return run?.state === 'working' ? saveRun(dir, { ...run, state: 'done', news: Date.now() }) : 'No run is open on this board.';
   },
   cancel: (dir) => {

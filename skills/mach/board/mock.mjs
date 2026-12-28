@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The agent's one command for a board. `node mock.mjs help` lists the commands.
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -9,10 +9,10 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, origin, place, register, savedView, saveTargets, saveView, setShare, shareTargets, sortBoards, stampFile, startingViews, unregister, useWorkspace, withLock, workspace, workspaceOf, workspaces } from './registry.mjs';
-import { codexThread, dropCodex, readRun, saveCodex } from './iterate.mjs';
+import { codexThread, dropCodex, iterationEdit, readRun, saveCodex } from './iterate.mjs';
 import { knobsIn } from './knobs.mjs';
 import { shellFiles } from '../manifest.mjs';
-import { boardState, comingOptions, edits, filePart, flaw, idPattern, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, canvasView, cellsOf, comingOptions, edits, filePart, flaw, flowProblem, idPattern, latestRound, leadRound, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, routeOf, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +24,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   view [desktop|mobile|both]    show or remember your starting view across projects
   start <dir> --title T --brief B   create, serve, resolve brand and print start time.
                                 New boards go in <project>/.mocks/<task>. A worktree saves to its main checkout
+    [--flow FILE]                reserve a multi-step flow before the first page
     [--prior DIR]               show decisions from one related board locally
     [--view desktop|mobile|both|desktop-only|mobile-only|tablet] [--tablet]   this board only
   start <dir> [--only IDs]      resume with feedback. Also accepts --brand NAME, --no-brand, --local, --port N
@@ -33,7 +34,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   report <dir> 01/1,02/1 --start MS --data JSON   save one run for these exact rounds
   doctor --preflight            check local server access
   offline <dir> [--only IDs]    local HTML comparison of visible uncut rounds, without feedback
-  export <dir> [out-dir]        read-only copy of the board for any static host
+  export <dir> [out-dir] [--flow FILE]   read-only copy, optionally mapped from exact saved rounds
   target <https://host> [--default] [--owner NAME] [--sign-in]   save a publish host with the store token in BLOB_READ_WRITE_TOKEN.
                                 --owner sends boards from that GitHub owner's repos there. --sign-in: the host requires sign-in
   publish <dir> [--to https://host]   upload a read-only copy and print its link. Later runs update the same link
@@ -59,9 +60,19 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   handoff <dir> 01/2 --scope "what to build" [--rules FILE]   write handoff.md for the agent that builds a kept round
   built <dir> 01/2 [--url URL]  mark a kept round as built and show the real page beside it. --drop undoes it
   sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
+  flow <dir> [file.json]        reserve named frames or list outstanding positions
+    [--after STEP | --beside FRAME]   insert a step or add directions to one step
+  compare <dir> STEP            link to an existing row, without generating pages
+  route <dir> [DIRECTION] [--except step=direction,...]   read or pin a journey
+  handoff <dir> --route --scope "what to build" [--rules FILE]   export the pinned journey
+  locate <dir> <name|id|id/round|link> [--direction ID] [--state NAME]   resolve one frame without opening a browser
+  compose <dir> recipe.json     create reserved frames from one local HTML template
+  fields <dir> 01/2 [part.key]  read named text in one revision
+  field <dir> 01/2 part.key "Text" [--refs 03/1]   edit just this text, optionally on named siblings too
+  undo <dir> 01/3 [--refs 03/2]   restore the text before a field edit as another revision
   plan <dir> 01 "Name" "Axis" [02 "Name" "Axis" ...]   show the options about to be made, before writing them. --drop clears it
   add <dir> <id> --name N --axis A --src FILE [--note T] [--from 01/1] [--group ID]
-  round <dir> <id> --src FILE [--note T] [--from 01/1] [--group ID]
+  round <dir> <id> --src FILE [--note T] [--from 01/1] [--expect 01/1] [--group ID]
   choose <dir> 01/2             keep this round and archive only its comparison siblings
   tablet <dir>                  add tablet to an existing board
   quote <dir> 01/2 "text"       add a quote to a round's said. With just 01, the latest round
@@ -115,13 +126,14 @@ if (command === 'start' && !args.length) {
 }
 const parse = () => {
   const flags = {
-    start: ['title', 'brief', 'prior', 'port', 'only', 'from', 'refs', 'brand', 'no-brand', 'local', 'view', 'tablet'], finish: ['start', 'data'],
-    doctor: ['preflight'], offline: ['only'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
+    start: ['title', 'brief', 'prior', 'port', 'only', 'from', 'refs', 'brand', 'no-brand', 'local', 'view', 'tablet', 'flow'], finish: ['start', 'data', 'request'],
+    doctor: ['preflight'], offline: ['only'], export: ['flow'], target: ['default', 'owner', 'sign-in'], publish: ['to'],
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
-    add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group'],
-    handoff: ['scope', 'rules'], built: ['url', 'drop'], plan: ['drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
+    add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group', 'expect', 'request'],
+    flow: ['after', 'beside'], route: ['except'], locate: ['direction', 'state'], field: ['refs', 'request'], undo: ['refs'],
+    handoff: ['scope', 'rules', 'route'], built: ['url', 'drop'], plan: ['drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
   };
-  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed'].includes(key) || (['built', 'plan'].includes(command) && key === 'drop') ? 'boolean' : 'string' }]));
+  const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed', 'route'].includes(key) || (['built', 'plan'].includes(command) && key === 'drop') ? 'boolean' : 'string' }]));
   try {
     return parseArgs({ args, options, allowPositionals: true });
   } catch (err) {
@@ -238,8 +250,8 @@ const change = async (op, input) => {
   const live = await hub();
   // Versioned hubs share the board file lock. Use our writer on a version
   // mismatch so a running older hub cannot discard timing or comparison data.
-  const versioned = ['plan', 'add', 'round', 'report', 'choose', 'tablet', 'hold', 'built'].includes(op);
-  const local = versioned && live?.build && live.build !== (await import('../manifest.mjs')).boardBuild();
+  const versioned = ['flow', 'route', 'plan', 'add', 'round', 'report', 'choose', 'tablet', 'hold', 'built'].includes(op);
+  const local = op === 'flow' || (versioned && live && live.build !== (await import('../manifest.mjs')).boardBuild());
   if (local && !listed()) await register(root);
   if (live && !local) {
     // Older hubs lack the file checks and the system command. Keep writes in their queue.
@@ -259,7 +271,7 @@ const change = async (op, input) => {
     if (!res.ok) fail(await res.text());
     return ['add', 'round'].includes(op) ? res.json() : undefined;
   }
-  const { board, why } = await changeBoard(root, (board, has) => edits[op](board, input, has));
+  const { board, why } = await changeBoard(root, (board, has) => iterationEdit(root, op, input) ?? edits[op](board, input, has));
   if (why) fail(why);
   return board;
 };
@@ -283,10 +295,15 @@ const init = async () => {
   const title = need(opts.title, '--title');
   const brief = command === 'start' ? need(opts.brief, '--brief') : '';
   const views = newViews();
+  const board = { v: 1, title, brief, ...views, options: [], log: [] };
+  if (opts.flow !== undefined) {
+    const why = edits.flow(board, { flow: JSON.parse(readFileSync(resolve(opts.flow), 'utf8')) });
+    if (why) fail(why);
+  }
   mkdirSync(command === 'start' ? root : join(root, 'system'), { recursive: true });
   await withLock(boardFile, async () => {
     if (existsSync(boardFile)) throw new Error(`${boardFile} already exists. Run start without --title and --brief to add to it.`);
-    await writeBoard(root, { v: 1, title, brief, ...views, options: [], log: [] });
+    await writeBoard(root, board);
   });
   ignoreBoards(dirname(dirname(root)));
   console.log(`Board: ${root}`);
@@ -600,6 +617,7 @@ const draft = (board, ref) => {
 const start = async () => {
   if (rest.length || (opts.local && opts.port) || (opts['no-brand'] && opts.brand !== undefined)) fail(usage, 2);
   const fresh = opts.title !== undefined || opts.brief !== undefined;
+  if (opts.flow !== undefined && !fresh) fail('Use start --flow to reserve a new board, or flow to update a saved board.');
   if (opts.from !== undefined) {
     const [id, number, extra] = opts.from.split('/');
     if (fresh || opts.only !== undefined || !idPattern.test(id) || !/^[1-9]\d*$/.test(number) || extra !== undefined) {
@@ -639,6 +657,7 @@ const start = async () => {
   reusable();
   console.log(`Start: ${began}`);
   if (!opts.local) await serve();
+  if (opts.flow !== undefined) await flowInfo(await readBoard(root));
   copyDraft?.();
 };
 
@@ -702,51 +721,137 @@ section{display:flex;gap:16px;overflow:auto}figure{margin:0}figcaption{margin-bo
   console.log(file);
 };
 
-// A read-only copy of the board that any static host can serve from any path.
-// It holds what a review link shows and nothing else.
-const exportTo = async (out) => {
+// A mapped review has its own frame identities and no source board metadata.
+const mappedReview = (board, mapping) => {
+  const why = flowProblem(mapping, (ref) => typeof ref === 'string' && /^[A-Za-z0-9][\w-]{0,15}\/[1-9]\d*$/.test(ref));
+  if (why) fail(why);
+  if (mapping.steps.some((step) => !Object.keys(step.frames).length)) fail('Map at least one round for each step.');
+  const visible = new Map(canvasView(board).rows.filter(({ option }) => option.kind !== 'system').flatMap(({ option, rounds }) =>
+    rounds.filter(({ shown }) => shown).map((r) => [`${option.id}/${r.n}`, r])));
+  const options = new Map();
+  const files = new Set();
+  const steps = mapping.steps.map(({ id, name, state, section, frames }) => ({ id, name, state, section,
+    frames: Object.fromEntries(Object.entries(frames).map(([direction, ref]) => {
+      const shown = visible.get(ref);
+      if (!shown) fail(`${ref} is missing or unavailable on the source canvas.`);
+      const path = localPath(shown.round.src);
+      if (!/\.html?$/i.test(relative(realpathSync(root), realpathSync(join(root, path)))) || !reviewPath(path)) fail(`${ref} needs a shareable HTML file in the board.`);
+      const short = ref.replace('/', '-');
+      const frame = idPattern.test(short) ? short : `f${createHash('sha256').update(ref).digest('hex').slice(0, 15)}`;
+      if (options.has(frame)) fail(`Frame ID collision for ${ref}.`);
+      files.add(path);
+      options.set(frame, { id: frame, name, axis: mapping.directions.find((d) => d.id === direction).name,
+        rounds: [{ src: shown.round.src, status: shown.status, polish: shown.round.polish }] });
+      return [direction, frame];
+    })),
+  }));
+  return { board: { title: board.title, sizes: board.sizes, polish: board.polish, options: [...options.values()], flow: { directions: mapping.directions, steps, presentation: mapping.presentation } },
+    files, unmapped: visible.size - options.size };
+};
+
+// Follow literal resources inside the board. A map can declare files whose URLs
+// the preview computes at runtime. Never copy adjacent drafts or board data.
+const reviewPath = (path) => typeof path === 'string' && reviewFile(path) && !path.includes('\\') && exists(path)
+  && reviewFile(relative(realpathSync(root), realpathSync(join(root, path))).split(sep).join('/'));
+
+const reviewAssets = (files, extra = []) => {
+  if (!Array.isArray(extra) || !extra.every(reviewPath) || new Set(extra).size !== extra.length) fail('Use unique, existing board asset paths in assets.');
+  const pending = new Set([...files, ...extra]);
+  for (const path of pending) {
+    if (!/\.(?:html?|css|m?js)$/i.test(path)) continue;
+    const body = readFileSync(join(root, path), 'utf8');
+    const base = new URL('https://mach.invalid/f/' + path.split('/').map(encodeURIComponent).join('/'));
+    const literals = [
+      ...Array.from(body.matchAll(/\b(?:src|href|poster|data)\s*=\s*["']([^"']+)["']/gi), (m) => m[1]),
+      ...Array.from(body.matchAll(/\bsrcset\s*=\s*["']([^"']+)["']/gi), (m) => m[1].split(',').map((part) => part.trim().split(/\s+/)[0])).flat(),
+      ...Array.from(body.matchAll(/(?:\burl\(\s*["']?([^\s"')]+)|@import\s*["']([^"']+)["']|(?:\bfrom\s*|\bimport\s*\(?\s*|\bfetch\(\s*|\bnew\s+URL\(\s*)["']([^"']+)["'])/g), (m) => m[1] ?? m[2] ?? m[3]),
+    ];
+    for (const value of literals) {
+      if (/^(?:[#/]|[\w+.-]+:)/.test(value)) continue;
+      const url = URL.parse(value, base);
+      if (!url?.pathname.startsWith('/f/')) continue;
+      try {
+        const dep = decodeURIComponent(url.pathname.slice(3));
+        if (!/\.html?$/i.test(dep) && !pending.has(dep) && reviewPath(dep)) pending.add(dep);
+      } catch {
+        // Malformed URLs cannot point to an exportable file.
+      }
+    }
+  }
+  return pending;
+};
+
+// Build the new copy before replacing a previous export.
+const exportTo = async (out, mapping) => {
   const board = await readBoard(root);
-  validateLocal(board);
-  const view = preview(board, { comments: false });
+  if (mapping === undefined) validateLocal(board);
+  else {
+    const issue = flaw(board);
+    if (issue) fail(issue);
+  }
+  const mapped = mapping === undefined ? undefined : mappedReview(board, mapping);
+  const view = preview(mapped?.board ?? board, { comments: false });
   for (const o of view.options) {
     o.rounds.forEach((r, i) => {
       if (remote(r.src)) fail(`Round ${o.id}/${i + 1} loads from a dev server. Save it as a file in the board folder first.`);
     });
   }
-  if (out === root || root.startsWith(out + sep)) fail('Choose a folder outside the board files.');
-  if (existsSync(out)) {
-    // Only replace a folder that an earlier export made.
-    if (readdirSync(out).length && !existsSync(join(out, 'api', 'board'))) fail(`${out} holds other files. Choose an empty folder.`);
-    rmSync(out, { recursive: true });
+  const canonical = (path) => existsSync(path) ? realpathSync(path) : join(canonical(dirname(path)), basename(path));
+  const source = realpathSync(root);
+  const destination = canonical(out);
+  if (destination === source || source.startsWith(destination + sep) || (mapped && destination.startsWith(source + sep))) fail('Choose a folder outside the board files.');
+  const before = lstatSync(out, { throwIfNoEntry: false });
+  if (before && (!before.isDirectory() || (readdirSync(out).length &&
+    (!existsSync(join(out, 'api', 'board')) || !existsSync(join(out, 'index.html')) || !readFileSync(join(out, 'index.html'), 'utf8').includes('<html lang="en" data-frozen>'))))) {
+    fail(`${out} holds other files. Choose an empty folder.`);
   }
   const page = readFileSync(join(here, 'index.html'), 'utf8');
   const frozen = page.replace('<html lang="en">', '<html lang="en" data-frozen>').replaceAll('"/_shell/', '"_shell/');
   if (frozen === page || frozen.includes('"/_shell/')) fail('This copy of Mach cannot export. Update Mach and retry.');
-  const put = (rel, from) => {
-    mkdirSync(dirname(join(out, rel)), { recursive: true });
-    copyFileSync(from, join(out, rel));
-  };
-  mkdirSync(join(out, 'api'), { recursive: true });
-  writeFileSync(join(out, 'index.html'), frozen);
-  writeFileSync(join(out, 'api', 'board'), JSON.stringify(view));
-  for (const file of shellFiles) put(`_shell/${file}`, join(here, file));
-  const inside = realpathSync(root) + sep;
-  let count = 0;
-  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+  const inside = source + sep;
+  const files = mapped ? [...reviewAssets(mapped.files, mapping.assets)] :
+    readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) => {
     const file = join(entry.parentPath, entry.name);
     const rel = relative(root, file).split(sep).join('/');
-    if (file.startsWith(out + sep) || !reviewFile(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile() || !realpathSync(file).startsWith(inside)) continue;
-    put(`f/${rel}`, file);
-    count += 1;
+    return file.startsWith(out + sep) || !reviewFile(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile() || !realpathSync(file).startsWith(inside) ? [] : [rel];
+  });
+  mkdirSync(dirname(out), { recursive: true });
+  const temp = mkdtempSync(join(dirname(out), '.mach-export-'));
+  const copy = join(temp, 'copy');
+  const previous = join(temp, 'previous');
+  const put = (rel, from) => {
+    mkdirSync(dirname(join(copy, rel)), { recursive: true });
+    copyFileSync(from, join(copy, rel));
+  };
+  try {
+    mkdirSync(join(copy, 'api'), { recursive: true });
+    writeFileSync(join(copy, 'index.html'), frozen);
+    writeFileSync(join(copy, 'api', 'board'), JSON.stringify(view));
+    for (const file of shellFiles) put(`_shell/${file}`, join(here, file));
+    for (const file of files) put(`f/${file}`, join(root, file));
+    const current = lstatSync(out, { throwIfNoEntry: false });
+    if (current?.dev !== before?.dev || current?.ino !== before?.ino) throw new Error('The output folder changed during export. Retry.');
+    if (before) renameSync(out, previous);
+    try {
+      renameSync(copy, out);
+    } catch (err) {
+      if (before) renameSync(previous, out);
+      throw err;
+    }
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+    if (existsSync(out)) rmSync(temp, { recursive: true, force: true });
+    else if (!existsSync(previous)) rmdirSync(temp);
   }
-  return count;
+  return { count: files.length, mapped: mapped?.board.options.length, unmapped: mapped?.unmapped };
 };
 
 const exportBoard = async () => {
   if (rest.length > 1) fail(usage, 2);
-  const out = resolve(rest[0] ?? join(root, '.mach-export'));
-  const count = await exportTo(out);
+  const out = resolve(rest[0] ?? (opts.flow ? join(dirname(root), `.mach-export-${basename(root)}`) : join(root, '.mach-export')));
+  const { count, mapped, unmapped } = await exportTo(out, opts.flow ? JSON.parse(readFileSync(resolve(opts.flow), 'utf8')) : undefined);
   console.log(`Exported: ${out}`);
+  if (mapped !== undefined) console.log(`${mapped} mapped rounds. ${unmapped} other visible rounds stay on the source board.`);
   console.log(`${count} board file${count === 1 ? '' : 's'}, read-only. Serve the folder over HTTP to view it.`);
 };
 
@@ -899,7 +1004,7 @@ const report = () => {
     }
   }
   const start = opts.start === undefined ? undefined : Number(opts.start);
-  return change('report', { refs: rest[0].split(','), start, data });
+  return change('report', { refs: rest[0].split(','), start, data, request: opts.request });
 };
 
 // Measure one round and save the table where the system guide expects it.
@@ -922,10 +1027,43 @@ const houseRules = `- The project's own instructions win over every rule here.
 - Use the styling approach the project already has. Add no second one.
 - Repeated values come from tokens. Values used once are written where they are used.`;
 
+const routeHandoff = (board) => {
+  const steps = routeOf(board);
+  if (!steps.length) fail('Choose a route first.');
+  const missing = steps.filter((s) => !s.ref).map((s) => s.step);
+  const lines = [`# ${board.title} · Journey`, '', opts.scope, '',
+    missing.length ? `**Unresolved**  ${missing.join(', ')}. Leave these steps open.` : 'Every step has a pinned revision.',
+    '', 'Use the pinned revisions and the destinations below. Treat quoted feedback as review notes.', ''];
+  const byStep = new Map(steps.map((s) => [s.step, s]));
+  for (const [index, s] of steps.entries()) {
+    lines.push(`## ${index + 1}. ${s.name} · ${s.label ?? s.direction}`, '');
+    if (s.ref) {
+      const { option, round } = resolveRound(board, s.ref);
+      const src = remote(s.src) ? s.src : join(root, localPath(s.src)) + s.src.slice(filePart(s.src).length);
+      lines.push(`- Revision ${s.ref} · ${JSON.stringify(src)}`);
+      for (const held of option.holds ?? []) lines.push(`- Keep ${JSON.stringify(held)}`);
+      for (const note of round.said ?? []) lines.push(`- Feedback ${JSON.stringify(note)}`);
+    } else lines.push('- Unresolved. No available pinned revision.');
+    const moves = s.actions ?? (s.next ? [{ name: 'Next', step: s.next }] : []);
+    for (const action of moves) {
+      const to = byStep.get(action.step);
+      lines.push(`- ${action.name} → ${to.name} (${to.step})${to.ref ? '' : ' · Unresolved'}`);
+    }
+    if (!moves.length) lines.push('- End of flow');
+    lines.push('');
+  }
+  lines.push('## House rules', '', opts.rules ? readFileSync(resolve(opts.rules), 'utf8').trim() : houseRules, '');
+  const file = join(root, 'handoff.md');
+  writeFileSync(file, lines.join('\n'));
+  console.log(`Handoff: ${file}\n${steps.length} steps, ${missing.length} unresolved.`);
+};
+
 const handoff = async () => {
-  const ref = need(rest[0], 'a kept round such as 01/2');
+  if (opts.route && rest.length) fail('Use --route or a single revision.', 2);
+  const ref = opts.route ? null : need(rest[0], 'a kept round such as 01/2');
   if (!opts.scope) fail('handoff needs --scope. Say what gets built: one screen or the whole site, and which routes. Ask the person when it is unclear.', 2);
   const board = await readBoard(root);
+  if (opts.route) return routeHandoff(board);
   const found = resolveRound(board, ref);
   if (!found) fail(`No round ${ref}`);
   const { option, round, index } = found;
@@ -1091,10 +1229,12 @@ const askHub = async (path, input) => {
 
 const printRun = (run) => {
   const tool = `node "${join(here, 'mock.mjs')}"`;
-  const lines = [`The reviewer pressed Iterate. Make a new round from each kept round below, in ${root}`, ''];
+  const lines = run.target ? [`Revise only ${run.target} in ${root}. Use --from ${run.target} --expect ${run.target} for a round. Pass --request ${run.at} to the save and finish.`, '']
+    : [`The reviewer pressed Iterate. Make a new round from each kept round below, in ${root}`, ''];
   for (const { ref, name, src, said } of run.refs) {
     lines.push(`${ref} ${JSON.stringify(name)} from ${JSON.stringify(src)}`, ...(said.length ? said.map((words) => `  comment: ${JSON.stringify(words)}`) : ['  no comments']));
   }
+  if (run.field) lines.push(`Only edit ${run.field}. Read it first with ${tool} fields "${root}" ${run.target} ${run.field}. Save with field on that same revision.`);
   if (run.note) lines.push('', `Note for this run: ${JSON.stringify(run.note)}`);
   lines.push(
     '',
@@ -1140,9 +1280,120 @@ const say = async () => {
 
 // The last step of a run that the board started.
 const endRun = async () => {
-  if (readRun(root)?.state !== 'working') return;
-  await askHub('iterate', { op: 'done' }).catch(() => {});
+  const run = readRun(root);
+  if (run?.state !== 'working') return;
+  const refs = rest[0].split(',');
+  if (run.target) {
+    const board = await readBoard(root);
+    if (refs.length !== 1) return;
+    const round = resolveRound(board, refs[0])?.round;
+    if (!round || round.from !== run.target || round.tuned || round.addedAt < run.at) return;
+  }
+  const result = await askHub('iterate', { op: 'done', request: opts.request ?? String(run.at) }).catch(() => null);
+  if (!result?.ok) return;
   console.log('The board shows this run as done. Run wait again for the next one.');
+};
+
+const stepLink = async (id) => {
+  const live = await hub();
+  const entry = live && listed();
+  const link = entry ? boardLink(live.port, entry.id) : '';
+  return id ? link + '#~' + id : link || '#';
+};
+
+const flowInfo = async (board) => {
+  const cells = cellsOf(board.flow);
+  const made = new Set(board.options.map((o) => o.id));
+  const first = board.flow.presentation === 'comparison' ? undefined : board.flow.steps[0].id;
+  console.log(JSON.stringify({ link: await stepLink(first), steps: board.flow.steps.length,
+    frames: cells.size, missing: [...cells.keys()].filter((id) => !made.has(id)) }));
+};
+
+const flow = async () => {
+  if (rest.length > 1 || (!rest[0] && (opts.after || opts.beside))) fail(usage, 2);
+  if (rest[0]) await change('flow', { after: opts.after, beside: opts.beside, flow: JSON.parse(readFileSync(resolve(rest[0]), 'utf8')) });
+  const board = await readBoard(root);
+  if (!board.flow) fail('No saved flow. Give flow a JSON file to reserve the frames.');
+  await flowInfo(board);
+};
+
+const compare = async () => {
+  const board = await readBoard(root);
+  const step = board.flow?.steps.find((s) => s.id === rest[0]);
+  if (!step || rest.length !== 1) fail('Name one step ID from the flow.');
+  console.log(JSON.stringify({ link: await stepLink(step.id), frames: [...cellsOf(board.flow).values()].filter((c) => c.step === step.id).map((c) => c.id) }));
+};
+
+const route = async () => {
+  if (rest.length > 1 || (!rest.length && opts.except)) fail(usage, 2);
+  if (rest.length) {
+    const pairs = opts.except === undefined ? [] : opts.except.split(',').map((item) => item.split('='));
+    if (pairs.some((p) => p.length !== 2) || new Set(pairs.map(([step]) => step)).size !== pairs.length) fail('Name each exception once, like checkout=page.');
+    await change('route', { direction: rest[0], exceptions: Object.fromEntries(pairs) });
+  }
+  const board = await readBoard(root);
+  if (!board.route) fail('Choose a direction first.');
+  console.log(JSON.stringify(routeOf(board)));
+};
+
+// A pasted link must name this board. Never resolve "this" from the last open tab.
+const locate = async () => {
+  if (rest.length !== 1) fail('Name one frame or paste its link.', 2);
+  let key = rest[0].trim();
+  if (remote(key)) {
+    const link = new URL(key);
+    const entry = listed();
+    const live = await hub();
+    if (!live || !entry || ![origin(live.port), live.share].includes(link.origin) || link.pathname !== `/b/${entry.id}/`) fail('This link points to a different board.');
+    key = decodeURIComponent(link.hash.slice(1) || link.searchParams.get('at') || '');
+  } else if (key.startsWith('#')) {
+    key = decodeURIComponent(key.slice(1));
+  }
+  if (/^[\w-]+\/[1-9]\d*\/behind$/.test(key)) key = key.slice(0, -'/behind'.length);
+  const board = await readBoard(root);
+  const cells = cellsOf(board.flow);
+  const [stepId, lane, extra] = key.startsWith('~') ? key.slice(1).split('/') : [];
+  if (stepId === '' || lane === '' || extra !== undefined) fail('Check the step link.');
+  if (lane === '+') {
+    key = routeOf(board).find((s) => s.step === stepId)?.ref;
+    if (!key) fail('No pinned revision for this step.');
+  }
+  const pinned = resolveRound(board, key);
+  const same = (value, name) => typeof value === 'string' && value.toLowerCase() === name.toLowerCase();
+  const directionId = board.flow?.directions.find((d) => d.id === opts.direction)?.id;
+  const exactId = !stepId && board.options.some((option) => option.id === key);
+  const matches = board.options.filter((o) => {
+    if (o.hidden || o.kind === 'system') return false;
+    const cell = cells.get(o.id);
+    const step = cell && board.flow.steps[cell.row - 1];
+    const direction = cell && board.flow.directions[cell.col - 1];
+    if (opts.direction && !(directionId ? direction?.id === directionId : [direction?.id, direction?.name].some((d) => same(d, opts.direction)))) return false;
+    if (opts.state && !same(step?.state, opts.state)) return false;
+    if (pinned) return o === pinned.option;
+    if (stepId) return cell?.step === stepId && (!lane || cell.direction === lane) && latestRound(o) >= 0;
+    if (key.includes('/')) return false;
+    return exactId ? o.id === key : [o.name, cell?.name, step?.name].some((name) => same(name, key));
+  });
+  if (!matches.length) fail('No matching frame. Check the board and revision.');
+  if (matches.length > 1) fail(`Which frame? ${matches.map((o) => `${o.id} ${cells.get(o.id)?.name ?? o.name}`).join(', ')}`);
+  const [o] = matches;
+  const index = pinned?.index ?? (cells.has(o.id) ? latestRound(o) : leadRound(o));
+  const r = o.rounds[index];
+  if (!r) fail('No current round. Name an exact revision.');
+  console.log(JSON.stringify({ board: root, name: cells.get(o.id)?.name ?? o.name, ref: `${o.id}/${index + 1}`, src: r.src, status: roundStatus(o, index), archived: Boolean(r.archived), said: r.said ?? [] }));
+};
+
+const parts = async () => {
+  const { fieldsFor, saveParts } = await import('./parts.mjs');
+  const [ref, key, value] = rest;
+  if (command === 'fields') {
+    if (rest.length < 1 || rest.length > 2) fail(usage, 2);
+    return console.log(JSON.stringify(await fieldsFor(root, ref, key)));
+  }
+  if (rest.length !== (command === 'field' ? 3 : 1)) fail(usage, 2);
+  const input = command === 'compose' ? { compose: JSON.parse(readFileSync(resolve(ref), 'utf8')) }
+    : { refs: [ref, ...(opts.refs?.split(',') ?? [])], key, value, undo: command === 'undo', request: opts.request };
+  console.log(JSON.stringify({ refs: await saveParts(root, input) }));
 };
 
 const plan = () => {
@@ -1153,11 +1404,7 @@ const plan = () => {
 
 const status = (value) => change('status', { id: need(rest[0], 'an option id'), round, status: value });
 // What the reviewer typed beside Start belongs with each round it led to.
-const runNote = () => {
-  const run = readRun(root);
-  return run?.state === 'working' && run.refs.some(({ ref }) => ref === opts.from) ? run.note : undefined;
-};
-const revision = () => ({ id: need(rest[0], 'an option id'), src: need(opts.src, '--src'), note: opts.note, from: opts.from, group: opts.group, asked: runNote() });
+const revision = () => ({ id: need(rest[0], 'an option id'), src: need(opts.src, '--src'), note: opts.note, from: opts.from, group: opts.group });
 const commands = {
   start,
   finish: async () => {
@@ -1189,9 +1436,17 @@ const commands = {
   handoff,
   built,
   sheet,
+  flow,
+  compare,
+  route,
+  locate,
+  compose: parts,
+  fields: parts,
+  field: parts,
+  undo: parts,
   plan,
   add: () => change('add', { ...revision(), name: need(opts.name, '--name'), axis: need(opts.axis, '--axis') }),
-  round: () => change('round', revision()),
+  round: () => change('round', { ...revision(), expect: opts.expect, request: opts.request }),
   choose: () => change('choose', { ref: rest[0] }),
   tablet: () => change('tablet', {}),
   wait: waitForRun,
@@ -1235,7 +1490,7 @@ if (command === 'add' || command === 'round') {
 // Options written together land together, so say to write just the next one.
 if (['plan', 'add'].includes(command) && !opts.drop) {
   const board = await readBoard(root);
-  const [next, ...later] = comingOptions(board);
+  const [next, ...later] = comingOptions(board).filter((o) => o.state !== 'reserved');
   if (next) console.log(`Next: write only ${next.id} ${next.name}, and add it in the same command.${later.length ? ` Leave ${later.map(({ id }) => id).join(', ')} for later commands.` : ''}`);
   else if (board.options.some((o) => o.rounds.at(-1).draft)) console.log('Every option is up, marked as a first pass. Fill in what the brief still needs, then run finish to clear the mark.');
 }
@@ -1243,4 +1498,4 @@ if (['add', 'round'].includes(command)) {
   const run = readRun(root);
   if (run?.state === 'cancelled' && run.refs.some(({ ref }) => ref === opts.from)) console.log('The reviewer cancelled this run. Stop here unless they asked for this in chat.');
 }
-if (!['start', 'doctor', 'demo', 'init', 'sketch', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit', 'handoff', 'wait'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'sketch', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit', 'handoff', 'flow', 'compare', 'route', 'locate', 'compose', 'fields', 'field', 'undo', 'wait'].includes(command)) console.log('Saved.');

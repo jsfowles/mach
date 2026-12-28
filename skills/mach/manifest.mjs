@@ -15,14 +15,14 @@ export const shellFiles = [
 ];
 export const files = [
   'SKILL.md', 'manifest.mjs', 'agents/openai.yaml', 'brand.mjs', 'brand-template.md',
-  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system', 'draw']
+  ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'flow', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system', 'draw']
     .map((file) => `reference/${file}.md`),
   'sketch/kit.js',
   ...sample.map((file) => `example/${file}`),
   ...[
     'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
-    'home.js', 'index.html', 'iterate.css', 'iterate.js', 'iterate.mjs', 'knobs.mjs', 'mock.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
+    'home.js', 'index.html', 'iterate.css', 'iterate.js', 'iterate.mjs', 'knobs.mjs', 'mock.mjs', 'parts.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
     'shape.mjs', 'store.mjs', 'audit.mjs', 'system.html', 'tune.css', 'tune.js',
   ].map((file) => `board/${file}`),
 ];
