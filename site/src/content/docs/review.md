@@ -4,13 +4,16 @@ description: Find where a design makes a task harder and check whether a revisio
 order: 5
 ---
 
-## Critique a round
-
-`/mach review` reads the saved design, brief, and relevant feedback. It follows the person’s task and identifies where they could hesitate, miss a result, or struggle to recover. Findings name the round, the affected step, the evidence, and the smallest useful change.
+## Run a full review
 
 > /mach review 02/3 on mobile. Can someone find the start time and tell whether they can still get a seat?
 
-An ordinary critique uses the available evidence in the current chat. State what the source suggests and what would require a visit to confirm.
+1. **Walk through the task.** Fresh neutral agents use the design and show the evidence behind their answers. For a reported fix, they identify the exact item under review and say what would prove it was fixed.
+2. **Measure the layout.** Check alignment, spacing, clipping and movement across the tested states and screen sizes.
+3. **Build a competing design.** Try a different layout or interaction with the same task and sample data. The alternative lives in a temporary copy.
+4. **Compare blind.** Fresh reviewers see both designs under neutral labels. They explain where each helps or gets in the way, using the same states and screen sizes.
+
+Ask for a focused critique to assess the brief and available evidence in the current chat.
 
 ## Use customer feedback
 
@@ -22,7 +25,7 @@ Vary the task, starting point, or constraint to test a different decision. Give 
 
 ## Browser walkthrough
 
-Explicitly ask for a walkthrough when you want fresh agents to try the design in a browser.
+Use `/mach review walkthrough` for the browser task on its own.
 
 > /mach review walkthrough 01/1 and 02/1 on a phone. Find what it costs to cancel tomorrow's appointment. Stop before canceling.
 
@@ -33,6 +36,6 @@ Explicitly ask for a walkthrough when you want fresh agents to try the design in
 
 ## Read the results
 
-Compare the first point where the visits differed. Check the answer against visible evidence and distinguish a misleading interaction from a missing one. Ask whether the revision changes the same step when you repeat the task.
+Findings name the round, state, screen size and evidence. The report explains which passes ran, where they disagreed and what remains unverified. A status change can show that someone checked off a fix. Confirming the fix itself takes evidence of the changed behavior or screen.
 
 Give the most weight to what customers reported or did. Agent visits can uncover friction worth checking with people. Simulated preference votes carry no weight in the recommendation.

@@ -27,7 +27,7 @@ Use a direction on a saved round or combine directions in one request.
 ## Compare and review
 
 - **`/mach compare`** shows saved rounds side by side.
-- **`/mach review`** critiques the design against your task and brief. Ask for `/mach review walkthrough` to run a [browser task test](/docs/review/#browser-walkthrough).
+- **`/mach review`** [walks through a task, measures its screens and compares a competing design blind](/docs/review/). Use `/mach review walkthrough` for the browser task alone.
 
 > /mach compare 01/2 and 02/1 at phone width.
 

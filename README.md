@@ -69,7 +69,7 @@ Use the command or say it in plain words.
 | `/mach animate` | The same design with different motion. Replay each one. |
 | `/mach iterate` | Keep one, pick a winner or change a round. The original stays. |
 | `/mach compare` | Any rounds you name, next to each other. |
-| `/mach review` | A critique against your brief. Nothing changes. |
+| `/mach review` | A walkthrough, layout measurements and a blind comparison with a competing design. |
 | `/mach draw` | A diagram of how something works. |
 | `/mach system` | A kept round becomes tokens for you to approve. |
 | `/mach build` | A kept round gets a handoff file, then goes into your project. |
@@ -88,13 +88,13 @@ Use a direction on its own, like `/mach fun 02`, or ask for alternatives with `/
 | `/mach fun` | Add a playful touch to the words, artwork or interaction. |
 | `/mach wildcard` | Try an unexpected layout or interaction for the same task. |
 
-### Review a task in the browser
+### Review a design
 
-Ask for a [walkthrough](skills/mach/reference/walkthrough.md) when you want to see what an agent can figure out from the design.
+> /mach review 02/3 on a phone. Can someone find the cancellation fee for tomorrow’s appointment and show what proves the amount?
 
-> /mach review walkthrough 01/1 and 02/1 on a phone. Find the cancellation fee for tomorrow's appointment. Stop before canceling.
+[Full review](skills/mach/reference/review.md#full-review) uses fresh neutral agents by default. It checks what the interface can prove, measures the layout across states and compares a working alternative blind. Mach builds the alternative in a temporary copy.
 
-On hosts that support independent agents and isolated browser sessions, Mach uses two neutral agents per task and design by default. They record what they expect before each action and what happens next. The comparison separates mistakes, missing interactions and incomplete visits. These are simulations. An ordinary `/mach review` uses the saved evidence without launching a browser.
+Ask for [`/mach review walkthrough`](skills/mach/reference/walkthrough.md) to run the browser task alone, or for a focused critique to use the available design evidence.
 
 ## What Mach is for
 
