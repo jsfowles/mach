@@ -823,7 +823,7 @@ svg {
   color: var(--muted);
 }
 
-.opt .more {
+.row .more {
   align-self: center;
   height: 1.9em;
   padding: 0 0.7em;
@@ -834,8 +834,8 @@ svg {
   cursor: pointer;
 }
 
-.opt .more:hover,
-.opt .more[aria-expanded="true"] {
+.row .more:hover,
+.row .more[aria-expanded="true"] {
   color: var(--ink);
   background: color-mix(in oklch, var(--ink) 7%, var(--surface));
 }
@@ -1605,6 +1605,84 @@ svg {
   }
 }
 
+.row[data-preview-first] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto;
+}
+
+[data-preview-first] .opt {
+  grid-area: 1 / 1 / 2 / -1;
+}
+
+[data-preview-first][data-matrix-cell] .opt {
+  margin-bottom: 0;
+}
+
+.world [data-preview-first] .opt h2 {
+  margin-right: 0;
+}
+
+[data-preview-first] :is(.axis, .holds, .why) {
+  display: none;
+}
+
+[data-preview-first] :is(.rounds, .round) {
+  display: grid;
+  grid-template: subgrid / subgrid;
+}
+
+[data-preview-first] .rounds {
+  grid-area: 2 / 1 / -1 / -1;
+  gap: 0;
+}
+
+[data-preview-first] .round {
+  grid-area: 1 / 1 / -1 / -1;
+}
+
+[data-preview-first] .frames {
+  grid-area: 1 / 1 / 2 / -1;
+  justify-self: start;
+}
+
+[data-preview-first]:not([data-walkthrough-step]) .frame:only-child figcaption {
+  position: static;
+  margin-bottom: 0.35em;
+}
+
+.world .row[data-preview-first] .head {
+  grid-area: 2 / 1;
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.4em;
+  min-height: 2em;
+  margin: 0.3em 0 0;
+}
+
+.world:not([data-shared]) .row[data-preview-first] .head .talk {
+  display: block;
+  margin: 0;
+  padding-inline-start: 0;
+}
+
+[data-preview-first] > .more {
+  grid-area: 3 / 2;
+  margin-top: 0.3em;
+  border: 0;
+  background: none;
+}
+
+[data-preview-first] .round .live {
+  grid-area: 3 / 1 / 4 / -1;
+  position: static;
+  height: auto;
+  margin: 0.25em 0 0;
+  padding: 0;
+}
+
 /* Shown until the agent finishes the batch. */
 .early {
   font-weight: 600;
@@ -1732,6 +1810,11 @@ svg {
 .side .none {
   margin: 0;
   color: var(--muted);
+}
+
+#comments .round-detail {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 #behind {

@@ -2,8 +2,8 @@ import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } f
 import { createCamera } from './camera.js';
 import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, whereIs } from './rows.js';
-import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault, walkthroughsOf } from './shape.mjs';
+import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, stateOf, whereIs } from './rows.js';
+import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault, timeSpent, walkthroughsOf } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
@@ -866,8 +866,17 @@ const drawSide = () => {
   }
   const last = o.rounds.length;
   const round = target >= 1 && target <= last ? target : last;
-  const quotes = o.rounds[round - 1].said ?? [];
-  const sig = JSON.stringify([o.id, round, last, quotes]);
+  const current = o.rounds[round - 1];
+  const quotes = current.said ?? [];
+  const previewFirst = rowOf(world, o.id)?.hasAttribute('data-preview-first');
+  const details = previewFirst ? [
+    o.axis,
+    o.note,
+    current.note && `Changed in round ${round}: ${current.note}`,
+    o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '',
+  ].filter(Boolean) : [];
+  const timing = previewFirst ? stateOf(o, timeSpent(board, o)) : null;
+  const sig = JSON.stringify([o.id, round, last, quotes, previewFirst, details, timing?.textContent]);
   if (notes.dataset.sig === sig) return;
   notes.dataset.sig = sig;
 
@@ -925,6 +934,8 @@ const drawSide = () => {
   const typing = old !== null && document.activeElement === old && old.value === field.value;
   notes.replaceChildren(
     el('header', {}, [el('h2', { text: `${o.id} ${o.name}` }), closer(closeSide)]),
+    ...(previewFirst ? [el('p', { class: 'none' }, [timing ?? `${last} ${last === 1 ? 'round' : 'rounds'}`])] : []),
+    ...details.map((text) => el('p', { class: 'round-detail', text })),
     form,
     quotes.length
       ? el('ol', { class: 'quotes' }, quotes.map((words) => el('li', { text: words })))

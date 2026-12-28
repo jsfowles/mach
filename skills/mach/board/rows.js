@@ -122,7 +122,7 @@ const elapsed = (ms) => {
 };
 
 // Where an option stands: a first pass, or done and how long it took in all.
-const stateOf = (o, spent) => {
+export const stateOf = (o, spent) => {
   if (o.rounds.at(-1).draft) return el('b', { class: 'early', text: 'First pass, not finished yet' });
   if (spent < 1000) return null;
   const count = o.rounds.length;
@@ -372,6 +372,25 @@ export const pinHeadings = (world, { k, x, y }) => {
   active.style.translate = shift ? `0 ${shift}px` : '';
 };
 
+const placeTileControls = (row, previewFirst) => {
+  if (!previewFirst && !row.hasAttribute('data-preview-first')) return;
+  const more = row.querySelector('.more');
+  if (!more) return;
+  row.toggleAttribute('data-preview-first', previewFirst);
+  const header = row.querySelector('.opt');
+  if (more.parentElement !== (previewFirst ? row : header)) {
+    const focused = document.activeElement === more;
+    if (previewFirst) row.append(more);
+    else header.querySelector('h2').after(more);
+    if (focused) more.focus({ preventScroll: true });
+  }
+  for (const round of row.querySelectorAll('.rounds > .round')) {
+    const controls = round.querySelector('.head');
+    if (previewFirst && controls !== round.lastElementChild) round.append(controls);
+    if (!previewFirst && controls !== round.firstElementChild) round.prepend(controls);
+  }
+};
+
 // Keep keyboard order in sync with the visible grid. New arrivals move into their
 // own slots instead of remounting all the pages that came before them.
 export const placeRows = (world, board, coming, projection, walkthroughs, showCut) => {
@@ -420,6 +439,9 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
     const col = compare && cell ? lanes.indexOf(cell.direction) + 1 : cell?.col;
     const slot = matrix?.slots.get(id);
     node.toggleAttribute('data-matrix-cell', Boolean(slot));
+    const previewFirst = mixed && !world.hasAttribute('data-shared') && node.classList.contains('solo') &&
+      (walkthroughs.has(cell?.direction) || concepts.has(id)) && !node.querySelector('.early');
+    placeTileControls(node, previewFirst);
     node.style.gridColumn = slot ? String(slot.col) : col ? String(narrow ? 1 : col) : matrix ? '1 / -1' : '';
     let row = '';
     if (cols && !node.hidden) {
