@@ -1386,6 +1386,17 @@ svg {
   margin: 0 0 0.45em;
 }
 
+.world:is([data-flow], [data-comparison]) :is(.opt .axis, .why, .holds) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.world:is([data-flow], [data-comparison]) .solo .why {
+  height: auto;
+  margin: 0 0 0.45em;
+  padding-right: 0;
+}
+
 @container (width < 30em) {
   .world[data-flow] .solo .opt h2 {
     margin-right: 0;
