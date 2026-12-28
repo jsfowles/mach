@@ -84,4 +84,4 @@ Append `--data` with any other skills actually applied, tools used and measured 
 
 Then leave the board waiting for its **Iterate** button. See [Iterate from the board](reference/iterate.md#iterate-from-the-board).
 
-Give the link, folder, options and known gaps. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.
+Give the link, folder, options and known gaps. Refer to each option by its frame ID and visible name, such as **35 · At the pin**. Preserve leading zeros. Mach adds the ID on the canvas, so keep it out of saved names. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.

@@ -226,7 +226,8 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
       : settleIn(best.cols);
     if (!at) return;
     const height = at.h * at.k;
-    let top = down ? 28 : 48 + Math.max(0, (space.h - height) / 2);
+    const topAligned = down || world.hasAttribute('data-layout-overview');
+    let top = topAligned ? 28 : 48 + Math.max(0, (space.h - height) / 2);
     if (trimGutter) top = Math.min(top, Math.max(0, pane.clientHeight - height));
     cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: top };
     // A step link measures its destination immediately after fitting.

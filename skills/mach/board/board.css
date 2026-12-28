@@ -1340,7 +1340,7 @@ svg {
   }
 }
 
-/* Leave room for Keep and Cut even when the screen number is empty. */
+/* Reserve room for the tile header. */
 .world[data-flow] .solo:not([data-matrix-cell]) .opt {
   grid-template-rows: minmax(2.4em, auto);
 }
@@ -1364,16 +1364,12 @@ svg {
   letter-spacing: normal;
 }
 
-.world[data-comparison] .opt .id {
-  display: none;
-}
-
 .world[data-flow] .solo .opt h2:has(.step-title) {
+  align-self: baseline;
   height: auto;
 }
 
 .world[data-comparison] .solo .opt h2 {
-  grid-column: 1 / 3;
   margin-right: 0;
 }
 
@@ -1461,6 +1457,25 @@ svg {
   margin-top: 0;
 }
 
+[data-flow-heading="bounds"] {
+  position: absolute;
+  inset: 0 calc(-12 * var(--u, 1px)) calc(8 * var(--u, 1px));
+  z-index: -1;
+  border: var(--u, 1px) solid var(--line);
+  background: color-mix(in oklch, var(--ink) 3%, var(--canvas));
+  pointer-events: none;
+}
+
+[data-layout-overview] [data-flow-heading="screens"] {
+  align-items: start;
+  margin-top: 0;
+  padding-top: calc(16 * var(--u, 1px));
+}
+
+[data-layout-overview] [data-flow-heading="screens"][data-continuation] {
+  padding-top: calc(8 * var(--u, 1px));
+}
+
 [data-flow-heading][data-pinned] {
   box-shadow: inset 0 calc(-1 * var(--u, 1px)) var(--line);
   background: var(--canvas);
@@ -1512,6 +1527,11 @@ svg {
   border-top: var(--u, 1px) solid var(--line);
 }
 
+[data-layout-overview] [data-flow-heading="concepts"] {
+  border-top: 0;
+  margin-top: 0;
+}
+
 [data-pin-left] [data-flow-heading="direction"],
 [data-pin-left] [data-flow-heading="screens"]::after {
   align-self: stretch;
@@ -1545,10 +1565,10 @@ svg {
   letter-spacing: -0.015em;
 }
 
-.flow-screen > [aria-hidden] {
+.flow-screen > .id {
   flex: none;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--accent);
   font: calc(11 * var(--u, 1px)) var(--mono);
 }
 
@@ -1559,7 +1579,7 @@ svg {
   border-top: 0;
 }
 
-[data-matrix-cell] .opt .id {
+[data-matrix-cell]:not([data-multi-lane]) .opt .id {
   display: none;
 }
 
@@ -1652,9 +1672,13 @@ svg {
   justify-self: start;
 }
 
-[data-preview-first]:not([data-walkthrough-step]) .frame:only-child figcaption {
+[data-preview-first] .frame:only-child figcaption {
   position: static;
   margin-bottom: 0.35em;
+}
+
+[data-preview-first] .frame:only-child figcaption b {
+  display: inline;
 }
 
 .world .row[data-preview-first] .head {
@@ -1668,10 +1692,25 @@ svg {
   margin: 0.3em 0 0;
 }
 
+.world .row[data-preview-first]:not(:has(> .more:not([hidden]))) .head {
+  grid-column: 1 / -1;
+}
+
 .world:not([data-shared]) .row[data-preview-first] .head .talk {
   display: block;
   margin: 0;
   padding-inline-start: 0;
+}
+
+[data-preview-first] .head .seg button {
+  padding-inline: 0.45em;
+}
+
+@container (width < 12em) {
+  [data-preview-first]:not([data-walkthrough-step]) .head .talk {
+    flex-basis: 100%;
+    text-align: start;
+  }
 }
 
 [data-preview-first] > .more {

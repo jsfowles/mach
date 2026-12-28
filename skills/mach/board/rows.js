@@ -65,8 +65,11 @@ const buildRound = (o, round, i) => {
   ]);
 };
 
+// Some boards include the frame number in the saved name.
+const frameLabel = (id, name) => name.startsWith(`${id} · `) ? name.slice(id.length + 3) : name;
+
 const buildRow = (o) =>
-  el('section', { class: 'row', 'data-id': o.id, 'data-name': o.name, 'aria-label': `${o.id} ${o.name}` }, [
+  el('section', { class: 'row', 'data-id': o.id, 'data-name': o.name, 'aria-label': `${o.id} ${frameLabel(o.id, o.name)}` }, [
     el('header', { class: 'opt' }, [
       el('span', { class: 'id' }),
       el('h2'),
@@ -147,8 +150,8 @@ const fill = (row, item, reviewOrigin) => {
   row.toggleAttribute('data-walkthrough-step', Boolean(item.walkthrough));
   row.classList.toggle('solo', Boolean(tileOf(item)));
   row.dataset.kind = o.kind ?? '';
-  row.querySelector('.opt .id').textContent = item.cell?.row ?? o.id;
-  row.querySelector('.opt h2').textContent = item.cell?.name ?? o.name;
+  row.querySelector('.opt .id').textContent = o.id;
+  row.querySelector('.opt h2').textContent = item.cell?.name ?? frameLabel(o.id, o.name);
   const axis = o.axis === item.cell?.label ? '' : o.axis;
   put(row.querySelector('.opt .axis'), [axis, o.note].filter(Boolean).join(' '));
   put(row.querySelector('.holds'), o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '');
@@ -215,7 +218,7 @@ const buildComing = ({ id, name, axis }, sizes) =>
   el('section', { class: 'row solo', 'data-id': id, 'data-coming': '' }, [
     el('header', { class: 'opt' }, [
       el('span', { class: 'id', text: id }),
-      el('h2', { text: name }),
+      el('h2', { text: frameLabel(id, name) }),
       el('p', { class: 'axis', text: axis, title: axis }),
     ]),
     el('p', { class: 'doing' }),
@@ -287,15 +290,37 @@ export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes
   return measure(world, view, coming, sizes);
 };
 
-// Read across a design, then down to its alternatives. Keep missing variants
-// empty so the same step lines up in every design.
-export const flowGrid = (flow, visible, leading = 0, walkthroughs = new Map()) => {
+// Count declared screens so filtering doesn't turn a walkthrough lane into a
+// single-step alternative.
+const stepAlternatives = (flow, visible) => {
+  const counts = new Map();
+  for (const step of flow.steps) {
+    for (const direction of Object.keys(step.frames)) counts.set(direction, (counts.get(direction) ?? 0) + 1);
+  }
+  const steps = new Set(visible.filter((cell) => counts.get(cell.direction) > 1).map((cell) => cell.step));
+  const alternatives = new Map();
+  for (const cell of visible) {
+    if (!steps.has(cell.step) || counts.get(cell.direction) !== 1) continue;
+    if (!alternatives.has(cell.step)) alternatives.set(cell.step, []);
+    alternatives.get(cell.step).push(cell);
+  }
+  return alternatives;
+};
+
+const overviewColumns = 4;
+
+export const flowGrid = (flow, visible, leading = 0, walkthroughs = new Map(), overview = false) => {
+  const alternatives = overview ? stepAlternatives(flow, visible) : new Map();
+  const detached = new Set([...alternatives.values()].flat());
   const groups = [];
   for (const cell of visible) {
+    if (detached.has(cell)) continue;
     const { section } = flow.steps[cell.row - 1];
     let group = groups.at(-1);
-    if (!group || group.section !== section) {
-      group = { section, screens: [], lanes: new Map() };
+    const newSection = !group || group.section !== section;
+    const wraps = overview && !newSection && group.screens.length === overviewColumns && group.screens.at(-1).step !== cell.step;
+    if (newSection || wraps) {
+      group = { section, newSection, screens: [], lanes: new Map() };
       groups.push(group);
     }
     if (group.screens.at(-1)?.step !== cell.step) group.screens.push(cell);
@@ -305,45 +330,77 @@ export const flowGrid = (flow, visible, leading = 0, walkthroughs = new Map()) =
   if (!groups.length || (!walkthroughs.size && groups.length === 1 && groups[0].screens.length === 1)) return null;
   const slots = new Map();
   const headings = [];
+  const sections = [];
   let columns = 0;
   let row = leading;
-  for (const { section, screens, lanes } of groups) {
+  for (const { section, newSection, screens, lanes } of groups) {
     columns = Math.max(columns, screens.length);
-    const header = { section, screens, row: ++row };
+    const multiple = lanes.size > 1;
+    const header = { section: newSection ? section : undefined, screens, multiple, row: ++row, continuation: !newSection, nested: Boolean(section) };
     headings.push(header);
     for (const dir of flow.directions) {
       const lane = lanes.get(dir.id);
       if (!lane) continue;
       header.first ??= lane[0].id;
-      headings.push({ first: lane[0].id, label: dir.name, direction: dir.id, row: ++row });
-      for (const { id, col } of lane) slots.set(id, { col, row });
+      const hideLabel = overview && lanes.size === 1 && (section === dir.name || flow.directions.length === 1);
+      const label = lane.length === 1 ? frameLabel(lane[0].id, dir.name) : dir.name;
+      headings.push({ first: lane[0].id, label, hideLabel, direction: dir.id, row: ++row });
+      for (const { id, col } of lane) slots.set(id, { col, row, multiple });
+    }
+    if (overview && newSection) sections.push({ row: header.row, first: header.first, columns: 0 });
+    if (overview) {
+      const band = sections.at(-1);
+      band.end = row;
+      band.columns = Math.max(band.columns, screens.length);
     }
   }
-  return { slots, headings, columns, last: row };
+  for (const options of alternatives.values()) {
+    const section = `${options[0].stepLabel} alternatives`;
+    const width = Math.min(overviewColumns, options.length);
+    const band = { row: row + 1, first: options[0].id, columns: width };
+    columns = Math.max(columns, width);
+    for (let start = 0; start < options.length; start += overviewColumns) {
+      const screens = options.slice(start, start + overviewColumns);
+      const continuation = start > 0;
+      headings.push({
+        section: continuation ? undefined : section, screens, first: screens[0].id,
+        row: ++row, alternatives: true, continuation, nested: true,
+      });
+      row++;
+      screens.forEach((cell, index) => slots.set(cell.id, { col: index + 2, row }));
+    }
+    sections.push({ ...band, end: row });
+  }
+  return { slots, headings, sections, columns, last: row };
 };
 
-const drawHeading = ({ section, screens, label, row }, walkthrough) => {
+const drawHeading = ({ section, screens, multiple, label, hideLabel, row, alternatives, continuation, nested }, walkthrough) => {
   const style = 'grid-row: ' + row;
   if (!screens) {
-    if (!walkthrough) return el('p', { 'data-flow-heading': 'direction', style, text: label });
+    if (!walkthrough) return hideLabel ? null : el('p', { 'data-flow-heading': 'direction', style, text: label });
     const status = walkthrough.status ?? 'open';
     const button = (act, name, text) => el('button', {
       type: 'button', class: act, 'data-act': name, 'aria-pressed': String(status === name),
       'aria-label': `${text} ${label} walkthrough`, text,
     });
     return el('div', { 'data-flow-heading': 'direction', 'data-walkthrough': walkthrough.id, 'data-status': status, style }, [
-      el('span', { text: label }),
+      ...(hideLabel ? [] : [el('span', { text: label })]),
       el('div', { class: 'seg' }, [button('keep', 'kept', status === 'kept' ? '✓ Kept' : 'Keep'), button('cut', 'cut', 'Cut')]),
     ]);
   }
-  return el('div', { 'data-flow-heading': 'screens', style }, [
+  return el('div', { 'data-flow-heading': 'screens', 'data-continuation': continuation ? '' : null, style }, [
     ...(section ? [el('h2', { class: 'flow-section' }, [el('span', { text: section })])] : []),
-    ...screens.map((cell, i) => el(section ? 'h3' : 'h2', { class: 'flow-screen', style: 'grid-column: ' + (i + 2) }, [
-      el('span', { 'aria-hidden': 'true', text: cell.row }),
-      el('span', { text: cell.stepLabel }),
+    ...screens.map((cell, i) => el(nested ? 'h3' : 'h2', { class: 'flow-screen', style: 'grid-column: ' + (i + 2) }, [
+      ...(multiple ? [] : [el('span', { class: 'id', text: cell.id })]),
+      el('span', { text: alternatives ? frameLabel(cell.id, cell.label) : cell.stepLabel }),
     ])),
   ]);
 };
+
+const drawSectionBounds = ({ row, end, columns }) => el('div', {
+  'data-flow-heading': 'bounds', 'aria-hidden': 'true',
+  style: `grid-area: ${row} / 1 / ${end + 1} / ${columns + 2}`,
+});
 
 export const pinHeadings = (world, { k, x, y }) => {
   if (!world.hasAttribute('data-matrix')) return;
@@ -401,21 +458,23 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
   for (const node of world.querySelectorAll(':scope > [data-flow-heading]')) node.remove();
   const nodes = new Map([...world.children].map((node) => [node.dataset.id, node]));
   const cells = cellsOf(board.flow);
-  const mixed = !mode && walkthroughs.size > 0;
+  const overview = !mode;
+  const mixed = overview && walkthroughs.size > 0;
   const concepts = new Set(mixed ? [...nodes].filter(([id, node]) => !cells.has(id) && node.dataset.kind !== 'system'
     && (isComing(node) || !node.hidden)).map(([id]) => id) : []);
   const comparison = board.flow?.presentation === 'comparison';
   const leading = !mode && board.options.some((o) => o.kind === 'system' && !o.hidden) ? 1 : 0;
   const compare = mode === 'compare';
+  const sideBySide = compare || (overview && (comparison || board.flow?.steps.length === 1));
   const visible = [...cells.values()].filter((cell) => {
     const node = nodes.get(cell.id);
     if (!inView(cell, projection) || !node) return false;
     return isComing(node) ? showCut || walkthroughs.get(cell.direction)?.status !== 'cut' : !node.hidden;
   });
-  const matrix = board.flow && !comparison && !compare && mode !== 'chosen' ? flowGrid(board.flow, visible, leading, walkthroughs) : null;
+  const matrix = board.flow && !comparison && !compare && mode !== 'chosen' ? flowGrid(board.flow, visible, leading, walkthroughs, overview) : null;
   const lanes = compare ? visible.map((cell) => cell.direction) : board.flow?.directions.map((d) => d.id) ?? [];
   const narrow = !matrix && ((mode && !compare) || width < 320 * lanes.length);
-  const cols = matrix?.columns ?? (mixed && !visible.length ? Math.max(1, Math.min(concepts.size, board.flow.steps.length))
+  const cols = matrix?.columns ?? (mixed && !visible.length ? Math.max(1, Math.min(concepts.size, board.flow.steps.length, overviewColumns))
     : board.flow ? (narrow ? 1 : Math.max(1, lanes.length)) : 0);
   let position = leading;
   let extra = matrix?.last ?? leading + (visible.length ? board.flow.steps.length : 0);
@@ -439,8 +498,9 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
     const col = compare && cell ? lanes.indexOf(cell.direction) + 1 : cell?.col;
     const slot = matrix?.slots.get(id);
     node.toggleAttribute('data-matrix-cell', Boolean(slot));
-    const previewFirst = mixed && !world.hasAttribute('data-shared') && node.classList.contains('solo') &&
-      (walkthroughs.has(cell?.direction) || concepts.has(id)) && !node.querySelector('.early');
+    node.toggleAttribute('data-multi-lane', Boolean(slot?.multiple));
+    const tile = (cell && sideBySide) || (overview && (slot || concepts.has(id)));
+    const previewFirst = tile && !world.hasAttribute('data-shared') && node.classList.contains('solo') && !node.querySelector('.early');
     placeTileControls(node, previewFirst);
     node.style.gridColumn = slot ? String(slot.col) : col ? String(narrow ? 1 : col) : matrix ? '1 / -1' : '';
     let row = '';
@@ -467,15 +527,17 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
     node.style.gridRow = row;
     if (cell) {
       node.dataset.step = cell.step;
-      node.querySelector('.opt .id').textContent = !comparison && (narrow || col === 1) ? cell.row : '';
+      const label = frameLabel(id, cell.label);
+      const name = `${id} · ${label} · ${cell.stepLabel}`;
       const heading = node.querySelector('.opt h2');
-      heading.title = cell.name;
-      heading.setAttribute('aria-label', cell.name);
+      heading.title = name;
+      heading.setAttribute('aria-label', name);
       if (comparison || slot || narrow || compare) {
         const detail = comparison ? board.flow.steps[cell.row - 1].state ?? cell.stepLabel : cell.stepLabel;
-        heading.replaceChildren(el('span', { text: cell.label }), el('span', { class: 'step-title', text: detail }));
-      } else heading.textContent = cell.name;
-      node.setAttribute('aria-label', comparison ? cell.name : `${cell.row} ${cell.name}`);
+        const title = slot && !slot.multiple ? `${id} · ${label}` : label;
+        heading.replaceChildren(el('span', { text: title }), el('span', { class: 'step-title', text: detail }));
+      } else heading.textContent = `${cell.stepLabel} · ${label}`;
+      node.setAttribute('aria-label', name);
     }
     if (node !== world.children[i]) {
       if (world.moveBefore) world.moveBefore(node, world.children[i] ?? null);
@@ -487,13 +549,21 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
     const group = walkthroughs.get(heading.direction);
     const controls = group && !labeled.has(group.id) ? group : null;
     if (controls) labeled.add(group.id);
-    world.insertBefore(drawHeading(heading, controls), nodes.get(heading.first));
+    const node = drawHeading(heading, controls);
+    if (node) world.insertBefore(node, nodes.get(heading.first));
   }
-  if (firstConcept) world.insertBefore(el('h2', {
-    class: 'flow-section', 'data-flow-heading': 'concepts', style: 'grid-row: ' + conceptHeader, text: 'Original concepts',
-  }), firstConcept);
+  for (const band of matrix?.sections ?? []) {
+    world.insertBefore(drawSectionBounds(band), nodes.get(band.first));
+  }
+  if (firstConcept) {
+    world.insertBefore(el('h2', {
+      class: 'flow-section', 'data-flow-heading': 'concepts', style: 'grid-row: ' + conceptHeader, text: 'Original concepts',
+    }), firstConcept);
+    if (matrix) world.insertBefore(drawSectionBounds({ row: conceptHeader, end: extra, columns: cols }), firstConcept);
+  }
   if (focusDirection && focusAct) world.querySelector(`[data-walkthrough="${CSS.escape(focusDirection)}"] [data-act="${CSS.escape(focusAct)}"]`)
     ?.focus({ preventScroll: true });
   world.toggleAttribute('data-matrix', Boolean(matrix));
+  world.toggleAttribute('data-layout-overview', Boolean(matrix && overview));
   return cols;
 };
