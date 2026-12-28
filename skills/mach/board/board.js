@@ -700,12 +700,7 @@ const duration = (ms) => {
 
 const pair = (title, value) => el('div', {}, [el('dt', { text: title }), el('dd', { text: value })]);
 const list = (items) => el('ul', { role: 'list' }, items.map((text) => el('li', { text })));
-// Keep the recorded workflow names intact in the manifest.
-const reportText = (text) => text.replace(/\bimpeccable\b/gi, 'Design');
-const nameOf = (item, key) => {
-  const name = item.split(' · ')[0].trim();
-  return key !== 'agents' && /^impeccable\b/i.test(name) ? '' : reportText(name);
-};
+const nameOf = (item) => item.split(' · ')[0].trim();
 const activity = [['Skills invoked', 'skills'], ['Agents', 'agents'], ['Tools run', 'tools']];
 
 // Compare individual workflows across runs, then group them for display.
@@ -753,12 +748,12 @@ const runDetails = (run, index, previews, changes, showIssues) => {
     if (!items?.length) continue;
     parts.push(el('section', {}, [
       el('h3', { text: title }),
-      list(items.map(reportText)),
+      list(items),
     ]));
   }
   const usage = [pair('Main model', run.model ?? 'Unavailable')];
   for (const agent of run.agents ?? []) {
-    const [name, ...details] = reportText(agent).split(' · ');
+    const [name, ...details] = agent.split(' · ');
     if (details.length) usage.push(pair(run.agents.length === 1 ? 'Agent' : name, details.join(' · ')));
   }
   if (input !== undefined) usage.push(cached === undefined ? pair('Input', num(input)) : pair('New input', num(input - cached)));
@@ -786,7 +781,7 @@ const reportContent = (runs, previews) => {
   const rows = [];
   const changes = runs.map(() => []);
   for (const [title, key] of activity) {
-    const names = runs.map((run) => new Set((run[key] ?? []).map((item) => nameOf(item, key)).filter(Boolean)));
+    const names = runs.map((run) => new Set((run[key] ?? []).map(nameOf).filter(Boolean)));
     const all = [...new Set(names.flatMap((set) => [...set]))];
     if (all.length) rows.push(pair(title, activityText(key, all)));
     else if (key === 'agents' && runs.every((run) => run.agents)) rows.push(pair(title, 'None'));
@@ -803,7 +798,7 @@ const reportContent = (runs, previews) => {
   const issues = [...new Set(runs.flatMap((run) => run.failed ?? []))];
   if (issues.length) parts.push(el('section', {}, [
     el('h3', { text: 'Issues reported' }),
-    el('div', { text: issues.length === 1 ? reportText(issues[0]) : `${issues.length} issues across recorded runs` }),
+    el('div', { text: issues.length === 1 ? issues[0] : `${issues.length} issues across recorded runs` }),
   ]));
   const order = runs.map((_, i) => i).reverse();
   parts.push(el('details', {}, [

@@ -2,6 +2,8 @@
 
 Sketch until a round is kept, then polish the picks. An explicit speed wins.
 
+Use [UX reasoning](ux-reasoning.md) to name the first useful result. Include it, the fixed facts and the open choice in the existing brief. For “onboarding” or “empty state”, start with the relevant [first-use](ux-reasoning.md#onboarding) or [empty-state](ux-reasoning.md#empty-states) decision. For a named [creative direction](DESIGN.md#creative-directions), apply it to the requested area. Keep alternatives independent wherever the question is open.
+
 1. Match the selected brand and supplied references. Check existing project references and the short On disk list first. Reuse approved photos, fonts and artwork by path. Source missing assets once per board in assets/. Refresh only changed sources. Only create a shared token file if several previews need it. Record it with `node "$M" system "$D" system/tokens.css` if used. Flag stand-ins.
 2. Make one option for a fixed direction. For open work honor the requested count or try two to four. Lead with the strongest fit. Hold facts, defaults and approved details constant.
 3. Give each option a distinct choice in `--axis`. Could a visitor tell the difference with colors and labels removed? Vary the layout, main interaction or information order. For a focused study such as palette or lettering, vary only that detail. For an existing design, preserve the original ID and source in round 1 and attribute each comment with `quote`.

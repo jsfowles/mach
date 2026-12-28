@@ -1,4 +1,8 @@
 {
   "version": 3,
-  "routes": [{ "src": "^/b/(.*)$", "dest": "/board?path=$1" }]
+  "routes": [
+    { "src": "^/b/(.*)$", "dest": "/board?path=$1" },
+    { "src": "^/docs/?$", "dest": "/docs/index.html" },
+    { "src": "^/docs/([a-z-]+)/?$", "dest": "/docs/$1/index.html" }
+  ]
 }

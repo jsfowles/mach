@@ -518,6 +518,13 @@ footer img {
   padding: clamp(48px, 5vw, 108px) var(--pad);
   border-top: 1px solid var(--seam);
 }
+.command-reference {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 16px;
+  color: var(--cyan);
+}
 .groups {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

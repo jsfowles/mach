@@ -418,7 +418,7 @@ test('a run times exactly the named rounds and keeps one record even across opti
   const start = Date.now() - 4000;
   b.options[0].rounds[0].addedAt = start + 2000;
   b.options[1].rounds[0].addedAt = start + 1000;
-  const input = { refs: ['01/1', '02/1'], start, data: { skills: ['Mock'], agents: ['Design reviewer'], tools: ['Browser'], guides: ['Impeccable · onboard'], passed: ['Phone'], input: 20, cached: 18, output: 2 } };
+  const input = { refs: ['01/1', '02/1'], start, data: { skills: ['Mock'], agents: ['Design reviewer'], tools: ['Browser'], guides: ['Mach · UX reasoning'], passed: ['Phone'], input: 20, cached: 18, output: 2 } };
   const before = structuredClone(b);
   for (const bad of [{ refs: ['01/1', '02/2'] }, { refs: ['01/1', '01/1'] }, { start: start + 1800 },
     { data: { tools: ['Mock'], cached: 2, input: 1 } }, { data: { tools: ['Mock'], costUsd: -1 } },

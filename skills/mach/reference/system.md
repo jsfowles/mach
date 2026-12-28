@@ -8,7 +8,7 @@ Start only on a request such as `$mach system`, "create design system" or "make 
 
 1. **Pick the source.** Use the round the reviewer names. Otherwise use the one kept round. With several kept rounds and no name, ask which one.
 2. **Audit.** `node "$M" audit "$D" 01/2`. It writes `system/audit.md`: every colour, font, size, gap, radius, shadow, duration, easing and breakpoint the round uses, with counts and near duplicates. Read that file, not the round's whole source.
-3. **Critique.** From the audit, decide what holds together. Check colour contrast, near-duplicate sizes and colours, whether sizes follow a scale, and whether timings repeat. Follow the selected brand. Use Impeccable's typeset, layout and colorize questions where the brand is silent.
+3. **Critique.** Follow the selected brand. Compare the audit with [typography](typography.md), [layout](layout.md), [color](color.md) and [motion](motion.md) where decisions remain open. Trace each proposed role to its actual use. Check contrast on real surfaces. Similar values can serve different purposes. Leave unsupported roles open.
 4. **Propose.** Write the tightened system to a new file, `system/tokens-r1.css`. Give every proposal round its own file, so earlier rounds keep showing what they proposed.
    - Put the tokens in `:root`. A file header comment outside the block becomes the page's intro.
    - Start each section with a comment after a blank line, such as `/* Colour. Two neutrals and one accent. */`. The first sentence is the section title, the rest its note.
@@ -36,7 +36,11 @@ Keep on a System round approves those tokens. Then, and only then:
 1. Copy the kept round's tokens file to `system/tokens.css` and record it with `node "$M" system "$D" system/tokens.css`. Later mocks on this board use it.
 2. Report that the system is approved. Moving it into the project (tokens file, `DESIGN.md`, a `/system` route and a check) is a separate build. Do it only when asked, with the project's own workflow.
 
-## Not doing
+## Reusable patterns
+
+For requested component extraction, identify repeated purpose and behavior, the closest existing component and its specific gap. Show a representative use, relevant states and accessible defaults. Propose the smallest useful change in the existing catalog. Migrate only approved uses during a build.
+
+## Scope
 
 - No automatic rewrite of the mock rounds onto the new tokens.
 - No second System row. One board has one.

@@ -17,6 +17,8 @@ export const files = [
   'SKILL.md', 'manifest.mjs', 'agents/openai.yaml', 'brand.mjs', 'brand-template.md',
   ...['BOARD', 'DESIGN', 'INLINE', 'open', 'explore', 'flow', 'animate', 'iterate', 'compare', 'review', 'share', 'status', 'brands', 'system', 'draw']
     .map((file) => `reference/${file}.md`),
+  ...['ux-reasoning', 'interaction', 'layout', 'typography', 'color', 'copy', 'motion', 'accessibility', 'technical', 'performance', 'native', 'walkthrough']
+    .map((file) => `reference/${file}.md`),
   'sketch/kit.js',
   ...sample.map((file) => `example/${file}`),
   ...[
