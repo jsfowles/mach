@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { files, source, version } from '../skills/mach/manifest.mjs';
-import { boardState, canvasView, comingOptions, edits, flaw, leadRound, optionStatus, preview, problems, quietMax, roundStatus, sinceKeep, timeSpent } from '../skills/mach/board/shape.mjs';
+import { boardState, canvasView, cellsOf, comingOptions, edits, flaw, leadRound, optionStatus, preview, problems, quietMax, roundStatus, sinceKeep, timeSpent } from '../skills/mach/board/shape.mjs';
 import { changeBoard, readBoard, writeBoard } from '../skills/mach/board/store.mjs';
 
 const option = (id, rounds, more = {}) => ({ id, name: `Option ${id}`, axis: 'x', note: '', rounds: Array.from({ length: rounds }, (_, i) => ({ src: `${id}-${i + 1}.html` })), ...more });
@@ -155,6 +155,29 @@ globalThis.location ??= new URL('http://127.0.0.1/b/test/');
 globalThis.document = { baseURI: location.href };
 const { plan } = await import('../skills/mach/board/frames.js');
 delete globalThis.document;
+
+test('a flow reads across designs in separate rows and restarts at each section', async () => {
+  const { flowGrid } = await import('../skills/mach/board/rows.js');
+  const flow = {
+    directions: [{ id: 'a', name: 'List' }, { id: 'b', name: 'Grid' }],
+    steps: [
+      { id: 'enter', name: 'Sign in', section: 'Find', frames: { b: 'b1' } },
+      { id: 'home', name: 'Home', section: 'Find', frames: { a: 'a2', b: 'b2' } },
+      { id: 'search', name: 'Search', section: 'Find', frames: { a: 'a3', b: 'b3' } },
+      { id: 'reply', name: 'Reply', section: 'Feedback', frames: { a: 'a4' } },
+    ],
+  };
+  const cells = [...cellsOf(flow).values()];
+  const grid = flowGrid(flow, cells, 1);
+  assert.equal(grid.columns, 3);
+  assert.deepEqual([...grid.slots].map(([id, { row, col }]) => [id, row, col]), [
+    ['a2', 3, 3], ['a3', 3, 4],
+    ['b1', 4, 2], ['b2', 4, 3], ['b3', 4, 4],
+    ['a4', 6, 2],
+  ]);
+  assert.deepEqual(grid.headings.map((h) => h.section ?? h.label), ['Find', 'List', 'Grid', 'Feedback', 'List']);
+  assert.equal(flowGrid(flow, cells.slice(1, 3)), null);
+});
 
 test('drawing skips hidden history, opens a single link and leaves unchanged frames mounted', async (t) => {
   const { drawRows } = await import('../skills/mach/board/rows.js');
@@ -553,7 +576,7 @@ test('wheel zoom eases at the pointer, reverses immediately and leaves plain scr
   });
   const stage = { addEventListener: (key, fn) => { events[key] = fn; }, classList: { add() {}, remove() {} } };
   const pane = { style: {}, getBoundingClientRect: () => ({ left: 10, top: 20, height: 600 }) };
-  const world = { style: { getPropertyValue() {}, setProperty() {} }, querySelectorAll: () => [] };
+  const world = { style: { getPropertyValue() {}, setProperty() {} }, hasAttribute: () => false, querySelectorAll: () => [] };
   const cam = createCamera({ stage, pane, world, placed() {} });
   const scroll = (deltaY, ctrlKey = true) => events.wheel({
     preventDefault() {}, ctrlKey, deltaMode: 0, deltaX: 0, deltaY, clientX: 210, clientY: 120,

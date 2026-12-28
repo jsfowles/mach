@@ -8,9 +8,9 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardBuild, shellFiles } from '../manifest.mjs';
-import { act, hold, readRun } from './iterate.mjs';
+import { act, hold, iterationEdit, readRun } from './iterate.mjs';
 import { tuned } from './knobs.mjs';
-import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, workspaceOf, workspacePort } from './registry.mjs';
+import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, withLock, workspaceOf, workspacePort } from './registry.mjs';
 import { boardState, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
@@ -89,8 +89,10 @@ const body = (req) =>
 
 // mock.mjs sends these through the hub while it runs, so its writes queue
 // behind the reviewer's picks and comments instead of racing them.
-const agentEdits = ['status', 'plan', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
-const edit = (board, { op, ...input }, exists) => (agentEdits.includes(op) ? edits[op](board, input, exists) : `Unknown edit ${op}`);
+const agentEdits = ['status', 'plan', 'flow', 'route', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
+const edit = (dir) => (board, { op, ...input }, exists) => (agentEdits.includes(op)
+  ? iterationEdit(dir, op, input) ?? edits[op](board, input, exists)
+  : `Unknown edit ${op}`);
 
 
 // Each board on the list gets a file watcher and its own set of open pages.
@@ -326,7 +328,10 @@ const publishBoard = async (req, res, dir) => {
 // Iterate stays on this machine. Anyone else with a link can only leave feedback.
 // Waiting is a POST too, so another site cannot open a line and take a request.
 const iterateRoute = async (req, res, { id, dir }, path) => {
-  if (path === '/api/iterate' && req.method === 'GET') return sendJson(res, 200, readRun(dir));
+  if (path === '/api/iterate' && req.method === 'GET') {
+    res.setHeader('X-Mach-Selection', '1');
+    return sendJson(res, 200, readRun(dir));
+  }
   if (req.method !== 'POST') return send(res, 405, 'Method not allowed');
   if (!fromHere(req) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
   let input;
@@ -336,9 +341,10 @@ const iterateRoute = async (req, res, { id, dir }, path) => {
     return send(res, 400, 'The request did not parse');
   }
   const changed = () => tell(id, { type: 'iterate' });
-  if (path === '/api/iterate/wait') return hold(dir, res, changed);
+  const file = join(dir, 'board.json');
+  if (path === '/api/iterate/wait') return withLock(file, () => hold(dir, res, changed));
   if (path !== '/api/iterate') return send(res, 404, 'Not found');
-  const run = act(dir, input ?? {}, await readBoard(dir));
+  const run = await withLock(file, async () => act(dir, input ?? {}, await readBoard(dir)));
   if (typeof run === 'string') return send(res, 409, run);
   changed();
   sendJson(res, 200, run);
@@ -351,7 +357,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
     if (path === '/api/pick') return change(req, res, dir, edits.pick, shared);
     if (path === '/api/comment') return change(req, res, dir, edits.comment, shared);
     if (shared) return send(res, 403, 'Forbidden');
-    if (path === '/api/edit') return change(req, res, dir, edit);
+    if (path === '/api/edit') return change(req, res, dir, edit(dir));
     if (path === '/api/tune') return change(req, res, dir, tuneRound(dir));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');

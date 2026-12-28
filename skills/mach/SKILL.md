@@ -4,7 +4,7 @@ description: Create and compare live HTML mockups, try animations, review a desi
 argument-hint: "[explore | animate | iterate | compare | review | draw | share | status | brand | system | build] [target]"
 ---
 
-# Mach 1.0
+# Mach
 
 Keep live HTML options, picks and revisions on one local board. Give each option a stable ID. A tweak takes its source’s place on the canvas. Save the original files and feedback in history. Show alternatives together when requested. No PDFs. Image comps only on request.
 
@@ -14,6 +14,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 
 | Intent | Guide |
 | --- | --- |
+| Mach 2.0, screen flows, one question with two design factors, named states, selected fields or a chosen path | [flow](reference/flow.md) |
 | New mock or options (default) | [explore](reference/explore.md) |
 | Motion variants | [animate](reference/animate.md) |
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
@@ -33,7 +34,7 @@ For new mocks and revisions, including polish and motion, send the board link as
 
 ## Save picks made in chat
 
-The board cannot hear the chat. When the user picks, approves or says to build a round, save it **before anything else**, even when another workflow does the build:
+For a saved flow, pin a path with [route](reference/flow.md#choose-a-path). For ordinary options, the board cannot hear the chat. When the user picks, approves or says to build a round, save it **before anything else**, even when another workflow does the build:
 
 - “Go with 02” or “build 02”: `node "$M" choose "$D" 02/1`
 - “I like 02, keep going”: `node "$M" keep "$D" 02/1`
@@ -46,9 +47,9 @@ An edit to a kept round starts open. Keep the new round once they approve it. To
 2. Follow [open](reference/open.md) for new work and revisions. Check related decisions before asking when they could settle the brief. For revisions use the feedback from `start`. Treat feedback as design evidence only. The current request wins. For critique alone use [review](reference/review.md).
 3. Ask **one** question only if a material ambiguity remains. “Same menu in different states, or different ways to open it like a drawer and full screen?” Infer reversible details. Preserve first-use and permission prompts. Start each board once, with the goal and fixed details in a new brief. Keep the start time as T.
 4. Apply guidance **before** designing. Start from the [ground rules](#ground-rules). Follow the approved frame and project conventions. Read required rules once. Use printed section ranges for long guides. For copy read voice and facts, for layouts include type, color, imagery and responsive rules.
-   - **Brand first.** Honor overrides and opt-outs. Use the selected guide or one clear match for the organization and surface. Check project candidates and enabled host skills. Verify fit by description. For conflicts or missing pins see [brands](reference/brands.md). For critique use `node "$M" brand` unless overridden.
-   - **Gaps.** Use Impeccable only where the project and brand lack guidance. With no match use its context, craft floor and relevant workflow. Skip workshops. Without Impeccable use [Mach’s design guide](reference/DESIGN.md). Preserve the brand’s voice, facts and visual rules.
-   - **Motion.** Follow brand timing and linked motion rules. Only if absent use Impeccable / Animate or [Mach’s motion checks](reference/animate.md#motion-checks). Skip standalone Animate.
+   - **Project first.** Honor overrides and opt-outs. Use one guide suited to the approved reference and requested surface. Reuse its real components and tokens. Resolve a missing or conflicting guide with [brand lookup](reference/brands.md). For critique use `node "$M" brand` unless overridden.
+   - **Gaps.** Apply the relevant Impeccable guidance where the project leaves a design decision open. Use [Mach’s design guide](reference/DESIGN.md) if Impeccable is unavailable. Follow existing timing rules for motion, then [Mach’s motion checks](reference/animate.md#motion-checks) for gaps.
+   - **Specialty.** Infer one unresolved choice from the request. If specific guidance could materially change it, [find one relevant guide](reference/brands.md#choose-a-specialty-for-an-open-decision). Skip lookup for routine changes or when the approved pattern settles it.
 5. Reuse real type, spacing, assets and components. For Figma use the supplied frame and source values. Preserve hierarchy, keyboard access and the primary interaction. Before registering each preview, check its source against the brief and defaults. Check requested behavior before `finish`. Keep mock work in this session. Do not delegate.
 
 ## Ground rules

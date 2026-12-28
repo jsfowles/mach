@@ -6,7 +6,7 @@ Every project keeps its own boards in `.mocks/<task>/` at the project root. Work
 
 Before a new board, run `node "$M" list .` for this project’s boards. If one already covers the task, resume it and add to it. Start another only for a separate task. Plain `list` finds older boards saved elsewhere.
 
-Put a new board in the project the work is for, even when the chat runs in another folder. Never use Documents, the home folder or a folder shared between projects. `start` refuses them. If no project fits, ask which folder to use. `start` keeps `.mocks` out of the project’s commits. Keep one task per board. Start another before exceeding eight options.
+Put a new board in the project the work is for, even when the chat runs in another folder. Never use Documents, the home folder or a folder shared between projects. `start` refuses them. If no project fits, ask which folder to use. `start` keeps `.mocks` out of the project’s commits. Keep one task per board. Limit each temporary plan to eight options. Keep a [flow](flow.md) together across batches.
 
 For one lightweight component with the Visualize plugin and inline rendering, follow [INLINE.md](INLINE.md) for rendering, checks and handoff. Keep the manifest. Use the board for pages, photos, Claude or a failed inline render.
 

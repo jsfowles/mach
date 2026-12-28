@@ -2,8 +2,8 @@ import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } f
 import { createCamera } from './camera.js';
 import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawComing, drawRows, panelOf, rowOf, selectPanel, whereIs } from './rows.js';
-import { canvasView, comingOptions, commentMax, flaw, roundStatus, sizesDefault } from './shape.mjs';
+import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, whereIs } from './rows.js';
+import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
@@ -26,11 +26,15 @@ const toast = byId('toast');
 const tally = byId('tally');
 const fullButton = byId('full');
 const empty = byId('empty');
+const journey = byId('journey');
+const mode = byId('mode');
+const step = byId('step');
 const level = byId('zoom-level');
 
 let board = null;
 let sel = null;
 let target = null;
+let field;
 let side = null;
 let showCut = false;
 let linked = null;
@@ -39,6 +43,136 @@ let full = localStorage.getItem('mock-board-full') === 'yes';
 let offline = false;
 let placed = false;
 const drafts = new Map();
+const comparing = () => board?.flow?.presentation === 'comparison';
+
+// Follow the step at the reviewer's zoom, or fit it automatically. A step link is
+// #~home, while #frame/2 still opens that immutable revision on the full board.
+let navKey;
+const drawJourney = () => {
+  journey.hidden = !board.flow || comparing();
+  if (journey.hidden) {
+    navKey = undefined;
+    mode.value = '';
+    return;
+  }
+  const route = routeOf(board);
+  const one = board.flow.steps.length === 1;
+  const first = one ? new Set(Object.values(board.flow.steps[0].frames)) : null;
+  const redundant = one && [...shown(), ...comingOptions(board)].every((o) => first.has(o.id));
+  const key = JSON.stringify([board.flow, route.map((s) => s.ref), mode.value === 'chosen', redundant]);
+  if (key === navKey) return;
+  navKey = key;
+  const previous = [step.value, mode.value];
+  const item = (value, text) => el('option', { value, text });
+  step.parentElement.hidden = one;
+  mode.replaceChildren(item('', 'All frames'), ...(redundant ? [] : [item('compare', 'Compare')]),
+    ...board.flow.directions.map((d) => item('dir:' + d.id, d.name)),
+    ...(route.length ? [item('chosen', 'Chosen path')] : []));
+  mode.value = previous[1];
+  if (mode.selectedIndex < 0) mode.selectedIndex = 0;
+  step.replaceChildren();
+  let group;
+  for (const [i, s] of board.flow.steps.entries()) {
+    if (!s.section) group = null;
+    else if (group?.label !== s.section) {
+      group = el('optgroup', { label: s.section });
+      step.append(group);
+    }
+    const name = [s.name, s.state, mode.value === 'chosen' && !route[i]?.ref ? 'Unresolved' : ''].filter(Boolean).join(' · ');
+    (group ?? step).append(item(s.id, `${i + 1}. ${name}`));
+  }
+  step.value = previous[0];
+  if (step.selectedIndex < 0) step.selectedIndex = 0;
+};
+
+const trackStep = (id) => {
+  if (!board.flow || !id) return;
+  const cell = cellsOf(board.flow).get(id);
+  if (cell) step.value = cell.step;
+};
+const project = () => {
+  const pins = mode.value === 'chosen' ? new Map() : null;
+  if (pins) for (const { ref } of routeOf(board)) {
+    if (!ref) continue;
+    const [id, n] = ref.split('/');
+    pins.set(id, Number(n));
+  }
+  return { pins, mode: mode.value, step: step.value, width: pane.clientWidth };
+};
+
+const stepRows = () => {
+  const frames = new Set(Object.values(board.flow.steps.find((s) => s.id === step.value)?.frames ?? {}));
+  return [...world.children].filter((node) => !node.hidden && frames.has(node.dataset.id));
+};
+
+const trackVisibleStep = () => {
+  const bounds = pane.getBoundingClientRect();
+  const x = (bounds.left + bounds.right) / 2;
+  const y = (bounds.top + bounds.bottom) / 2;
+  let nearest = null;
+  let distance = Infinity;
+  for (const row of world.querySelectorAll(':scope > [data-step]:not([hidden])')) {
+    const rect = row.getBoundingClientRect();
+    if (rect.top >= bounds.bottom || rect.bottom <= bounds.top || rect.left >= bounds.right || rect.right <= bounds.left) continue;
+    const offset = Math.hypot(Math.max(rect.left - x, x - rect.right, 0), Math.max(rect.top - y, y - rect.bottom, 0));
+    if (offset >= distance) continue;
+    nearest = row.dataset.step;
+    distance = offset;
+  }
+  if (!nearest || nearest === step.value) return;
+  step.value = nearest;
+  if (mode.value.startsWith('dir:')) {
+    if (location.hash.startsWith('#~')) writeStepLink();
+    drawSelection();
+  }
+};
+
+const goStep = (initial = false, ref = null) => {
+  frames.leave();
+  field = undefined;
+  const [key, round] = ref?.split('/') ?? [];
+  sel = key ?? null;
+  target = round ? Number(round) : null;
+  linked = ref;
+  side = null;
+  drawJourney();
+  draw();
+  drawSide();
+  if (comparing()) {
+    whole = false;
+    return fit();
+  }
+  const visible = stepRows();
+  if (!visible.length) {
+    if (empty.hidden) tell(mode.value === 'chosen' ? 'No pinned revision for this step.' : 'No frame in this view for this step.');
+    return;
+  }
+  if (initial || cam.auto) {
+    whole = false;
+    fit();
+    if (mode.value) return;
+  }
+  const bounds = visible.map((node) => node.getBoundingClientRect());
+  const first = bounds[0];
+  const height = Math.max(...bounds.map((b) => b.bottom)) - first.top;
+  const paneBox = pane.getBoundingClientRect();
+  const width = Math.max(...bounds.map((b) => b.right)) - Math.min(...bounds.map((b) => b.left));
+  const left = width > paneBox.width ? first.left : Math.min(...bounds.map((b) => b.left));
+  const w = width > paneBox.width ? first.width : width;
+  cam.panBy(paneBox.left + Math.max(32, (paneBox.width - w) / 2) - left,
+    paneBox.top + Math.max(36, (paneBox.height - height) / 2) - first.top, cam.auto);
+};
+const writeStepLink = () => {
+  const suffix = mode.value === 'chosen' ? '/+' : mode.value.startsWith('dir:') ? '/' + mode.value.slice(4) : '';
+  const hash = mode.value ? '#~' + step.value + suffix : '';
+  history.replaceState(null, '', location.pathname + hash);
+};
+const navigate = () => {
+  writeStepLink();
+  goStep();
+};
+mode.addEventListener('change', navigate);
+step.addEventListener('change', navigate);
 
 const viewKey = () => `mock-board-view ${location.pathname} ${board.title}`;
 const shown = () => board.options.filter((o) => !o.hidden);
@@ -55,6 +189,7 @@ const right = () => (side && pane.clientWidth > 600 ? room[side] : 32);
 // Only a local board on a hub that knows Iterate gets the button.
 let iterate = null;
 let tuner = null;
+let wasMoving = false;
 
 const cam = createCamera({
   stage,
@@ -70,14 +205,18 @@ const cam = createCamera({
     select(null);
     goHome();
   },
-  placed: ({ k }) => {
+  placed: (view) => {
+    const { k } = view;
     const zoom = `${Math.round(k * 100)}%`;
     if (level.value !== zoom) level.value = zoom;
     if (!cam.moving && board && shown().length > 0) {
       if (cam.auto) sessionStorage.removeItem(viewKey());
-      else sessionStorage.setItem(viewKey(), JSON.stringify({ ...cam.view, width: innerWidth, height: innerHeight }));
+      else sessionStorage.setItem(viewKey(), JSON.stringify({ ...cam.view, width: innerWidth, height: innerHeight, horizontal: world.hasAttribute('data-matrix') }));
+      if (wasMoving && !cam.auto && world.hasAttribute('data-matrix')) trackVisibleStep();
     }
+    wasMoving = cam.moving;
     frames.placed(cam.moving, cam.auto);
+    pinHeadings(world, view);
   },
 });
 
@@ -87,8 +226,10 @@ const linkTo = (id, round) => `#${encodeURIComponent(id)}/${round}`;
 const focus = (id, round) => {
   const o = option(id);
   if (!o?.rounds[round - 1]) return;
+  trackStep(id);
   frames.leave();
   const expand = linked || !panelOf(world, id, round);
+  field = undefined;
   sel = id;
   target = round;
   if (expand) draw(`${id}/${round}`);
@@ -120,12 +261,14 @@ const focusRow = (id) => {
 const rowBox = (row) => ({
   getBoundingClientRect: () => {
     const rounds = [...row.querySelectorAll('.rounds > .round')].map((r) => r.getBoundingClientRect()).filter((r) => r.width);
-    const head = row.querySelector('.opt').getBoundingClientRect();
+    const label = row.querySelector('.opt').getBoundingClientRect();
+    const head = label.width ? label : row.getBoundingClientRect();
     if (!rounds.length) return head;
+    const top = row.matches('[data-matrix-cell][data-focused-row]') ? Math.min(head.top, row.querySelector('.opt h2').getBoundingClientRect().top) : head.top;
     const left = Math.min(...rounds.map((r) => r.left));
     const right = Math.max(...rounds.map((r) => r.right));
     const bottom = Math.max(...rounds.map((r) => r.bottom));
-    return { left, right, top: head.top, bottom, width: right - left, height: bottom - head.top };
+    return { left, right, top, bottom, width: right - left, height: bottom - top };
   },
 });
 
@@ -135,6 +278,27 @@ const linkSpot = () => location.hash.slice(1) || new URLSearchParams(location.se
 
 const followLink = () => {
   const [id, round, panel] = linkSpot().split('/');
+  if (board?.flow && id.startsWith('~')) {
+    const destination = board.flow.steps.find((s) => s.id === id.slice(1));
+    if (panel !== undefined || round === '' || !destination) return;
+    if (comparing()) {
+      const pin = round === '+' ? routeOf(board).find((s) => s.step === destination.id)?.ref : null;
+      const frame = round && option(destination.frames[round]);
+      const latest = frame ? latestRound(frame) + 1 : 0;
+      goStep(true, pin ?? (latest ? `${frame.id}/${latest}` : null));
+      return true;
+    }
+    const view = !round ? (mode.querySelector('[value="compare"]') ? 'compare' : '') : round === '+' ? 'chosen' : 'dir:' + round;
+    if (![...mode.options].some((o) => o.value === view)) return;
+    step.value = id.slice(1);
+    mode.value = view;
+    goStep(true);
+    return true;
+  }
+  if (board?.flow && mode.value) {
+    mode.value = '';
+    draw();
+  }
   if (location.hash === '#behind' && board?.runs?.length) {
     linked = null;
     sel = target = null;
@@ -172,7 +336,22 @@ let tiles = { count: 0, wide: 0 };
 let whole = false;
 // Whether leaving a close-up goes back to the fitted view it came from.
 let home = false;
-const fit = () => cam.fit(right(), tiles, whole);
+const fit = () => {
+  if (!whole && board?.flow && mode.value && mode.value !== 'compare') {
+    const [frame] = stepRows();
+    if (frame) return cam.focus(frame.hasAttribute('data-matrix-cell') ? rowBox(frame) : frame, right(), true);
+  }
+  const comparison = comparing();
+  const grid = comparison && tiles.columns > 1 && pane.clientHeight >= 600;
+  cam.fit(right(), { ...tiles, trimGutter: whole && comparison }, whole || grid);
+  if (!comparison || whole) return;
+  const [spot] = linkSpot().split('/');
+  if (!spot.startsWith('~')) return;
+  const destination = board.flow.steps.find((s) => s.id === spot.slice(1));
+  const anchor = sel ?? Object.values(destination?.frames ?? {}).find((key) => option(key));
+  const row = anchor && rowOf(world, anchor);
+  if (row && !row.hidden) reveal(row, true);
+};
 const goHome = () => {
   if (home || cam.auto) fit();
   home = false;
@@ -185,13 +364,13 @@ const showAll = () => {
   fit();
 };
 
-// Tabbing to a frame off screen brings it into view.
-const reveal = (box) => {
+// Bring an off-screen target into view without changing the zoom.
+const reveal = (box, auto = false) => {
   if (cam.dragging) return;
   const p = pane.getBoundingClientRect();
   const b = box.getBoundingClientRect();
   const inView = b.right > p.left + 48 && b.left < p.right - 48 && b.bottom > p.top + 48 && b.top < p.bottom - 48;
-  if (!inView) cam.panBy(p.left + 32 - b.left, p.top + 48 - b.top);
+  if (!inView || (auto && (b.top < p.top || b.bottom > p.bottom))) cam.panBy(p.left + 32 - b.left, p.top + 48 - b.top, auto);
 };
 
 // Frames grew or rows came and went, so a fitted view fits again.
@@ -216,6 +395,23 @@ const frames = createFrames({
   left: () => goHome(),
   ready: (box, doc) => {
     tuner?.ready(box, doc);
+    if (!shared && doc.querySelector('[data-field][data-part]')) {
+      doc.addEventListener('click', (e) => {
+        const node = e.target.closest('[data-field][data-part]');
+        const { id, round } = whereIs(box);
+        if (id !== sel || round !== target) return;
+        field = undefined;
+        if (!node || (!e.altKey && node.closest('button, a, input, label, [role="button"]'))) return;
+        const key = `${node.dataset.part}.${node.dataset.field}`;
+        if (!fieldKey(key)) return;
+        if (e.altKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+        field = key;
+        tell(`Selected ${key} · Iterate to edit this text`);
+      }, true);
+    }
     // The page has faded in over its skeleton by then.
     setTimeout(() => box.querySelector('.sketch')?.remove(), 400);
   },
@@ -299,6 +495,8 @@ const copy = async (text) => {
 };
 
 const select = (id, round = null) => {
+  trackStep(id);
+  field = undefined;
   sel = id;
   target = round;
   if (id === null) side = null;
@@ -434,6 +632,15 @@ const drawTally = (counts) => {
 
 const drawSelection = () => {
   selectPanel(world, sel, target, side === 'comments');
+  if (world.hasAttribute('data-matrix')) {
+    const active = mode.value.startsWith('dir:') ? stepRows()[0] : rowOf(world, sel ?? linkSpot());
+    const prior = world.querySelector(':scope > [data-focused-row]');
+    if (prior !== active) {
+      prior?.removeAttribute('data-focused-row');
+      active?.setAttribute('data-focused-row', '');
+      cam.refresh();
+    }
+  }
   reportButton.setAttribute('aria-expanded', String(side === 'behind'));
 };
 
@@ -450,10 +657,18 @@ const drawPlan = () => {
 // picks on them, and the counts in the bar.
 const draw = (revealRound = linked) => {
   if (!board) return;
-  const view = canvasView(board, { showCut, unfolded, reveal: revealRound });
+  const projection = project();
+  const view = canvasView(board, { showCut, unfolded, reveal: revealRound, ...projection });
   linked = view.revealed;
-  tiles = drawRows(world, view, reviewOrigin, frames, { coming: comingOptions(board), sizes: board.sizes ?? sizesDefault });
+  const coming = comingOptions(board);
+  tiles = drawRows(world, view, reviewOrigin, frames, { coming, sizes: board.sizes ?? sizesDefault });
   drawPlan();
+  tiles.columns = placeRows(world, board, coming, projection);
+  if (board.flow) {
+    empty.hidden = [...world.children].some((node) => !node.hidden);
+    if (!empty.hidden) empty.textContent = comparing() ? 'Waiting for the first option. Options appear here as they are built.'
+      : mode.value === 'chosen' ? 'No pinned revisions are available.' : 'No frames in this view. Choose another step or view.';
+  }
   reportButton.hidden = !board.runs?.length;
   drawSelection();
   drawTally(view.counts);
@@ -706,8 +921,10 @@ const drawSide = () => {
 };
 
 const render = () => {
+  drawJourney();
   byId('title').textContent = board.title ?? 'Mach 1.0';
-  document.title = board.title ? `${board.title} · Mach 1.0` : 'Mach 1.0';
+  const product = board.flow ? 'Mach 2.0' : 'Mach 1.0';
+  document.title = board.title ? `${board.title} · ${product}` : product;
   const options = [...shown(), ...comingOptions(board)];
   empty.hidden = options.length > 0;
   empty.textContent = empty.hidden ? '' : 'Waiting for the first option. Options appear here as they are built.';
@@ -719,7 +936,7 @@ const render = () => {
   draw();
   if (opening && options.length > 0) {
     const stored = JSON.parse(sessionStorage.getItem(viewKey()) ?? 'null');
-    if (stored?.width === innerWidth && stored.height === innerHeight) cam.restore(stored);
+    if (stored?.width === innerWidth && stored.height === innerHeight && Boolean(stored.horizontal) === world.hasAttribute('data-matrix')) cam.restore(stored);
     else fit();
   } else if (cam.auto) fit();
   drawSide();
@@ -780,7 +997,11 @@ byId('zoom-in').addEventListener('click', () => cam.zoomBy(1.25));
 byId('zoom-out').addEventListener('click', () => cam.zoomBy(0.8));
 byId('zoom-fit').addEventListener('click', showAll);
 document.addEventListener('keydown', passKey);
-window.addEventListener('resize', () => cam.auto ? fit() : cam.refresh());
+window.addEventListener('resize', () => {
+  if (board?.flow) draw();
+  if (cam.auto) fit();
+  else cam.refresh();
+});
 
 // A hidden tab lets go of its stream, as the browser allows six connections to
 // one server, and on its return asks for what changed since the last message.
@@ -978,7 +1199,7 @@ const addIterate = async () => {
   const res = await fetch('api/iterate').catch(() => null);
   if (!res?.ok) return;
   const { createIterate } = await import('./iterate.js');
-  iterate = createIterate({ world, getBoard: () => board, open: () => side === 'iterate', show: showIterate, fit, tell, copy });
+  iterate = createIterate({ world, getBoard: () => board, selection: () => sel && target ? { ref: `${sel}/${target}`, field } : null, open: () => side === 'iterate', show: showIterate, fit, tell, copy });
   await iterate.load();
 };
 

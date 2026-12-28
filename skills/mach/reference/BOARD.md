@@ -25,6 +25,8 @@ Boards live inside the project they are for. A worktree's new boards go in the m
 
 ## board.json
 
+An optional [flow](flow.md) maps steps and directions to persistent option IDs. `route` pins a particular revision per step. `plan.order` lasts only for the current batch. Existing boards keep their original options, rounds and links.
+
 ```json
 {
   "v": 1,

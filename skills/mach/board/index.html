@@ -21,6 +21,18 @@
       </button>
     </h1>
   </div>
+  <div id="journey" role="group" aria-label="Flow navigation" hidden>
+    <label>
+      <span>Screen</span>
+      <select id="step"></select>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+    </label>
+    <label>
+      <span>View</span>
+      <select id="mode"></select>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+    </label>
+  </div>
   <div class="tally" id="tally" hidden></div>
   <button type="button" id="report" aria-label="Run details" title="Run details" aria-controls="behind" aria-expanded="false" hidden>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h3l2-5.5 3 11 2-5.5h3" stroke-linejoin="round"/></svg>
@@ -41,7 +53,7 @@
   <div class="pane" id="pane" oai-annotation-container>
     <div class="world" id="world"></div>
   </div>
-  <p class="empty" id="empty" hidden></p>
+  <p class="empty" id="empty" role="status" hidden></p>
 </main>
 <nav class="menu" id="menu" popover aria-label="Boards"></nav>
 <aside class="side" id="behind" aria-label="Run details" hidden></aside>

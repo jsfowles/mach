@@ -5,10 +5,8 @@
 // on the zoom, and the camera owns that loop: it sets --u as the zoom changes and
 // keeps the frame the reviewer aimed at where it was while the layout shifts around it.
 
-const labelFloor = 0.12;
 // A tile narrower than this on screen is too small to compare.
 const smallest = 280;
-const unitFor = (k) => `${1 / Math.min(Math.max(k, labelFloor), 1.5)}px`;
 
 // `press` says whether a pointer-down may start a drag. `tap` gets a click that
 // did not drag. `placed` runs after each redraw with the view.
@@ -21,6 +19,8 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     dragging: false,
   };
 
+  const labelFloor = () => world.hasAttribute('data-matrix') ? 0.09 : 0.12;
+  const unitFor = (k) => `${1 / Math.min(Math.max(k, labelFloor()), 1.5)}px`;
   const setUnit = (k) => world.style.setProperty('--u', unitFor(k));
   const transform = () => {
     const { k, x, y } = cam.view;
@@ -57,12 +57,17 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
     setUnit(cam.view.k);
     if (!anchor) return;
     const after = anchor.getBoundingClientRect();
-    cam.view = { ...cam.view, x: cam.view.x + before.left - after.left, y: cam.view.y + before.top - after.top };
+    // Zooming out grows the labels relative to the frames. Keep an exposed
+    // leading edge on screen instead of pushing it behind the pinned labels.
+    const edge = (origin, delta) => world.hasAttribute('data-matrix') && origin >= 0
+      ? Math.max(Math.min(origin, 16), origin + delta) : origin + delta;
+    cam.view = { ...cam.view, x: edge(cam.view.x, before.left - after.left), y: edge(cam.view.y, before.top - after.top) };
     transform();
   };
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const clampZoom = (k) => Math.min(Math.max(k, 0.05), 2);
+  const minZoom = () => world.hasAttribute('data-matrix') ? 0.005 : 0.05;
+  const clampZoom = (k) => Math.min(Math.max(k, minZoom()), 2);
   let wheel = null;
   let queued = false;
   const place = (time) => {
@@ -125,9 +130,9 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
 
   cam.zoomBy = (factor) => cam.zoomAt(pane.clientWidth / 2, pane.clientHeight / 2, cam.view.k * factor);
 
-  cam.panBy = (dx, dy) => {
+  cam.panBy = (dx, dy, auto = false) => {
     wheel = null;
-    cam.auto = false;
+    cam.auto = auto;
     cam.view = { ...cam.view, x: cam.view.x + dx, y: cam.view.y + dy };
     draw();
   };
@@ -144,8 +149,8 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
   // The space a fitted thing may fill. `right` is the room a side panel takes.
   const room = (right) => ({ w: pane.clientWidth - 32 - right, h: pane.clientHeight - 48 - 32 });
 
-  // Between 12% and 100%, previews scale while labels hold their screen
-  // size. Measure both ends and interpolate each axis. Below 12%, even
+  // Above the label floor, previews scale while labels hold their screen
+  // size. Measure both ends and interpolate each axis. Below that floor, even
   // labels scale, so the smaller measurement alone is enough.
   const settleOn = (size, space) => {
     // A direct link often opens a round that already fits at natural size.
@@ -158,17 +163,18 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
       setUnit(k);
       return size();
     };
-    const small = measure(labelFloor);
+    const floor = labelFloor();
+    const small = measure(floor);
     if (!small.w || !small.h) return null;
     const limit = Math.min(space.w / small.w, space.h / small.h);
-    if (limit <= labelFloor) return { k: Math.max(0.05, limit), ...small };
+    if (limit <= floor) return { k: Math.max(minZoom(), limit), ...small };
 
     const large = natural ?? measure(1);
     if (large.w <= space.w && large.h <= space.h) return { k: 1, ...large };
     const scale = (min, max, room) => {
       if (max <= room) return 1;
-      const start = min * labelFloor;
-      return labelFloor + (1 - labelFloor) * (room - start) / (max - start);
+      const start = min * floor;
+      return floor + (1 - floor) * (room - start) / (max - start);
     };
     const k = Math.min(scale(small.w, large.w, space.w), scale(small.h, large.h, space.h));
     return { k, ...measure(k) };
@@ -177,7 +183,7 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
   // Shows the whole board, with its tiles in as many columns as makes them biggest.
   // Too many to be useful at that size stay readable and run down, unless `whole`
   // asks for every one.
-  cam.fit = (right = 32, { count, wide }, whole = false) => {
+  cam.fit = (right = 32, { count, wide, columns, trimGutter }, whole = false) => {
     wheel = null;
     cam.auto = true;
     const space = room(right);
@@ -187,25 +193,51 @@ export const createCamera = ({ stage, pane, world, press, tap, placed }) => {
       world.style.setProperty('--cols', cols);
       return settleOn(box, space);
     };
+    // A long flow can extend to the right. Open on the first section at a
+    // readable scale instead of shrinking every row to the longest one.
+    const [first, next] = !whole && world.hasAttribute('data-matrix')
+      ? world.querySelectorAll('[data-flow-heading="screens"]') : [];
+    if (first) {
+      const screens = first.querySelectorAll('.flow-screen');
+      const across = Math.max(1, Math.round((space.w - 96) / smallest));
+      const end = screens[Math.min(across, screens.length) - 1];
+      const section = () => ({ w: end.offsetLeft + end.offsetWidth, h: next?.offsetTop ?? world.offsetHeight });
+      let at = settleOn(section, space);
+      if (at && at.k * wide < Math.min(smallest, space.w) && at.h * at.k >= space.h - 1) {
+        at = settleOn(() => ({ w: section().w, h: 1 }), space);
+      }
+      if (at) {
+        const width = Math.min(space.w, world.offsetWidth * at.k);
+        cam.view = { k: at.k, x: 32 + (space.w - width) / 2, y: 32 };
+        transform();
+        draw();
+        return;
+      }
+    }
     let best = { cols: 1, k: 0 };
-    for (let cols = 1; cols <= count; cols++) {
+    for (let cols = columns ?? 1; cols <= (columns ?? count); cols++) {
       const k = settleIn(cols)?.k ?? 0;
       if (k > best.k) best = { cols, k };
     }
     const least = Math.min(smallest, wide * 0.55, space.w);
     const down = !whole && count > 1 && best.k * wide < least;
     const at = down
-      ? settleIn(Math.min(count, Math.max(1, Math.floor((space.w + 28) / (least + 28)))), () => ({ w: size().w, h: 1 }))
+      ? settleIn(columns ?? Math.min(count, Math.max(1, Math.floor((space.w + 28) / (least + 28)))), () => ({ w: size().w, h: 1 }))
       : settleIn(best.cols);
     if (!at) return;
-    cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: down ? 28 : 48 + Math.max(0, (space.h - at.h * at.k) / 2) };
+    const height = at.h * at.k;
+    let top = down ? 28 : 48 + Math.max(0, (space.h - height) / 2);
+    if (trimGutter) top = Math.min(top, Math.max(0, pane.clientHeight - height));
+    cam.view = { k: at.k, x: 32 + Math.max(0, (space.w - at.w * at.k) / 2), y: top };
+    // A step link measures its destination immediately after fitting.
+    transform();
     draw();
   };
 
   // Zooms to one element on the canvas, such as a round's panel.
-  cam.focus = (node, right = 32) => {
+  cam.focus = (node, right = 32, auto = false) => {
     wheel = null;
-    cam.auto = false;
+    cam.auto = auto;
     transform();
     const from = cam.view;
     const p = pane.getBoundingClientRect();
