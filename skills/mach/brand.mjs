@@ -197,7 +197,7 @@ export const brand = (args) => {
   if (!action && !entry) {
     const names = candidates(root);
     const hint = names.length ? ' Project candidates (verify fit): ' + names.join(', ') + '.' : '';
-    return 'No project brand selected.' + hint + ' Use a matching brand skill first, then Impeccable if available, otherwise Mach’s design guide.';
+    return 'No project brand selected.' + hint + ' Use a matching brand skill first, then Mach’s built-in design guides for open decisions.';
   }
   const name = validName(save ? value : action ?? readFileSync(pin, 'utf8').trim());
   if (!save) return find(root, name);

@@ -30,7 +30,7 @@ const counts = [
   ["6", "4", "Font sizes"],
   ["14", "6", "Gaps"],
 ];
-// Everything you can ask Mach for, grouped by when you reach for it.
+// Common commands, grouped by when you reach for them.
 // A link points at the section that explains the command.
 const asks = [
   [
@@ -103,6 +103,7 @@ const handoff = [
         <img alt="Mach" src={logo} />
         <span>v{version}</span>
       </a>
+      <a href="/docs/">Docs</a>
       <a href={board} target="_blank">
         See results
         <Arrow />
@@ -304,6 +305,9 @@ const handoff = [
             </div>
           ))}
         </div>
+        <a class="command-reference" href="/docs/commands/">
+          All Mach commands &rarr;
+        </a>
       </section>
       <section class="end">
         <h2>Start with the example.</h2>
@@ -313,13 +317,7 @@ const handoff = [
           <blockquote>
             Use Mach to start the example board and send me the link.
           </blockquote>
-          <a
-            href="https://github.com/jsfowles/mach/blob/main/docs/setup.md"
-            target="_blank"
-          >
-            Read the setup guide
-            <Arrow />
-          </a>
+          <a href="/docs/getting-started/">Read the setup guide &rarr;</a>
         </div>
       </section>
     </main>

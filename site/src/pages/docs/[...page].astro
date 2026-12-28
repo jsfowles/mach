@@ -1,0 +1,128 @@
+---
+import type { GetStaticPaths, MarkdownInstance } from "astro";
+import logo from "../../../../skills/mach/board/mach.svg?url";
+import icon from "../../../../skills/mach/board/icon.svg?url";
+import Arrow from "../../components/Arrow.astro";
+import "../../styles/base.scss";
+import "../../styles/docs.scss";
+
+type Doc = {
+  title: string;
+  navTitle?: string;
+  description: string;
+  order: number;
+};
+
+export const getStaticPaths = (() => {
+  const files = import.meta.glob<MarkdownInstance<Doc>>(
+    "../../content/docs/*.md",
+    {
+      eager: true,
+    },
+  );
+  const pages = Object.entries(files)
+    .map(([path, page]) => {
+      const name = path.split("/").at(-1)?.replace(/\.md$/, "");
+      const slug = name === "index" ? undefined : name;
+      return { slug, page, href: slug ? `/docs/${slug}/` : "/docs/" };
+    })
+    .sort((a, b) => a.page.frontmatter.order - b.page.frontmatter.order);
+  const nav = pages.map(({ href, page: { frontmatter } }) => ({
+    href,
+    title: frontmatter.navTitle ?? frontmatter.title,
+  }));
+
+  return pages.map(({ slug, page, href }, index) => ({
+    params: { page: slug },
+    props: { page, href, nav, previous: nav[index - 1], next: nav[index + 1] },
+  }));
+}) satisfies GetStaticPaths;
+
+const { page, href, nav, previous, next } = Astro.props;
+const { Content, frontmatter, getHeadings } = page;
+const sections = getHeadings().filter(({ depth }) => depth === 2);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{frontmatter.title} | Mach</title>
+    <meta name="description" content={frontmatter.description} />
+    <link rel="icon" href={icon} type="image/svg+xml" />
+  </head>
+  <body class="docs">
+    <a class="docs-skip" href="#content">
+      Skip to content
+    </a>
+    <header class="docs-header">
+      <a class="docs-logo" href="/" aria-label="Mach home">
+        <img alt="" width="86" src={logo} />
+      </a>
+      <nav aria-label="Site">
+        <a
+          class="docs-active"
+          href="/docs/"
+          aria-current={href === "/docs/" ? "page" : "true"}
+        >
+          Docs
+        </a>
+        <a href="https://github.com/jsfowles/mach">
+          GitHub <Arrow />
+        </a>
+      </nav>
+    </header>
+    <div class="docs-layout">
+      <nav class="docs-pages" aria-label="Documentation">
+        <ul>
+          {nav.map((item) => (
+            <li>
+              <a
+                href={item.href}
+                aria-current={item.href === href ? "page" : undefined}
+              >
+                {item.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main id="content" class="docs-main" tabindex="-1">
+        <header class="docs-title">
+          <h1>{frontmatter.title}</h1>
+          <p>{frontmatter.description}</p>
+        </header>
+        {sections.length > 0 && (
+          <nav class="docs-sections" aria-label="On this page">
+            <p>On this page</p>
+            <ul>
+              {sections.map(({ slug, text }) => (
+                <li>
+                  <a href={`#${slug}`}>{text}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <article class="docs-article">
+          <Content />
+          <nav class="docs-turn" aria-label="Adjacent pages">
+            {previous && (
+              <a rel="prev" href={previous.href}>
+                <span>Previous</span>
+                {previous.title}
+              </a>
+            )}
+            {next && (
+              <a rel="next" href={next.href}>
+                <span>Next</span>
+                {next.title}
+              </a>
+            )}
+          </nav>
+        </article>
+      </main>
+    </div>
+  </body>
+</html>

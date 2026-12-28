@@ -1,15 +1,40 @@
-# Design and review without extra skills
+# Mach design guide
 
-Use these checks when a specialist skill is absent. They add to the [ground rules](../SKILL.md#ground-rules). Follow project rules and the brief first. Reuse prior evidence for untouched work.
+Use the [ground rules](../SKILL.md#ground-rules) and [UX reasoning](ux-reasoning.md) under every brand. Match the supplied frame, approved project patterns and voice. For each open decision, read only the relevant section below. Skip unrelated guides and reuse evidence for unchanged work.
 
-## Before drawing
+## Choose a guide
 
-- Read a neighboring screen’s source and styles. Trace type, spacing, controls, color and imagery to their source. For a supplied design, compare the same region at the same size before expanding. If you cannot open the reference, ask for an image or file and label any assumptions.
-- With no existing identity, use the brief to pick a visual direction. State the assumption. Ask only if matching a particular brand or asset would change the result.
-- For alternatives, give each an observable bet. A visitor comparing times may benefit from a schedule first. Someone choosing a venue may need to see the room first. Keep content comparable. Changing only the palette gives little information.
+| Decision | Use |
+| --- | --- |
+| First useful result, onboarding, empty states, help, before and after | [UX reasoning](ux-reasoning.md) |
+| What to show together, images, density, reflow, tables, print or email | [Layout](layout.md) |
+| Text roles, fonts, legibility and wrapping | [Typography](typography.md) |
+| Palette, status, data and theme contrast | [Color](color.md) |
+| Labels, consequences, errors and translated content | [Copy](copy.md) |
+| Inputs, menus, permissions, dismissal, recovery and touch | [Interaction](interaction.md) |
+| Transitions, feedback, ambitious effects and reduced motion | [Motion](motion.md) |
+| Names, keyboard, assistive technology, zoom and contrast | [Accessibility](accessibility.md) |
+| Working HTML, shared utilities, simulated state and complex rendering | [Technical choices](technical.md) |
+| Responsiveness to input, loading and measured performance | [Performance](performance.md) |
+| iOS, Android, resizing, platform conventions and device limits | [Native apps](native.md) |
 
-## Build the smallest real experience
+## Choose the approach
 
-- Put the deciding information next to the action. Align related elements. Cut filler, decorative labels, repeated panels, gradient text and effects that compete with the task.
-- Let content wrap and reflow. Use native controls, visible labels and readable line spacing. Keep the important subject visible when cropping.
-- Use a local simulation for consequential actions and show the result. Never submit real data to demonstrate a mock.
+- Identify what the person needs to do, understand, compare or experience. Read a neighboring screen and trace its type, spacing, controls and assets to the source. Keep project defaults unless the request changes them.
+- For a supplied frame, match the same region at the same size first. Translate geometry into responsive constraints. Separate artwork from live text and controls. Mark estimates and missing references.
+- Without an established identity, choose a direction from the product and audience. State the assumption. Explore a new identity only on request.
+- For an open comparison, change the information order, composition or interaction for a specific reason. Build each alternative from the same brief. Share only fixed foundations. For a focused comparison, hold everything outside the requested variable steady.
+- Make the central action work with local sample data. Show the result and way back. Never submit real data to demonstrate a mock.
+
+## Creative directions
+
+Use [explore](explore.md) for new work and [iterate](iterate.md) for a saved round. Apply each direction within the requested area. Keep the task, brand and approved details intact.
+
+- **Boost** draws attention to what matters most. Give one element more weight through scale, contrast or placement.
+- **Soften** reduces competing accents, heavy borders or distracting movement. Keep actions, status and focus easy to see.
+- **Fun** adds a playful detail in the copy, artwork or interaction. Let people continue without waiting for it.
+- **Wildcard** tries an unexpected composition or interaction that serves the same goal. For an ambitious effect, keep a simple fallback and flag the implementation cost.
+
+For `/mach explore boost, soften and wildcard for the event page`, show three alternatives. For `/mach fun 02` or `/mach iterate 02 soften the header and make the confirmation fun`, make one revision.
+
+For a [wildcard](technical.md#ambitious-ideas), name the benefit, fallback, device risk and cost. A different palette on the same composition rarely tests a different idea. For [fun](motion.md#feedback), keep serious or irreversible steps plain.

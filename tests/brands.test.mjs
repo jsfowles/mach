@@ -80,7 +80,7 @@ test('brand init cites inspected example files once without copying content or c
   const { project, brand } = setup(t);
   const paths = ['01.html', 'room.css', 'system/tokens.css', 'room.js'];
   for (const path of paths) put(join(project, path), read(join(source, 'example', path)));
-  assert.match(brand(), /matching brand skill first, then Impeccable/);
+  assert.match(brand(), /matching brand skill first, then Mach’s built-in design guides/);
   brand('init', 'venue', ...paths, './room.css');
   const guide = read(brand());
   assert.deepEqual(guide.split('\n').filter((line) => line.startsWith('- `')), paths.map((path) => `- \`${path}\``));

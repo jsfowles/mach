@@ -34,7 +34,7 @@ A good brand skill does four things.
 - It keeps specialized rules such as pricing or motion in linked files and says when each applies.
 - It gives the agent a concrete result to check. For example, “Keep the billing unit next to the price even on a 390px screen.”
 
-For animations, Mach uses your brand’s motion rules first, then Impeccable / Animate when available, then its built-in motion checks.
+For animations, Mach uses the project’s timing and interaction rules and fills gaps with its [motion guide](../skills/mach/reference/motion.md).
 
 Share the selection with a project only if the name can be shared. Either include the brand skill in the project or have teammates install it separately. Keep private guides and licensed assets out of public repositories and board folders. Mach never fetches a missing brand.
 
@@ -42,6 +42,8 @@ Share the selection with a project only if the name can be shared. Either includ
 
 1. What you ask for in the request: a named skill, a path, or no brand at all.
 2. The project’s selection.
-3. A single clear match for the project. Without one, Impeccable when installed, then Mach’s built-in design guide.
+3. A single clear match for the project.
+
+Mach applies [UX reasoning](../skills/mach/reference/ux-reasoning.md) under every brand. Its [built-in guides](../skills/mach/reference/DESIGN.md) cover open decisions. No other design skill is required.
 
 Lookup paths, monorepo setup and the terminal commands are in the [agent guide](../skills/mach/reference/brands.md).
