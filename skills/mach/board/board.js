@@ -3,7 +3,7 @@ import { createCamera } from './camera.js';
 import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
 import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, whereIs } from './rows.js';
-import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault } from './shape.mjs';
+import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault, walkthroughsOf } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
@@ -448,13 +448,12 @@ const tell = (text) => {
 const stillCut = (o, round) => o?.rounds[round - 1] && roundStatus(o, round - 1) === 'cut';
 
 // A cut round leaves the canvas at once, so Undo stays up for a few seconds.
-const offerUndo = (o, round, previous) => {
-  toast.firstElementChild.textContent = `Cut ${o.id} ${o.name}, round ${round}`;
+const offerUndo = (label, undo) => {
+  toast.firstElementChild.textContent = `Cut ${label}`;
   toast.lastElementChild.hidden = false;
   toast.lastElementChild.onclick = () => {
     hideToast();
-    const current = option(o.id);
-    if (stillCut(current, round)) pick(current, round, previous);
+    undo();
   };
   toast.hidden = false;
   clearTimeout(toastTimer);
@@ -468,10 +467,30 @@ const pick = async (o, round, status) => {
   try {
     await post('api/pick', { id: o.id, round, status: next });
     iterate?.picked();
-    if (next === 'cut' && !showCut && stillCut(option(o.id), round)) offerUndo(o, round, previous);
-    else hideToast();
+    if (next === 'cut' && !showCut && stillCut(option(o.id), round)) {
+      offerUndo(`${o.id} ${o.name}, round ${round}`, () => {
+        const current = option(o.id);
+        if (stillCut(current, round)) pick(current, round, previous);
+      });
+    } else hideToast();
   } catch (err) {
     say(`That pick did not save. ${err.message}`);
+  }
+};
+
+const pickWalkthrough = async (direction, status) => {
+  const item = walkthroughsOf(board).get(direction);
+  if (!item) return;
+  const previous = item.status ?? 'open';
+  const next = previous === status ? 'open' : status;
+  const stillCut = () => walkthroughsOf(board).get(direction)?.status === 'cut';
+  try {
+    await post('api/walkthrough', { direction, status: next });
+    if (next === 'cut' && !showCut && stillCut()) {
+      offerUndo(item.name, () => { if (stillCut()) pickWalkthrough(direction, previous); });
+    } else hideToast();
+  } catch (err) {
+    say(`That walkthrough pick did not save. ${err.message}`);
   }
 };
 
@@ -580,6 +599,8 @@ reportButton.addEventListener('click', () => {
 world.addEventListener('click', (e) => {
   const hit = e.target.closest('[data-act]');
   if (!hit) return;
+  const walkthrough = hit.closest('[data-walkthrough]');
+  if (walkthrough) return pickWalkthrough(walkthrough.dataset.walkthrough, hit.dataset.act);
   const { id, round } = whereIs(hit);
   if (hit.dataset.act === 'link') {
     e.preventDefault();
@@ -663,7 +684,7 @@ const draw = (revealRound = linked) => {
   const coming = comingOptions(board);
   tiles = drawRows(world, view, reviewOrigin, frames, { coming, sizes: board.sizes ?? sizesDefault });
   drawPlan();
-  tiles.columns = placeRows(world, board, coming, projection);
+  tiles.columns = placeRows(world, board, coming, projection, view.walkthroughs, showCut);
   if (board.flow) {
     empty.hidden = [...world.children].some((node) => !node.hidden);
     if (!empty.hidden) empty.textContent = comparing() ? 'Waiting for the first option. Options appear here as they are built.'

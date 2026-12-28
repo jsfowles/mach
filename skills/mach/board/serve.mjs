@@ -11,7 +11,7 @@ import { boardBuild, shellFiles } from '../manifest.mjs';
 import { act, hold, iterationEdit, readRun } from './iterate.mjs';
 import { tuned } from './knobs.mjs';
 import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, withLock, workspaceOf, workspacePort } from './registry.mjs';
-import { boardState, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types, walkthroughsOf } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -240,7 +240,13 @@ const change = async (req, res, dir, apply, shared = false) => {
   const { board, why, broken } = await changeBoard(dir, (now, exists) => {
     if (shared) {
       if (stamp()?.share !== req.headers.origin) return 'Sharing stopped.';
-      const { id, round, status } = input ?? {};
+      const { id, round, status, direction } = input ?? {};
+      if (apply === edits.walkthrough) {
+        const item = walkthroughsOf(now).get(direction);
+        if (!item) return 'Walkthrough unavailable.';
+        if (!['kept', 'open'].includes(status) || item.status === 'cut') return 'Only Keep is available.';
+        return apply(now, input, exists);
+      }
       const option = now.options.find((o) => o.id === id && !o.hidden);
       if (!Number.isInteger(round) || !option?.rounds[round - 1]) return 'Round unavailable.';
       if (apply === edits.pick && (!['kept', 'open'].includes(status) || roundStatus(option, round - 1) === 'cut')) return 'Only Keep is available.';
@@ -355,6 +361,7 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
   if (req.method === 'POST') {
     if (path === '/api/publish') return shared ? send(res, 403, 'Forbidden') : publishBoard(req, res, dir);
     if (path === '/api/pick') return change(req, res, dir, edits.pick, shared);
+    if (path === '/api/walkthrough') return change(req, res, dir, edits.walkthrough, shared);
     if (path === '/api/comment') return change(req, res, dir, edits.comment, shared);
     if (shared) return send(res, 403, 'Forbidden');
     if (path === '/api/edit') return change(req, res, dir, edit(dir));

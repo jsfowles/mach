@@ -928,7 +928,7 @@ svg {
 }
 
 @container (width < 21em) {
-  .world:not([data-shared]) .head .talk {
+  .world:not([data-shared]) .row:not([data-walkthrough-step]) .head .talk {
     display: none;
   }
 
@@ -1470,6 +1470,29 @@ svg {
   color: var(--muted);
   font: calc(13 * var(--u, 1px))/1.4 var(--mono);
   z-index: 1;
+}
+
+[data-walkthrough] .seg {
+  width: max-content;
+  margin-top: 0.55em;
+  font-family: system-ui, sans-serif;
+}
+
+[data-walkthrough] .cut[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in oklch, var(--ink) 12%, var(--surface));
+}
+
+[data-walkthrough-step] .head :is(.seg, .back),
+.world[data-shared] [data-walkthrough] .cut,
+.world[data-shared] [data-walkthrough][data-status="cut"] .seg {
+  display: none;
+}
+
+[data-flow-heading="concepts"] {
+  padding: calc(14 * var(--u, 1px)) 0 calc(18 * var(--u, 1px));
+  margin-top: calc(22 * var(--u, 1px));
+  border-top: var(--u, 1px) solid var(--line);
 }
 
 [data-pin-left] [data-flow-heading="direction"],

@@ -9,6 +9,7 @@ const validList = (list) => Array.isArray(list) && list.length && list.every(nam
 
 export const flowProblem = (flow, validFrame = (frame) => typeof frame === 'string' && idPattern.test(frame)) => {
   if (!validList(flow?.steps) || !validList(flow.directions)) return 'Give steps and directions unique short IDs and names.';
+  if (flow.directions.some(({ status }) => status !== undefined && !statuses.includes(status))) return 'Check the walkthrough pick.';
   if (flow.presentation !== undefined && flow.presentation !== 'comparison') return 'Use presentation: comparison for a board that shows every combination.';
   const directions = new Set(flow.directions.map(({ id }) => id));
   const steps = new Set(flow.steps.map(({ id }) => id));
@@ -51,6 +52,19 @@ export const cellsOf = (flow) => {
   return cells;
 };
 
+// A walkthrough on a board with standalone concepts has its own pick.
+export const walkthroughsOf = (board, cells = cellsOf(board.flow)) => {
+  const groups = new Map();
+  if (!board.flow || board.flow.presentation === 'comparison' ||
+    !board.options.some((o) => !o.hidden && o.kind !== 'system' && !cells.has(o.id))) return groups;
+  const options = new Map(board.options.map((o) => [o.id, o]));
+  for (const direction of board.flow.directions) {
+    const frames = [...cells.values()].filter((cell) => cell.direction === direction.id && !options.get(cell.id)?.hidden);
+    if (frames.length > 1 && frames.some((cell) => options.get(cell.id)?.rounds.some((r) => !r.archived))) groups.set(direction.id, direction);
+  }
+  return groups;
+};
+
 const saveFlow = (board, { flow, after, beside }) => {
   if (after !== undefined || beside !== undefined) {
     if (!board.flow || (after !== undefined && beside !== undefined)) return 'Use one insertion point in an existing flow.';
@@ -78,7 +92,9 @@ const saveFlow = (board, { flow, after, beside }) => {
   if (board.options.some((o) => o.kind === 'system' && next.has(o.id))) return 'Keep the system row outside the flow.';
   const pathIssue = routeProblem({ ...board, flow });
   if (pathIssue) return pathIssue;
-  board.flow = flow;
+  const picks = new Map(board.flow?.directions.filter(({ status }) => status !== undefined).map(({ id, status }) => [id, status]));
+  board.flow = picks.size ? { ...flow, directions: flow.directions.map((direction) =>
+    picks.has(direction.id) ? { ...direction, status: picks.get(direction.id) } : direction) } : flow;
   return null;
 };
 
@@ -89,7 +105,8 @@ const publicFlow = (flow, visible) => {
     id, name, state, section, frames: Object.fromEntries(Object.entries(frames).filter(([, frame]) => visible.has(frame))),
   })).filter(({ frames }) => Object.keys(frames).length);
   if (!steps.length) return;
-  const directions = flow.directions.filter((d) => steps.some((s) => Object.hasOwn(s.frames, d.id))).map(({ id, name }) => ({ id, name }));
+  const directions = flow.directions.filter((d) => steps.some((s) => Object.hasOwn(s.frames, d.id)))
+    .map(({ id, name, status }) => ({ id, name, ...(status && { status }) }));
   return { directions, steps, ...(flow.presentation && { presentation: flow.presentation }) };
 };
 
@@ -265,9 +282,20 @@ export const canvasView = (board, view = {}) => {
   const { showCut = false, unfolded = new Set(), reveal, pins } = view;
   const options = board.options.filter((o) => !o.hidden);
   const cells = cellsOf(board.flow);
+  const walkthroughs = view.mode === 'compare' || pins ? new Map() : walkthroughsOf(board, cells);
   const counts = { open: 0, kept: 0, cut: 0 };
+  const counted = new Set();
   for (const o of options) {
-    if (!inView(cells.get(o.id), view)) continue;
+    const cell = cells.get(o.id);
+    if (!inView(cell, view)) continue;
+    const walkthrough = walkthroughs.get(cell?.direction);
+    if (walkthrough) {
+      if (!counted.has(walkthrough.id) && o.rounds.some((r) => !r.archived)) {
+        counted.add(walkthrough.id);
+        counts[walkthrough.status ?? 'open'] += 1;
+      }
+      continue;
+    }
     const pin = pins?.get(o.id);
     o.rounds.forEach((r, i) => {
       if (pin ? i + 1 === pin : !r.archived) counts[roundStatus(o, i)] += 1;
@@ -278,16 +306,18 @@ export const canvasView = (board, view = {}) => {
   let revealed = null;
   const rows = options.map((o) => {
     const cell = cells.get(o.id);
-    const newest = latestRound(o);
+    const walkthrough = walkthroughs.get(cell?.direction);
+    const newest = walkthrough ? o.rounds.findLastIndex((r) => !r.archived) : latestRound(o);
     const pinned = pins?.get(o.id);
     const open = !pinned && unfolded.has(o.id);
     let early = 0;
     const rounds = orderedRounds(o).map(({ round, index: i }) => {
       const n = i + 1;
-      const status = roundStatus(o, i);
+      const status = walkthrough ? 'open' : roundStatus(o, i);
       const earlier = round.archived || (cell && newest >= 0 && i !== newest && status !== 'cut') || (folds && !round.group && status === 'open' && i !== newest);
       if (earlier && !pinned) early++;
       let shown = earlier ? open : status !== 'cut' || showCut;
+      if (walkthrough?.status === 'cut' && !showCut) shown = false;
       if (!shown && reveal === `${o.id}/${n}`) {
         revealed = reveal;
         shown = true;
@@ -295,9 +325,9 @@ export const canvasView = (board, view = {}) => {
       if (pinned) shown = pinned === n;
       return { round, n, status, shown, sizes: shown ? roundSizes(board, o, i) : undefined };
     });
-    return { option: o, cell, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
+    return { option: o, cell, walkthrough, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
   });
-  return { rows, counts, revealed };
+  return { rows, counts, revealed, walkthroughs };
 };
 
 // Writes each round's status onto the round, so an old board converts on its first pick.
@@ -594,6 +624,15 @@ export const edits = {
     return null;
   },
 
+  walkthrough: (board, input) => {
+    const { direction, status } = input ?? {};
+    const item = walkthroughsOf(board).get(direction);
+    if (!item) return 'Walkthrough unavailable.';
+    if (!statuses.includes(status)) return 'status must be open, kept or cut';
+    board.flow = { ...board.flow, directions: board.flow.directions.map((d) => d === item ? { ...d, status } : d) };
+    return null;
+  },
+
   comment: (board, { id, round, text: words }) => {
     const o = find(board, id);
     if (!o) return `No option ${id}`;
@@ -769,7 +808,7 @@ export const preview = ({ title, sizes, polish, options, flow }, { comments = tr
   title, sizes, polish,
   ...(flow ? { flow: publicFlow(flow, new Set(options.filter((o) => !o.hidden).map((o) => o.id))) } : {}),
   options: options.filter((o) => !o.hidden).map((o) => ({
-    id: o.id, name: o.name, axis: o.axis,
+    id: o.id, name: o.name, axis: o.axis, ...(o.kind && { kind: o.kind }),
     rounds: o.rounds.map(({ src, note, said, polish, archived, group, slot, draft }, i) => ({
       src, note, draft, ...(comments ? { said } : {}), polish, archived, slot, group: group ? true : undefined, status: roundStatus(o, i),
     })),

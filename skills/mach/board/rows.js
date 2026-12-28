@@ -144,6 +144,7 @@ const lead = (row, item, state) => {
 const fill = (row, item, reviewOrigin) => {
   const { option: o, shown, early, unfolded, spent, rounds } = item;
   row.hidden = !shown;
+  row.toggleAttribute('data-walkthrough-step', Boolean(item.walkthrough));
   row.classList.toggle('solo', Boolean(tileOf(item)));
   row.dataset.kind = o.kind ?? '';
   row.querySelector('.opt .id').textContent = item.cell?.row ?? o.id;
@@ -288,7 +289,7 @@ export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes
 
 // Read across a design, then down to its alternatives. Keep missing variants
 // empty so the same step lines up in every design.
-export const flowGrid = (flow, visible, leading = 0) => {
+export const flowGrid = (flow, visible, leading = 0, walkthroughs = new Map()) => {
   const groups = [];
   for (const cell of visible) {
     const { section } = flow.steps[cell.row - 1];
@@ -301,7 +302,7 @@ export const flowGrid = (flow, visible, leading = 0) => {
     if (!group.lanes.has(cell.direction)) group.lanes.set(cell.direction, []);
     group.lanes.get(cell.direction).push({ id: cell.id, col: group.screens.length + 1 });
   }
-  if (!groups.length || (groups.length === 1 && groups[0].screens.length === 1)) return null;
+  if (!groups.length || (!walkthroughs.size && groups.length === 1 && groups[0].screens.length === 1)) return null;
   const slots = new Map();
   const headings = [];
   let columns = 0;
@@ -314,16 +315,27 @@ export const flowGrid = (flow, visible, leading = 0) => {
       const lane = lanes.get(dir.id);
       if (!lane) continue;
       header.first ??= lane[0].id;
-      headings.push({ first: lane[0].id, label: dir.name, row: ++row });
+      headings.push({ first: lane[0].id, label: dir.name, direction: dir.id, row: ++row });
       for (const { id, col } of lane) slots.set(id, { col, row });
     }
   }
   return { slots, headings, columns, last: row };
 };
 
-const drawHeading = ({ section, screens, label, row }) => {
+const drawHeading = ({ section, screens, label, row }, walkthrough) => {
   const style = 'grid-row: ' + row;
-  if (!screens) return el('p', { 'data-flow-heading': 'direction', style, text: label });
+  if (!screens) {
+    if (!walkthrough) return el('p', { 'data-flow-heading': 'direction', style, text: label });
+    const status = walkthrough.status ?? 'open';
+    const button = (act, name, text) => el('button', {
+      type: 'button', class: act, 'data-act': name, 'aria-pressed': String(status === name),
+      'aria-label': `${text} ${label} walkthrough`, text,
+    });
+    return el('div', { 'data-flow-heading': 'direction', 'data-walkthrough': walkthrough.id, 'data-status': status, style }, [
+      el('span', { text: label }),
+      el('div', { class: 'seg' }, [button('keep', 'kept', status === 'kept' ? '✓ Kept' : 'Keep'), button('cut', 'cut', 'Cut')]),
+    ]);
+  }
   return el('div', { 'data-flow-heading': 'screens', style }, [
     ...(section ? [el('h2', { class: 'flow-section' }, [el('span', { text: section })])] : []),
     ...screens.map((cell, i) => el(section ? 'h3' : 'h2', { class: 'flow-screen', style: 'grid-column: ' + (i + 2) }, [
@@ -354,7 +366,7 @@ export const pinHeadings = (world, { k, x, y }) => {
     prior.style.translate = '';
   }
   if (!active) return;
-  const bottom = bands[next]?.offsetTop ?? world.offsetHeight;
+  const bottom = bands[next]?.offsetTop ?? world.querySelector('[data-flow-heading="concepts"]')?.offsetTop ?? world.offsetHeight;
   const shift = Math.max(0, Math.min(top, bottom - active.offsetHeight) - active.offsetTop);
   active.toggleAttribute('data-pinned', shift > 0);
   active.style.translate = shift ? `0 ${shift}px` : '';
@@ -362,24 +374,35 @@ export const pinHeadings = (world, { k, x, y }) => {
 
 // Keep keyboard order in sync with the visible grid. New arrivals move into their
 // own slots instead of remounting all the pages that came before them.
-export const placeRows = (world, board, coming, projection) => {
+export const placeRows = (world, board, coming, projection, walkthroughs, showCut) => {
   const { mode, width } = projection;
+  const focus = document.activeElement;
+  const focusDirection = focus?.closest('[data-walkthrough]')?.dataset.walkthrough;
+  const focusAct = focus?.dataset.act;
   for (const node of world.querySelectorAll(':scope > [data-flow-heading]')) node.remove();
   const nodes = new Map([...world.children].map((node) => [node.dataset.id, node]));
   const cells = cellsOf(board.flow);
+  const mixed = !mode && walkthroughs.size > 0;
+  const concepts = new Set(mixed ? [...nodes].filter(([id, node]) => !cells.has(id) && node.dataset.kind !== 'system'
+    && (isComing(node) || !node.hidden)).map(([id]) => id) : []);
   const comparison = board.flow?.presentation === 'comparison';
   const leading = !mode && board.options.some((o) => o.kind === 'system' && !o.hidden) ? 1 : 0;
   const compare = mode === 'compare';
   const visible = [...cells.values()].filter((cell) => {
     const node = nodes.get(cell.id);
-    return inView(cell, projection) && node && (isComing(node) || !node.hidden);
+    if (!inView(cell, projection) || !node) return false;
+    return isComing(node) ? showCut || walkthroughs.get(cell.direction)?.status !== 'cut' : !node.hidden;
   });
-  const matrix = board.flow && !comparison && !compare && mode !== 'chosen' ? flowGrid(board.flow, visible, leading) : null;
+  const matrix = board.flow && !comparison && !compare && mode !== 'chosen' ? flowGrid(board.flow, visible, leading, walkthroughs) : null;
   const lanes = compare ? visible.map((cell) => cell.direction) : board.flow?.directions.map((d) => d.id) ?? [];
   const narrow = !matrix && ((mode && !compare) || width < 320 * lanes.length);
-  const cols = matrix?.columns ?? (board.flow ? (narrow ? 1 : Math.max(1, lanes.length)) : 0);
+  const cols = matrix?.columns ?? (mixed && !visible.length ? Math.max(1, Math.min(concepts.size, board.flow.steps.length))
+    : board.flow ? (narrow ? 1 : Math.max(1, lanes.length)) : 0);
   let position = leading;
-  let extra = matrix?.last ?? leading + (board.flow?.steps.length ?? 0);
+  let extra = matrix?.last ?? leading + (visible.length ? board.flow.steps.length : 0);
+  let firstConcept;
+  let conceptHeader;
+  let conceptCol = 0;
   world.toggleAttribute('data-flow', Boolean(cols));
   world.toggleAttribute('data-comparison', comparison);
   if (cols) world.style.setProperty('--cols', cols);
@@ -392,7 +415,7 @@ export const placeRows = (world, board, coming, projection) => {
     const node = nodes.get(id);
     const cell = cells.get(id);
     if (!node) return;
-    if (isComing(node)) node.hidden = false;
+    if (isComing(node)) node.hidden = !showCut && walkthroughs.get(cell?.direction)?.status === 'cut';
     if (!inView(cell, projection)) node.hidden = true;
     const col = compare && cell ? lanes.indexOf(cell.direction) + 1 : cell?.col;
     const slot = matrix?.slots.get(id);
@@ -401,7 +424,21 @@ export const placeRows = (world, board, coming, projection) => {
     let row = '';
     if (cols && !node.hidden) {
       if (i < leading) row = 1;
-      else if (narrow) row = ++position;
+      else if (concepts.has(id)) {
+        if (!firstConcept) {
+          firstConcept = node;
+          conceptHeader = ++extra;
+          extra++;
+        }
+        const wide = !node.classList.contains('solo');
+        if (conceptCol >= cols || (wide && conceptCol > 0)) {
+          extra++;
+          conceptCol = 0;
+        }
+        node.style.gridColumn = wide ? '1 / -1' : String(conceptCol + (matrix ? 2 : 1));
+        conceptCol = wide ? cols : conceptCol + 1;
+        row = extra;
+      } else if (narrow) row = ++position;
       else if (cell) row = compare ? 1 : slot?.row ?? cell.row + leading;
       else row = ++extra;
     }
@@ -423,7 +460,18 @@ export const placeRows = (world, board, coming, projection) => {
       else world.insertBefore(node, world.children[i] ?? null);
     }
   });
-  for (const heading of matrix?.headings ?? []) world.insertBefore(drawHeading(heading), nodes.get(heading.first));
+  const labeled = new Set();
+  for (const heading of matrix?.headings ?? []) {
+    const group = walkthroughs.get(heading.direction);
+    const controls = group && !labeled.has(group.id) ? group : null;
+    if (controls) labeled.add(group.id);
+    world.insertBefore(drawHeading(heading, controls), nodes.get(heading.first));
+  }
+  if (firstConcept) world.insertBefore(el('h2', {
+    class: 'flow-section', 'data-flow-heading': 'concepts', style: 'grid-row: ' + conceptHeader, text: 'Original concepts',
+  }), firstConcept);
+  if (focusDirection && focusAct) world.querySelector(`[data-walkthrough="${CSS.escape(focusDirection)}"] [data-act="${CSS.escape(focusAct)}"]`)
+    ?.focus({ preventScroll: true });
   world.toggleAttribute('data-matrix', Boolean(matrix));
   return cols;
 };

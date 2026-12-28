@@ -4,9 +4,11 @@ Use the host’s typed or dictated request. Work in the project’s existing `.m
 
 In **All frames**, read each flow from left to right. Each design has its own row. Give consecutive steps the same `section` to keep them together. Start a new section when the task changes. **Compare** puts the alternatives for one screen side by side when they fit.
 
+On a board with a walkthrough and standalone options, use the walkthrough’s **Keep** or **Cut** to pick the whole direction. Its steps still take individual comments. The **Original concepts** section keeps each concept’s own rounds and picks.
+
 ## Resolve the request
 
-- **Show Home in all three.** Run `node "$M" compare "$D" home`. Send the link. If it returns a fragment, use `serve` for the base URL. Show an older revision at `#ID/N`. Showing or comparing creates zero pages. **Compare** counts choices for the selected screen. Choosing a direction counts its frames. **Chosen path** counts the exact pinned revisions. **All frames** restores board totals.
+- **Show Home in all three.** Run `node "$M" compare "$D" home`. Send the link. If it returns a fragment, use `serve` for the base URL. Show an older revision at `#ID/N`. Showing or comparing creates zero pages. **Compare** counts choices for the selected screen. **Chosen path** counts the exact pinned revisions. **All frames** restores board totals and counts each grouped walkthrough once.
 - **Change this one.** Use the exact target from Iterate or `node "$M" locate "$D" "Home" --direction drawer`. Add `--state Reserved` when needed. A frame ID, pinned revision or local board link also works. A direction link targets the current revision in that direction. A Chosen path link targets the exact pin. For a link to a screen, use the named direction or ask which frame when ambiguous. Never infer the target from another tab. For context read `summary "$D" --local --refs ID/N`.
 - **Try two more ways.** Add directions beside the selected frame. Keep the source visible.
 - **Add confirmation after checkout.** Insert a step after checkout. Render only requested positions.
