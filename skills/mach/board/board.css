@@ -654,6 +654,12 @@ svg {
   cursor: pointer;
 }
 
+.tally #kept-jump {
+  color: var(--keep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .tally button:hover,
 .tally button[aria-pressed="true"] {
   background: color-mix(in oklch, var(--ink) 8%, var(--surface));
@@ -727,7 +733,7 @@ svg {
   }
 
   @media (width > 760px) {
-    .tally:has(button) + #report {
+    .tally:has(#cut-toggle) + #report {
       margin-left: 2px;
     }
   }

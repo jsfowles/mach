@@ -284,6 +284,7 @@ export const canvasView = (board, view = {}) => {
   const cells = cellsOf(board.flow);
   const walkthroughs = view.mode === 'compare' || pins ? new Map() : walkthroughsOf(board, cells);
   const counts = { open: 0, kept: 0, cut: 0 };
+  const kept = [];
   const counted = new Set();
   for (const o of options) {
     const cell = cells.get(o.id);
@@ -293,12 +294,16 @@ export const canvasView = (board, view = {}) => {
       if (!counted.has(walkthrough.id) && o.rounds.some((r) => !r.archived)) {
         counted.add(walkthrough.id);
         counts[walkthrough.status ?? 'open'] += 1;
+        if (walkthrough.status === 'kept') kept.push({ direction: walkthrough.id, name: walkthrough.name });
       }
       continue;
     }
     const pin = pins?.get(o.id);
     o.rounds.forEach((r, i) => {
-      if (pin ? i + 1 === pin : !r.archived) counts[roundStatus(o, i)] += 1;
+      if (pin ? i + 1 !== pin : r.archived) return;
+      const status = roundStatus(o, i);
+      counts[status] += 1;
+      if (status === 'kept') kept.push({ id: o.id, round: i + 1, name: o.name });
     });
   }
   // The old size threshold only folds ungrouped rounds. Never split a comparison.
@@ -327,7 +332,7 @@ export const canvasView = (board, view = {}) => {
     });
     return { option: o, cell, walkthrough, shown: rounds.some((r) => r.shown), early, unfolded: open, spent: timeSpent(board, o), rounds };
   });
-  return { rows, counts, revealed, walkthroughs };
+  return { rows, counts, kept, revealed, walkthroughs };
 };
 
 // Writes each round's status onto the round, so an old board converts on its first pick.

@@ -38,7 +38,7 @@ let field;
 let side = null;
 let showCut = false;
 let linked = null;
-const unfolded = new Set();
+const unfolded = new Map();
 let full = localStorage.getItem('mock-board-full') === 'yes';
 let offline = false;
 let placed = false;
@@ -596,6 +596,23 @@ reportButton.addEventListener('click', () => {
   behind.querySelector('button')?.focus({ preventScroll: true });
 });
 
+const closeHistory = (id) => {
+  const before = unfolded.get(id);
+  unfolded.delete(id);
+  frames.leave();
+  if (before.mode === mode.value && (mode.value !== 'compare' || before.step === step.value)) {
+    ({ sel, target, linked, whole } = before);
+    step.value = before.step;
+    field = undefined;
+    home = false;
+    history.replaceState(null, '', before.url);
+    cam.restore(before.view);
+  }
+  draw();
+  drawSide();
+  rowOf(world, id)?.querySelector('.more')?.focus({ preventScroll: true });
+};
+
 world.addEventListener('click', (e) => {
   const hit = e.target.closest('[data-act]');
   if (!hit) return;
@@ -622,8 +639,12 @@ world.addEventListener('click', (e) => {
     return;
   }
   if (hit.dataset.act === 'fold') {
+    if (unfolded.has(id)) return closeHistory(id);
+    unfolded.set(id, {
+      view: { ...cam.view }, sel, target, linked, whole, mode: mode.value, step: step.value,
+      url: location.pathname + location.search + location.hash,
+    });
     linked = null;
-    if (!unfolded.delete(id)) unfolded.add(id);
     draw();
     return stretched();
   }
@@ -632,11 +653,41 @@ world.addEventListener('click', (e) => {
   else pick(option(id), round, hit.dataset.act);
 });
 
-// The bar's count of kept, open and cut rounds. The cut count is a button that
-// puts cut rounds back on the canvas.
-const drawTally = (counts) => {
+const jumpToKept = (kept) => {
+  const cells = cellsOf(board.flow);
+  const current = kept.findIndex((pick) => pick.direction
+    ? cells.get(sel)?.direction === pick.direction
+    : pick.id === sel && pick.round === target);
+  const next = (current + 1) % kept.length;
+  const pick = kept[next];
+  if (unfolded.size) {
+    unfolded.clear();
+    linked = null;
+    draw();
+  }
+  const first = pick.direction && [...cells.values()].find((cell) =>
+    cell.direction === pick.direction && rowOf(world, cell.id)?.matches(':not([hidden])'));
+  const id = first ? first.id : pick.id;
+  const round = first ? Number(rowOf(world, id).querySelector('.rounds > .round')?.dataset.round) : pick.round;
+  if (!round) return;
+  side = null;
+  home = false;
+  focus(id, round);
+  history.replaceState(null, '', linkTo(id, round));
+  byId('kept-jump')?.focus({ preventScroll: true });
+  tell(`Kept ${next + 1} of ${kept.length} · ${pick.name}`);
+};
+
+const drawTally = ({ counts, kept }) => {
   if (counts.cut === 0) showCut = false;
-  const cuts = el('button', { type: 'button', 'aria-pressed': String(showCut), text: `${counts.cut} cut` });
+  const focused = tally.contains(document.activeElement) ? document.activeElement.id : '';
+  const label = `${counts.kept} kept`;
+  const picks = counts.kept ? el('button', {
+    id: 'kept-jump', type: 'button', text: label, 'aria-label': `${label}. Jump to next kept pick`,
+    title: 'Jump to next kept pick',
+  }) : el('b', { text: label });
+  if (counts.kept) picks.addEventListener('click', () => jumpToKept(kept));
+  const cuts = el('button', { id: 'cut-toggle', type: 'button', 'aria-pressed': String(showCut), text: `${counts.cut} cut` });
   cuts.setAttribute('aria-label', `${counts.cut} cut. ${showCut ? 'Hide them' : 'Show them'}`);
   cuts.addEventListener('click', () => {
     linked = null;
@@ -644,11 +695,12 @@ const drawTally = (counts) => {
     hideToast();
     draw();
     stretched();
-    tally.querySelector('button')?.focus();
+    byId('cut-toggle')?.focus({ preventScroll: true });
   });
   tally.hidden = shown().length === 0;
   const dot = () => el('span', { 'aria-hidden': 'true', text: '·' });
-  tally.replaceChildren(el('b', { text: `${counts.kept} kept` }), dot(), el('span', { text: `${counts.open} open` }), ...(counts.cut ? [dot(), cuts] : []));
+  tally.replaceChildren(picks, dot(), el('span', { text: `${counts.open} open` }), ...(counts.cut ? [dot(), cuts] : []));
+  if (focused) byId(focused)?.focus({ preventScroll: true });
 };
 
 const drawSelection = () => {
@@ -692,7 +744,7 @@ const draw = (revealRound = linked) => {
   }
   reportButton.hidden = !board.runs?.length;
   drawSelection();
-  drawTally(view.counts);
+  drawTally(view);
   iterate?.draw();
   tuner?.drew();
 };
@@ -1011,6 +1063,9 @@ document.addEventListener('keydown', (e) => {
     if (document.querySelector(':popover-open')) return;
     if (frames.leave()) return goHome();
     if (side) return closeSide();
+    const earlier = [...unfolded.keys()].findLast((id) =>
+      rowOf(world, id)?.querySelector('.more[aria-expanded="true"]:not([hidden])')?.checkVisibility());
+    if (earlier) return closeHistory(earlier);
     return select(null);
   }
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, select, textarea, [contenteditable], #menu')) return;
