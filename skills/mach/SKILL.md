@@ -22,8 +22,7 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Wait for or answer the board's Iterate button | [iterate](reference/iterate.md#iterate-from-the-board) |
 | Build a kept round in the project, or check the build against it | [iterate](reference/iterate.md#build) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
-| `/mach review` or a full design review | [Walk through, measure and compare](reference/review.md#full-review) |
-| Focused critique or source-only audit | [Critique](reference/review.md#critique-a-design) |
+| `/mach review`, focused critique or full design review | [Choose the smallest check](reference/review.md#choose-the-smallest-check) |
 | Explicit browser task test, including `/mach review walkthrough` or a walkthrough comparing rounds | [walkthrough](reference/walkthrough.md) |
 | Boost, soften, fun or wildcard, alone or with explore or iterate | [Creative directions](reference/DESIGN.md#creative-directions) |
 | Draw how something works, or add to the project's Sketches | [draw](reference/draw.md) |

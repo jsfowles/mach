@@ -69,7 +69,7 @@ Use the command or say it in plain words.
 | `/mach animate` | The same design with different motion. Replay each one. |
 | `/mach iterate` | Keep one, pick a winner or change a round. The original stays. |
 | `/mach compare` | Any rounds you name, next to each other. |
-| `/mach review` | A walkthrough, layout measurements and a blind comparison with a competing design. |
+| `/mach review` | The smallest check that answers your design question. |
 | `/mach draw` | A diagram of how something works. |
 | `/mach system` | A kept round becomes tokens for you to approve. |
 | `/mach build` | A kept round gets a handoff file, then goes into your project. |
@@ -92,7 +92,7 @@ Use a direction on its own, like `/mach fun 02`, or ask for alternatives with `/
 
 > /mach review 02/3 on a phone. Can someone find the cancellation fee for tomorrow’s appointment and show what proves the amount?
 
-[Full review](skills/mach/reference/review.md#full-review) uses fresh neutral agents by default. It checks what the interface can prove, measures the layout across states and compares a working alternative blind. Mach builds the alternative in a temporary copy.
+[Mach starts with the evidence it has](skills/mach/reference/review.md#choose-the-smallest-check). For a full review, it walks through the task with fresh neutral agents and critiques the layout. It tries a competing design when you ask or when the comparison could change the recommendation.
 
 Ask for [`/mach review walkthrough`](skills/mach/reference/walkthrough.md) to run the browser task alone, or for a focused critique to use the available design evidence.
 

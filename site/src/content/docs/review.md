@@ -4,16 +4,19 @@ description: Find where a design makes a task harder and check whether a revisio
 order: 5
 ---
 
+## Review a specific change
+
+> /mach review 02/3 on mobile. Does the selected row still show its monthly charge?
+
+Mach reuses captures, measurements and task results for the same round and conditions. It checks the affected states and sizes when evidence is missing. It runs another pass only when the result could change the decision.
+
 ## Run a full review
 
-> /mach review 02/3 on mobile. Can someone find the start time and tell whether they can still get a seat?
+> /mach review the full booking flow on mobile. Can someone find the start time and tell whether they can still get a seat?
 
-1. **Walk through the task.** Fresh neutral agents use the design and show the evidence behind their answers. For a reported fix, they identify the exact item under review and say what would prove it was fixed.
-2. **Measure the layout.** Check alignment, spacing, clipping and movement across the tested states and screen sizes.
-3. **Build a competing design.** Try a different layout or interaction with the same task and sample data. The alternative lives in a temporary copy.
-4. **Compare blind.** Fresh reviewers see both designs under neutral labels. They explain where each helps or gets in the way, using the same states and screen sizes.
-
-Ask for a focused critique to assess the brief and available evidence in the current chat.
+1. **Walk through the task.** Check that the review browser can show and operate the controls along the way. Fresh neutral agents use the design and show the evidence behind their answers. For a reported fix, they identify the exact item and say what would prove it was fixed.
+2. **Critique and measure the design.** Review the whole screen and related controls at each size. Check visible labels and icons against shared edges as well as control outlines. Measure space within repeated groups and use matched states to verify what it buys. Report visual issues even when the task succeeds.
+3. **Compare a competing design when it can change the decision.** Use a temporary copy with the same task, states and sample data. Fresh neutral reviewers compare matched states under neutral labels. You can also ask for a blind comparison of two existing designs.
 
 ## Use customer feedback
 
@@ -36,6 +39,6 @@ Use `/mach review walkthrough` for the browser task on its own.
 
 ## Read the results
 
-Findings name the round, state, screen size and evidence. The report explains which passes ran, where they disagreed and what remains unverified. A status change can show that someone checked off a fix. Confirming the fix itself takes evidence of the changed behavior or screen.
+Findings name the round, state, screen size and evidence. The report includes findings from each pass, where they disagreed and what remains unverified. A status change can show that someone checked off a fix. Confirming the fix itself takes evidence of the changed behavior or screen.
 
 Give the most weight to what customers reported or did. Agent visits can uncover friction worth checking with people. Simulated preference votes carry no weight in the recommendation.
