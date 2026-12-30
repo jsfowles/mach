@@ -7,13 +7,11 @@
 <title>Mach 1.0</title>
 <link rel="icon" href="/_shell/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/_shell/board.css">
-<link rel="stylesheet" href="/_shell/iterate.css">
-<link rel="stylesheet" href="/_shell/tune.css">
 </head>
 <body>
 <header class="bar">
   <div class="bar-text">
-    <span class="brand" role="img" aria-label="Mach"></span>
+    <a id="boards"><span class="brand" role="img" aria-label="Mach"></span></a>
     <h1>
       <button type="button" id="switch" popovertarget="menu" disabled>
         <span id="title">Mach 1.0</span>
@@ -33,12 +31,13 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
     </label>
   </div>
-  <div class="tally" id="tally" hidden></div>
+  <button class="tally" id="cut-toggle" type="button" hidden></button>
   <button type="button" id="report" aria-label="Run details" title="Run details" aria-controls="behind" aria-expanded="false" hidden>
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h3l2-5.5 3 11 2-5.5h3" stroke-linejoin="round"/></svg>
   </button>
-  <button type="button" id="full" aria-pressed="false">Full pages</button>
+  <button type="button" id="full" aria-pressed="false" title="Show the full height of each page">Full pages</button>
   <div class="zoom" role="group" aria-label="Zoom">
+    <span class="hint">Esc to return</span>
     <button type="button" id="zoom-out" aria-label="Zoom out">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9"/></svg>
     </button>
@@ -46,7 +45,7 @@
     <button type="button" id="zoom-in" aria-label="Zoom in">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg>
     </button>
-    <button type="button" id="zoom-fit">Fit</button>
+    <button type="button" id="zoom-fit"><span title="Fit all previews on the board (0)">Fit</span><span>Back to board</span></button>
   </div>
 </header>
 <main class="stage" id="stage">
@@ -55,9 +54,12 @@
   </div>
   <p class="empty" id="empty" role="status" hidden></p>
 </main>
+<p id="intro" hidden>
+  <strong>Cut</strong> hides a design. You can restore it anytime.
+  In the same chat, ask “Make the title bigger on <strong id="intro-option"></strong>.”
+</p>
 <nav class="menu" id="menu" popover aria-label="Boards"></nav>
 <aside class="side" id="behind" aria-label="Run details" hidden></aside>
-<aside class="side" id="comments" aria-label="Comments" hidden></aside>
 <p class="spoken" id="spoken" role="status"></p>
 <p class="notice" id="notice" role="status" hidden></p>
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>

@@ -33,8 +33,8 @@ Use a direction on a saved round or combine directions in one request.
 
 ## Share and build
 
-- **`/mach status`** finds your board and reads its rounds, picks, or comments.
-- **`/mach share`** prepares a board link for others. Choose a [read-only or live link](/docs/boards/#share-a-board).
+- **`/mach status`** finds your board and summarizes its rounds and saved decisions.
+- **`/mach share`** prepares a board link for others. Choose a [snapshot or live view](/docs/boards/#share-a-board).
 - **`/mach brand`** chooses, checks, or creates the brand guide Mach follows.
 - **`/mach system`** turns a kept round into a design system for you to approve.
 - **`/mach build`** writes a handoff for the kept round, then builds the agreed scope in your project.

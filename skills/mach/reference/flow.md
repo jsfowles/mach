@@ -4,12 +4,12 @@ Use the host’s typed or dictated request. Work in the project’s existing `.m
 
 In **All frames**, read each flow from left to right. Each design has its own row. Give consecutive steps the same `section` to keep them together. Start a new section when the task changes. **Compare** puts the alternatives for one screen side by side when they fit.
 
-On a board with a walkthrough and standalone options, use the walkthrough’s **Keep** or **Cut** to pick the whole direction. Its steps still take individual comments. The **Original concepts** section keeps each concept’s own rounds and picks.
+On a board with a walkthrough and standalone options, use **Cut** to hide the whole walkthrough. Give feedback on a step in chat. The **Original concepts** section keeps each concept’s own rounds and picks.
 
 ## Resolve the request
 
 - **Show Home in all three.** Run `node "$M" compare "$D" home`. Send the link. If it returns a fragment, use `serve` for the base URL. Show an older revision at `#ID/N`. Showing or comparing creates zero pages. **Compare** counts choices for the selected screen. **Chosen path** counts the exact pinned revisions. **All frames** restores board totals and counts each grouped walkthrough once.
-- **Change this one.** Use the exact target from Iterate or `node "$M" locate "$D" "Home" --direction drawer`. Add `--state Reserved` when needed. A frame ID, pinned revision or local board link also works. A direction link targets the current revision in that direction. A Chosen path link targets the exact pin. For a link to a screen, use the named direction or ask which frame when ambiguous. Never infer the target from another tab. For context read `summary "$D" --local --refs ID/N`.
+- **Change this one.** Use the exact target from chat or `node "$M" locate "$D" "Home" --direction drawer`. Add `--state Reserved` when needed. A frame ID, pinned revision or local board link also works. A direction link targets the current revision in that direction. A Chosen path link targets the exact pin. For a link to a screen, use the named direction or ask which frame when ambiguous. Never infer the target from another tab. For context read `summary "$D" --local --refs ID/N`.
 - **Try two more ways.** Add directions beside the selected frame. Keep the source visible.
 - **Add confirmation after checkout.** Insert a step after checkout. Render only requested positions.
 - **Choose a path.** Pin the stated direction and exceptions. A pick for one frame stays local to that frame.
@@ -46,7 +46,7 @@ The export follows relative HTML resources, CSS URLs and module imports. For fil
 
 ## Change text
 
-Declare a text leaf such as `<p data-part="event" data-field="time">Doors at 6:30 pm</p>`. Place both keys on the same element. Use a unique pair per instance. Each key starts with a letter and has up to 48 letters, digits, hyphens or underscores. Click the text in an active preview, then **Iterate**. Option-click selects a button’s text without triggering its action. For an unmarked page or layout change, copy with `start "$D" --from hd/1`, edit the draft and register it with `round "$D" hd --from hd/1 --expect hd/1 --src hd-r2.html`.
+Declare a text leaf such as `<p data-part="event" data-field="time">Doors at 6:30 pm</p>`. Place both keys on the same element. Use a unique pair per instance. Each key starts with a letter and has up to 48 letters, digits, hyphens or underscores. Use the frame and text named in chat to identify the field. For an unmarked page or layout change, copy with `start "$D" --from hd/1`, edit the draft and register it with `round "$D" hd --from hd/1 --expect hd/1 --src hd-r2.html`.
 
 To reuse a template, write a recipe like `{"template":"event.html","frames":["hd","cd"],"directions":{"drawer":{"event.time":"Doors at 6:30 pm"}},"states":{"Reserved":{"event.time":"Doors at 6:45 pm"}}}`. A step with `"state":"Reserved"` takes that override last. Run `node "$M" compose "$D" "$D/.recipe.json"` on empty positions. Keep dependent scripts, styles and assets versioned or inline. Mach snapshots the HTML. External assets continue to load by their saved URLs.
 
@@ -56,7 +56,7 @@ node "$M" field "$D" hd/1 event.time "Doors at 6:45 pm"
 node "$M" undo "$D" hd/2
 ```
 
-Use `field` directly for text edits. Skip `start --from` here because it reserves the same draft filename. Each write returns new references. For an explicit shared edit, append `--refs cd/1` to `field` or `undo` with the other exact revisions in the same direction and template version. On conflict, preserve drafts and resolve the current selection again. Follow [Iterate](iterate.md#iterate-from-the-board) for a request sent by the board. Finish only the revisions actually created.
+Use `field` directly for text edits. Skip `start --from` here because it reserves the same draft filename. Each write returns new references. For an explicit shared edit, append `--refs cd/1` to `field` or `undo` with the other exact revisions in the same direction and template version. On conflict, preserve drafts and resolve the current selection again. Finish only the revisions actually created.
 
 When the request compares two factors on one surface, set `"presentation":"comparison"` at the top of the flow file. Name one factor on each step or state and the other on each direction. Use the same template and compose the four combinations. Share the whole board so both factors stay visible on every card. Screen and direction links still resolve within the board. Give your pick and reason separately. Use Keep to record a tentative preference and confirm the exact revision with `locate` before building. Read `summary "$D" --decisions` and carry confirmed requirements into the handoff with `hold`. Use the default presentation for a journey across multiple screens.
 

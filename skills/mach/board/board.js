@@ -1,21 +1,19 @@
-import { addSettings, drawThumb, facts, fetchBoards, isFresh, markSeen, seen } from './boards.js';
+import { addSettings, boardHref, drawThumb, facts, fetchBoards, isFresh, markSeen, rememberProject, seen, syncItems } from './boards.js';
 import { createCamera } from './camera.js';
 import { el, passKey } from './dom.js';
 import { createFrames } from './frames.js';
-import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, stateOf, whereIs } from './rows.js';
-import { canvasView, cellsOf, comingOptions, commentMax, fieldKey, flaw, latestRound, roundStatus, routeOf, sizesDefault, timeSpent, walkthroughsOf } from './shape.mjs';
+import { drawComing, drawRows, panelOf, pinHeadings, placeRows, rowOf, selectPanel, whereIs } from './rows.js';
+import { canvasView, cellsOf, comingOptions, flaw, latestRound, roundStatus, routeOf, sizesDefault, walkthroughsOf } from './shape.mjs';
 
 const byId = (id) => document.getElementById(id);
 const stage = byId('stage');
 const pane = byId('pane');
 const world = byId('world');
-// An exported copy is read-only: nothing behind it saves a pick or a comment.
 const frozen = document.documentElement.hasAttribute('data-frozen');
 // The local hub speaks HTTP. Only the review tunnel uses HTTPS.
 const shared = frozen || location.protocol === 'https:';
 world.toggleAttribute('data-shared', shared);
 let reviewOrigin = null;
-const notes = byId('comments');
 const behind = byId('behind');
 const reportButton = byId('report');
 const bar = document.querySelector('.bar');
@@ -23,9 +21,12 @@ const bar = document.querySelector('.bar');
 new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.offsetHeight}px`)).observe(bar);
 const notice = byId('notice');
 const toast = byId('toast');
-const tally = byId('tally');
+const tally = byId('cut-toggle');
 const fullButton = byId('full');
 const empty = byId('empty');
+let showIntro = !shared && !Object.keys(seen()).length;
+const intro = byId('intro');
+let introChoices = [];
 const journey = byId('journey');
 const mode = byId('mode');
 const step = byId('step');
@@ -34,7 +35,6 @@ const level = byId('zoom-level');
 let board = null;
 let sel = null;
 let target = null;
-let field;
 let side = null;
 let showCut = false;
 let linked = null;
@@ -42,7 +42,6 @@ const unfolded = new Map();
 let full = localStorage.getItem('mock-board-full') === 'yes';
 let offline = false;
 let placed = false;
-const drafts = new Map();
 const comparing = () => board?.flow?.presentation === 'comparison';
 
 // Follow the step at the reviewer's zoom, or fit it automatically. A step link is
@@ -129,7 +128,6 @@ const trackVisibleStep = () => {
 
 const goStep = (initial = false, ref = null) => {
   frames.leave();
-  field = undefined;
   const [key, round] = ref?.split('/') ?? [];
   sel = key ?? null;
   target = round ? Number(round) : null;
@@ -184,11 +182,7 @@ const say = (text) => {
 
 const option = (id) => shown().find((o) => o.id === id);
 // Leave space for the open panel on a wide canvas.
-const room = { behind: 378, iterate: 352, comments: 300, tune: 352 };
-const right = () => (side && pane.clientWidth > 600 ? room[side] : 32);
-// Only a local board on a hub that knows Iterate gets the button.
-let iterate = null;
-let tuner = null;
+const right = () => (side && pane.clientWidth > 600 ? 378 : 32);
 let wasMoving = false;
 
 const cam = createCamera({
@@ -196,7 +190,7 @@ const cam = createCamera({
   pane,
   world,
   press: (from) => {
-    if (from.closest('.head, .more, .opt .link, .frame a')) return false;
+    if (from.closest('.head, .more, .opt .link, .frame a, .cut, .empty button')) return false;
     frames.leave(from);
     return true;
   },
@@ -229,7 +223,6 @@ const focus = (id, round) => {
   trackStep(id);
   frames.leave();
   const expand = linked || !panelOf(world, id, round);
-  field = undefined;
   sel = id;
   target = round;
   if (expand) draw(`${id}/${round}`);
@@ -337,6 +330,7 @@ let whole = false;
 // Whether leaving a close-up goes back to the fitted view it came from.
 let home = false;
 const fit = () => {
+  if (!empty.hidden) return;
   if (!whole && board?.flow && mode.value && mode.value !== 'compare') {
     const [frame] = stepRows();
     if (frame) return cam.focus(frame.hasAttribute('data-matrix-cell') ? rowBox(frame) : frame, right(), true);
@@ -357,6 +351,10 @@ const goHome = () => {
   home = false;
 };
 const showAll = () => {
+  if (world.querySelector('iframe:popover-open')) {
+    frames.leave();
+    return;
+  }
   home = false;
   whole = true;
   frames.leave();
@@ -380,38 +378,37 @@ const stretched = () => {
   refit = setTimeout(() => cam.auto && fit(), 60);
 };
 
-// A tap on a frame too small to use brings its round up close first.
+// Use the actual phone width for mobile previews and desktop-first boards
+// awaiting their phone size. Explicit desktop-only frames keep their viewport.
+const phonePreview = (box) => {
+  const size = box.closest('.frame').dataset.size;
+  if (size === 'phone') return true;
+  return size === 'desktop' && board.polish === 'phone' && !box.closest('.frames').querySelector('[data-size="phone"]');
+};
+
 const frames = createFrames({
   pane,
-  entered: (box, { small }) => {
+  entered: (box, { frame, small }) => {
     const { id, round } = whereIs(box);
     select(id, round);
-    if (!small && cam.view.k >= 0.5) return;
+    if (pane.clientWidth <= 600 && frame.showPopover && phonePreview(box)) {
+      frame.popover = 'manual';
+      frame.showPopover();
+      return;
+    }
+    const rect = box.getBoundingClientRect();
+    const bounds = pane.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const centerVisible = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    if (!small && cam.view.k >= 0.5 && centerVisible) return;
     home ||= cam.auto;
     cam.focus(pane.clientWidth <= 600 ? box : closeUp(id, round), right());
   },
   focused: reveal,
   grew: stretched,
   left: () => goHome(),
-  ready: (box, doc) => {
-    tuner?.ready(box, doc);
-    if (!shared && doc.querySelector('[data-field][data-part]')) {
-      doc.addEventListener('click', (e) => {
-        const node = e.target.closest('[data-field][data-part]');
-        const { id, round } = whereIs(box);
-        if (id !== sel || round !== target) return;
-        field = undefined;
-        if (!node || (!e.altKey && node.closest('button, a, input, label, [role="button"]'))) return;
-        const key = `${node.dataset.part}.${node.dataset.field}`;
-        if (!fieldKey(key)) return;
-        if (e.altKey) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-        }
-        field = key;
-        tell(`Selected ${key} · Iterate to edit this text`);
-      }, true);
-    }
+  ready: (box) => {
     // The page has faded in over its skeleton by then.
     setTimeout(() => box.querySelector('.sketch')?.remove(), 400);
   },
@@ -434,6 +431,7 @@ const post = async (path, data) => {
 let toastTimer = 0;
 const hideToast = () => {
   clearTimeout(toastTimer);
+  if (toast.contains(document.activeElement)) tally.focus({ preventScroll: true });
   toast.hidden = true;
 };
 
@@ -451,30 +449,43 @@ const stillCut = (o, round) => o?.rounds[round - 1] && roundStatus(o, round - 1)
 const offerUndo = (label, undo) => {
   toast.firstElementChild.textContent = `Cut ${label}`;
   toast.lastElementChild.hidden = false;
-  toast.lastElementChild.onclick = () => {
+  toast.lastElementChild.onclick = async () => {
     hideToast();
-    undo();
+    await undo();
+    if (!cam.auto) fit();
   };
   toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 6000);
 };
 
-// Pressing a round's current pick again clears it.
+const afterCut = (label, undo, id) => {
+  const folded = id && unfolded.delete(id);
+  const redraw = folded || showCut || linked || !intro.hidden;
+  showIntro = false;
+  if (redraw) {
+    showCut = false;
+    linked = null;
+    draw();
+  }
+  if (sel && target && !panelOf(world, sel, target)) select(null);
+  if (!cam.auto || redraw) fit();
+  offerUndo(label, undo);
+  if (document.activeElement === document.body) toast.lastElementChild.focus({ preventScroll: true });
+};
+
 const pick = async (o, round, status) => {
   const previous = roundStatus(o, round - 1);
-  const next = previous === status ? 'open' : status;
   try {
-    await post('api/pick', { id: o.id, round, status: next });
-    iterate?.picked();
-    if (next === 'cut' && !showCut && stillCut(option(o.id), round)) {
-      offerUndo(`${o.id} ${o.name}, round ${round}`, () => {
+    await post('api/pick', { id: o.id, round, status });
+    if (status === 'cut' && stillCut(option(o.id), round)) {
+      afterCut(`${o.id} ${o.name}, round ${round}`, () => {
         const current = option(o.id);
-        if (stillCut(current, round)) pick(current, round, previous);
-      });
+        if (stillCut(current, round)) return pick(current, round, previous);
+      }, o.id);
     } else hideToast();
   } catch (err) {
-    say(`That pick did not save. ${err.message}`);
+    say(`That change did not save. ${err.message}`);
   }
 };
 
@@ -482,15 +493,14 @@ const pickWalkthrough = async (direction, status) => {
   const item = walkthroughsOf(board).get(direction);
   if (!item) return;
   const previous = item.status ?? 'open';
-  const next = previous === status ? 'open' : status;
   const stillCut = () => walkthroughsOf(board).get(direction)?.status === 'cut';
   try {
-    await post('api/walkthrough', { direction, status: next });
-    if (next === 'cut' && !showCut && stillCut()) {
-      offerUndo(item.name, () => { if (stillCut()) pickWalkthrough(direction, previous); });
+    await post('api/walkthrough', { direction, status });
+    if (status === 'cut' && stillCut()) {
+      afterCut(item.name, () => stillCut() && pickWalkthrough(direction, previous));
     } else hideToast();
   } catch (err) {
-    say(`That walkthrough pick did not save. ${err.message}`);
+    say(`That change did not save. ${err.message}`);
   }
 };
 
@@ -515,7 +525,6 @@ const copy = async (text) => {
 
 const select = (id, round = null) => {
   trackStep(id);
-  field = undefined;
   sel = id;
   target = round;
   if (id === null) side = null;
@@ -528,27 +537,7 @@ const select = (id, round = null) => {
   drawSide();
 };
 
-// The panel shares the side with comments and run details.
-const showIterate = (on) => {
-  if ((side === 'iterate') === on) return;
-  const inside = iterate.panel.contains(document.activeElement);
-  side = on ? 'iterate' : null;
-  drawSelection();
-  drawSide();
-  if (cam.auto) fit();
-  if (on) iterate.focus();
-  else if (inside) iterate.button.focus({ preventScroll: true });
-};
-
 const closeSide = () => {
-  if (side === 'iterate') return showIterate(false);
-  if (side === 'tune') {
-    const button = panelOf(world, sel, target)?.querySelector('.tune');
-    side = null;
-    drawSide();
-    cam.refresh();
-    return button?.focus({ preventScroll: true });
-  }
   if (side === 'behind') {
     history.replaceState(null, '', sel ? linkTo(sel, target) : location.pathname);
     const panel = sel && panelOf(world, sel, target);
@@ -559,29 +548,6 @@ const closeSide = () => {
   drawSelection();
   drawSide();
   if (cam.auto) fit();
-};
-
-const talk = (id, round) => {
-  if (side === 'comments' && sel === id && target === round) return closeSide();
-  side = 'comments';
-  select(id, round);
-  if (cam.auto) fit();
-  notes.querySelector('textarea')?.focus();
-};
-
-// The panel takes room from the canvas, so bring the round into what is left. A
-// narrow screen shows only the design.
-const tuneView = () => {
-  const panel = panelOf(world, sel, target);
-  cam.focus((pane.clientWidth <= 600 && panel.querySelector('.view')) || panel, right());
-};
-
-const tune = (id, round) => {
-  if (side === 'tune' && sel === id && target === round) return closeSide();
-  side = 'tune';
-  select(id, round);
-  tuneView();
-  tuner.panel.querySelector('input')?.focus({ preventScroll: true });
 };
 
 reportButton.addEventListener('click', () => {
@@ -603,7 +569,6 @@ const closeHistory = (id) => {
   if (before.mode === mode.value && (mode.value !== 'compare' || before.step === step.value)) {
     ({ sel, target, linked, whole } = before);
     step.value = before.step;
-    field = undefined;
     home = false;
     history.replaceState(null, '', before.url);
     cam.restore(before.view);
@@ -616,6 +581,7 @@ const closeHistory = (id) => {
 world.addEventListener('click', (e) => {
   const hit = e.target.closest('[data-act]');
   if (!hit) return;
+  if (shared && hit.classList.contains('cut')) return;
   const walkthrough = hit.closest('[data-walkthrough]');
   if (walkthrough) return pickWalkthrough(walkthrough.dataset.walkthrough, hit.dataset.act);
   const { id, round } = whereIs(hit);
@@ -648,63 +614,38 @@ world.addEventListener('click', (e) => {
     draw();
     return stretched();
   }
-  if (hit.dataset.act === 'talk') talk(id, round);
-  else if (hit.dataset.act === 'tune') tune(id, round);
-  else pick(option(id), round, hit.dataset.act);
+  pick(option(id), round, hit.dataset.act);
 });
 
-const jumpToKept = (kept) => {
-  const cells = cellsOf(board.flow);
-  const current = kept.findIndex((pick) => pick.direction
-    ? cells.get(sel)?.direction === pick.direction
-    : pick.id === sel && pick.round === target);
-  const next = (current + 1) % kept.length;
-  const pick = kept[next];
-  if (unfolded.size) {
-    unfolded.clear();
-    linked = null;
-    draw();
-  }
-  const first = pick.direction && [...cells.values()].find((cell) =>
-    cell.direction === pick.direction && rowOf(world, cell.id)?.matches(':not([hidden])'));
-  const id = first ? first.id : pick.id;
-  const round = first ? Number(rowOf(world, id).querySelector('.rounds > .round')?.dataset.round) : pick.round;
-  if (!round) return;
-  side = null;
-  home = false;
-  focus(id, round);
-  history.replaceState(null, '', linkTo(id, round));
-  byId('kept-jump')?.focus({ preventScroll: true });
-  tell(`Kept ${next + 1} of ${kept.length} · ${pick.name}`);
+const toggleCuts = () => {
+  linked = null;
+  showCut = !showCut;
+  hideToast();
+  draw();
+  fit();
+  tally.focus({ preventScroll: true });
 };
+tally.addEventListener('click', toggleCuts);
 
-const drawTally = ({ counts, kept }) => {
-  if (counts.cut === 0) showCut = false;
-  const focused = tally.contains(document.activeElement) ? document.activeElement.id : '';
-  const label = `${counts.kept} kept`;
-  const picks = counts.kept ? el('button', {
-    id: 'kept-jump', type: 'button', text: label, 'aria-label': `${label}. Jump to next kept pick`,
-    title: 'Jump to next kept pick',
-  }) : el('b', { text: label });
-  if (counts.kept) picks.addEventListener('click', () => jumpToKept(kept));
-  const cuts = el('button', { id: 'cut-toggle', type: 'button', 'aria-pressed': String(showCut), text: `${counts.cut} cut` });
-  cuts.setAttribute('aria-label', `${counts.cut} cut. ${showCut ? 'Hide them' : 'Show them'}`);
-  cuts.addEventListener('click', () => {
-    linked = null;
-    showCut = !showCut;
-    hideToast();
-    draw();
-    stretched();
-    byId('cut-toggle')?.focus({ preventScroll: true });
-  });
-  tally.hidden = shown().length === 0;
-  const dot = () => el('span', { 'aria-hidden': 'true', text: '·' });
-  tally.replaceChildren(picks, dot(), el('span', { text: `${counts.open} open` }), ...(counts.cut ? [dot(), cuts] : []));
-  if (focused) byId(focused)?.focus({ preventScroll: true });
+const drawTally = ({ counts }) => {
+  if (!counts.cut) showCut = false;
+  tally.hidden = shared || !counts.cut;
+  tally.textContent = showCut ? 'Hide cut' : `${counts.cut} cut`;
+  tally.title = showCut ? 'Hide cut designs' : 'Show cut designs to restore them';
+  tally.setAttribute('aria-expanded', String(showCut));
+  tally.setAttribute('aria-label', `${showCut ? 'Hide' : 'Show'} ${counts.cut} cut ${counts.cut === 1 ? 'design' : 'designs'}`);
 };
 
 const drawSelection = () => {
-  selectPanel(world, sel, target, side === 'comments');
+  selectPanel(world, sel, target);
+  if (introChoices.length) {
+    const selected = introChoices.find((row) => row.option.id === sel);
+    const example = selected ?? introChoices.find((row) => row.unfolded) ?? introChoices[0];
+    const round = selected?.rounds.find((r) => r.shown && r.n === target);
+    byId('intro-option').textContent = round && selected.rounds.length > 1
+      ? `${sel}, round ${round.n}`
+      : example.option.id;
+  }
   if (world.hasAttribute('data-matrix')) {
     const active = mode.value.startsWith('dir:') ? stepRows()[0] : rowOf(world, sel ?? linkSpot());
     const prior = world.querySelector(':scope > [data-focused-row]');
@@ -726,6 +667,25 @@ const drawPlan = () => {
   if (coming[0]?.state === 'now') ticking = setTimeout(drawPlan, 1000);
 };
 
+// Check the dev server once per URL, even when several sizes use it.
+const unavailable = new Set();
+const checking = new Set();
+let previews = new Set();
+const checkPreview = async (src) => {
+  if (checking.has(src)) return;
+  checking.add(src);
+  const response = await fetch(src, {
+    method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(4000),
+  }).catch(() => null);
+  checking.delete(src);
+  // Cross-origin responses hide their status. Some dev servers reject HEAD.
+  const failed = !response || (!response.ok && response.type !== 'opaque' && response.status !== 405);
+  if (!previews.has(src) || failed === unavailable.has(src)) return;
+  if (failed) unavailable.add(src);
+  else unavailable.delete(src);
+  draw();
+};
+
 // Draws the board as it stands: which rounds are on the canvas, the words and
 // picks on them, and the counts in the bar.
 const draw = (revealRound = linked) => {
@@ -734,19 +694,37 @@ const draw = (revealRound = linked) => {
   const view = canvasView(board, { showCut, unfolded, reveal: revealRound, ...projection });
   linked = view.revealed;
   const coming = comingOptions(board);
-  tiles = drawRows(world, view, reviewOrigin, frames, { coming, sizes: board.sizes ?? sizesDefault });
+  const previous = previews;
+  previews = new Set();
+  for (const { rounds } of view.rows) {
+    for (const { shown, round } of rounds) {
+      const src = round.built?.url;
+      if (shown && src) previews.add(src);
+    }
+  }
+  for (const src of previews) if (!previous.has(src)) checkPreview(src);
+  tiles = drawRows(world, view, reviewOrigin, frames, { coming, sizes: board.sizes ?? sizesDefault, unavailable });
   drawPlan();
   tiles.columns = placeRows(world, board, coming, projection, view.walkthroughs, showCut);
-  if (board.flow) {
-    empty.hidden = [...world.children].some((node) => !node.hidden);
-    if (!empty.hidden) empty.textContent = comparing() ? 'Waiting for the first option. Options appear here as they are built.'
-      : mode.value === 'chosen' ? 'No pinned revisions are available.' : 'No frames in this view. Choose another step or view.';
+  empty.hidden = [...world.children].some((node) => node.dataset.id && !node.hidden);
+  introChoices = showIntro && empty.hidden && !board.sizes?.drawing ? view.rows.filter((row) => row.shown && !row.option.kind) : [];
+  intro.hidden = !introChoices.length;
+  if (!empty.hidden) {
+    if (!shared && view.counts.cut && !showCut) {
+      const show = el('button', { type: 'button', text: 'Show cut designs' });
+      show.addEventListener('click', toggleCuts);
+      empty.replaceChildren('All designs are cut.', show);
+    } else if (view.counts.cut) {
+      empty.textContent = 'No designs to show.';
+    } else if (!board.flow || comparing()) {
+      empty.textContent = shared ? 'No previews to show yet.' : 'Your first preview will appear here automatically.';
+    } else {
+      empty.textContent = mode.value === 'chosen' ? 'No pinned revisions are available.' : 'No frames in this view. Choose another step or view.';
+    }
   }
   reportButton.hidden = !board.runs?.length;
   drawSelection();
   drawTally(view);
-  iterate?.draw();
-  tuner?.drew();
 };
 
 const setFull = (on) => {
@@ -882,10 +860,6 @@ const reportContent = (runs, previews) => {
 };
 
 const drawSide = () => {
-  // A saved round leaves the canvas before the panel moves on to the new one.
-  if (side === 'tune' && !tuner.saving() && !(sel !== null && tuner.can(sel, target))) side = null;
-  tuner?.show(side === 'tune' ? { id: sel, round: target } : null);
-  iterate?.draw();
   const runs = board.runs ?? [];
   behind.hidden = side !== 'behind' || !runs.length;
   if (!behind.hidden) {
@@ -910,93 +884,6 @@ const drawSide = () => {
     behind.replaceChildren();
     behind.scrollTop = 0;
   }
-  const o = side === 'comments' && sel !== null ? option(sel) : undefined;
-  notes.hidden = !o;
-  if (!o) {
-    delete notes.dataset.sig;
-    return notes.replaceChildren();
-  }
-  const last = o.rounds.length;
-  const round = target >= 1 && target <= last ? target : last;
-  const current = o.rounds[round - 1];
-  const quotes = current.said ?? [];
-  const previewFirst = rowOf(world, o.id)?.hasAttribute('data-preview-first');
-  const details = previewFirst ? [
-    o.axis,
-    o.note,
-    current.note && `Changed in round ${round}: ${current.note}`,
-    o.holds?.length ? `Must stay: ${o.holds.join(' · ')}` : '',
-  ].filter(Boolean) : [];
-  const timing = previewFirst ? stateOf(o, timeSpent(board, o)) : null;
-  const sig = JSON.stringify([o.id, round, last, quotes, previewFirst, details, timing?.textContent]);
-  if (notes.dataset.sig === sig) return;
-  notes.dataset.sig = sig;
-
-  const key = linkTo(o.id, round);
-  const field = el('textarea', { id: 'comment-text', rows: 3, maxlength: commentMax, placeholder: 'What should change?' });
-  field.value = drafts.get(key) ?? '';
-  field.addEventListener('input', () => {
-    drafts.set(key, field.value);
-  });
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      form.requestSubmit();
-    }
-  });
-  const which =
-    last > 1 &&
-    el('select', { id: 'comment-round', 'aria-label': 'Round' }, o.rounds.map((_, i) => el('option', { value: i + 1, selected: i + 1 === round, text: `Round ${i + 1}${i + 1 === last ? ', latest' : ''}` })));
-  if (which) {
-    which.addEventListener('change', () => {
-      select(o.id, Number(which.value));
-      notes.querySelector('textarea')?.focus();
-    });
-  }
-  const form = el('form', { class: 'say' }, [
-    el('label', { for: 'comment-text', text: last > 1 ? 'Your feedback on' : 'Your feedback' }),
-    which,
-    field,
-    el('div', { class: 'send' }, [el('span', { class: 'hint', text: '⌘ Return to add' }), el('button', { type: 'submit', text: 'Add comment' })]),
-  ].filter(Boolean));
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const sent = field.value;
-    const text = sent.trim();
-    if (!text) return field.focus();
-    const button = form.querySelector('button');
-    if (button.disabled) return;
-    button.disabled = true;
-    try {
-      await post('api/comment', { id: o.id, round, text });
-      if (drafts.get(key) === sent) drafts.delete(key);
-      if (sel === o.id && target === round && side === 'comments') {
-        const current = notes.querySelector('textarea');
-        if (current?.value === sent) current.value = '';
-        current?.focus();
-      }
-    } catch (err) {
-      say(`That comment did not save. ${err.message}`);
-    } finally {
-      button.disabled = false;
-    }
-  });
-  // The agent can write board.json while the reviewer types; keep their cursor in the box.
-  const old = notes.querySelector('textarea');
-  const typing = old !== null && document.activeElement === old && old.value === field.value;
-  notes.replaceChildren(
-    el('header', {}, [el('h2', { text: `${o.id} ${o.name}` }), closer(closeSide)]),
-    ...(previewFirst ? [el('p', { class: 'none' }, [timing ?? `${last} ${last === 1 ? 'round' : 'rounds'}`])] : []),
-    ...details.map((text) => el('p', { class: 'round-detail', text })),
-    form,
-    quotes.length
-      ? el('ol', { class: 'quotes' }, quotes.map((words) => el('li', { text: words })))
-      : el('p', { class: 'none', text: `No comments on round ${round} yet.` }),
-  );
-  if (typing) {
-    field.focus();
-    field.setSelectionRange(old.selectionStart, old.selectionEnd);
-  }
 };
 
 const render = () => {
@@ -1005,8 +892,6 @@ const render = () => {
   const product = board.flow ? 'Mach 2.0' : 'Mach 1.0';
   document.title = board.title ? `${board.title} · ${product}` : product;
   const options = [...shown(), ...comingOptions(board)];
-  empty.hidden = options.length > 0;
-  empty.textContent = empty.hidden ? '' : 'Waiting for the first option. Options appear here as they are built.';
   if (sel !== null && !option(sel)) sel = null;
   const opening = !placed;
   if (options.length > 0) placed = true;
@@ -1060,7 +945,7 @@ const load = async () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (document.querySelector(':popover-open')) return;
+    if (document.querySelector(':popover-open:not(iframe)')) return;
     if (frames.leave()) return goHome();
     if (side) return closeSide();
     const earlier = [...unfolded.keys()].findLast((id) =>
@@ -1080,6 +965,7 @@ byId('zoom-out').addEventListener('click', () => cam.zoomBy(0.8));
 byId('zoom-fit').addEventListener('click', showAll);
 document.addEventListener('keydown', passKey);
 window.addEventListener('resize', () => {
+  if (pane.clientWidth > 600 && world.querySelector('iframe:popover-open')) frames.leave();
   if (board?.flow) draw();
   if (cam.auto) fit();
   else cam.refresh();
@@ -1103,13 +989,12 @@ const listen = () => {
       load();
       sawChange();
     } else if (msg.type === 'files') frames.reload(msg.paths);
-    iterate?.load();
     checkShare();
     if (document.hidden) quiet();
   });
   feed.addEventListener('error', () => {
     offline = true;
-    say('The board server stopped. Picks and comments will not save until it is back.');
+    say('The board server stopped. Changes will not save until it is back.');
   });
   feed.addEventListener('open', () => {
     if (!offline) return;
@@ -1128,35 +1013,40 @@ document.addEventListener('visibilitychange', () => {
 const me = location.pathname.match(/^\/b\/([^/]+)\//)?.[1];
 const switcher = byId('switch');
 const menu = byId('menu');
-// Called when this board changes while the reviewer has it open, so their own picks and
-// comments never mark it as new.
+// Changes made here should not mark this board as new.
 let sawChange = () => {};
 const startSwitcher = () => {
+  const boards = byId('boards');
   let list = [];
-  let drawn = '';
+  const links = el('div');
 
   const item = (b, was) => {
     const fresh = b.id !== me && isFresh(b, was);
     const thumb = el('span', { class: 'thumb' });
-    drawThumb(thumb, b);
-    return el('a', { href: `/b/${b.id}/`, class: fresh && 'fresh', 'aria-current': b.id === me && 'page' }, [
+    if (shared) drawThumb(thumb, b);
+    else if (b.latest) drawThumb(thumb, { ...b.latest, id: b.id });
+    return el('a', { href: boardHref(b), class: fresh && 'fresh', 'aria-current': b.id === me && 'page' }, [
       thumb,
-      el('span', { class: 'name', text: b.title }),
-      el('span', { class: 'more', text: [fresh && 'New', b.tree, facts(b)].filter(Boolean).join(' · ') }),
+      el('span', { class: 'name', text: b.title }, fresh ? [el('span', { class: 'spoken', text: ', updated' })] : []),
+      el('span', { class: 'more', text: [b.tree, facts(b)].filter(Boolean).join(' · ') }),
     ]);
   };
 
   // The menu's pictures are built only once it is open.
   const drawMenu = () => {
     const was = seen();
-    const sig = JSON.stringify(list.map((b) => [b.id, b.project, b.title, b.cover, b.changed, isFresh(b, was)]));
-    if (sig === drawn) return;
-    drawn = sig;
-    menu.replaceChildren(
-      el('h2', { text: list[0].project }),
-      ...list.map((b) => item(b, was)),
-      el('a', { class: 'all', href: '/', text: 'All boards' }),
-    );
+    if (!links.isConnected || menu.firstChild.textContent !== list[0].project) {
+      menu.replaceChildren(
+        el('h2', { text: list[0].project }), links,
+        el('a', { class: 'all', href: boards.href, text: shared ? 'All boards' : 'Project boards' }),
+      );
+    }
+    const active = document.activeElement;
+    const key = (b) => JSON.stringify([b.id, b.title, b.tree, b.changed, b.latest, isFresh(b, was)]);
+    syncItems(links, list, key, (b) => item(b, was));
+    if (active?.pathname && !active.isConnected) {
+      [...links.children].find((a) => a.pathname === active.pathname)?.focus({ preventScroll: true });
+    }
   };
 
   const refresh = async () => {
@@ -1167,10 +1057,17 @@ const startSwitcher = () => {
     });
     const mine = next?.find((b) => b.id === me);
     if (!mine) return;
+    if (mine.project !== list[0]?.project) {
+      if (!shared) rememberProject(mine.project);
+      boards.href = shared ? '/' : `/?project=${encodeURIComponent(mine.project)}`;
+      boards.title = shared ? 'All boards' : `Back to ${mine.project} boards`;
+      boards.setAttribute('aria-label', `Mach · ${boards.title}`);
+    }
     // Tunnel visitors have no local event stream. Reuse the switcher's check.
     const previous = list.find((b) => b.id === me);
     if (shared && previous && previous.changed !== mine.changed) load();
-    list = next.filter((b) => b.project === mine.project).sort((a, b) => b.changed - a.changed);
+    list = next.filter((b) => b.project === mine.project);
+    if (shared) list.sort((a, b) => b.changed - a.changed);
     if (!document.hidden) markSeen(mine);
     const was = seen();
     const news = list.filter((b) => b.id !== me && isFresh(b, was)).length;
@@ -1184,7 +1081,15 @@ const startSwitcher = () => {
     // Safari leaves focus on the page when the menu closes, so hand it back.
     if (e.newState !== 'open') return (document.activeElement === document.body || menu.contains(document.activeElement)) && switcher.focus();
     drawMenu();
+    if (!shared) refresh();
     menu.querySelector('[aria-current]')?.focus();
+  });
+  // A thumbnail can focus an input in its own document while loading.
+  menu.addEventListener('focusout', ({ target, relatedTarget }) => {
+    if (relatedTarget) return;
+    requestAnimationFrame(() => {
+      if (menu.matches(':popover-open') && document.activeElement.matches('#menu .thumb iframe')) target.focus({ preventScroll: true });
+    });
   });
   menu.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -1196,8 +1101,24 @@ const startSwitcher = () => {
 
   sawChange = refresh;
   refresh();
-  setInterval(() => document.hidden || refresh(), 4000);
-  document.addEventListener('visibilitychange', () => document.hidden || refresh());
+  // Local board edits already arrive over the event stream. Check other boards
+  // less often while the menu is closed, and catch up as soon as it opens.
+  let last = Date.now();
+  const tick = () => {
+    if (document.hidden) return;
+    for (const src of previews) {
+      if (['localhost', '127.0.0.1', '[::1]'].includes(new URL(src).hostname)) checkPreview(src);
+    }
+    if (shared || menu.matches(':popover-open') || Date.now() - last >= 30000) {
+      last = Date.now();
+      refresh();
+    }
+  };
+  setInterval(tick, 4000);
+  document.addEventListener('visibilitychange', () => {
+    last = 0;
+    tick();
+  });
 };
 // Share: publish a read-only copy and hand back its link. Only the local board
 // has it; a published or tunnelled copy cannot publish.
@@ -1243,7 +1164,7 @@ const addShare = () => {
     };
     const parts = link
       ? [
-        el('p', { text: `${signIn ? `Only people who can sign in to ${new URL(link).host} can view it.` : 'Anyone with this link can view the board.'} Keep and comments stay here.` }),
+        el('p', { text: signIn ? `Only people who can sign in to ${new URL(link).host} can view it.` : 'Anyone with this link can view the board.' }),
         el('a', { class: 'link', href: link, target: '_blank', rel: 'noopener', text: link.replace(/^https:\/\//, '') }),
         el('p', { text: changed ? 'The board has changed since you last shared it. Update the link to share the changes.' : 'The link is up to date.' }),
         el('div', { class: 'actions' }, [
@@ -1253,7 +1174,7 @@ const addShare = () => {
         action('Unpublish', () => call(true), 'quiet'),
       ]
       : [
-        el('p', { text: 'Publish a read-only copy and get a link to share. Keep and comments stay here.' }),
+        el('p', { text: 'Publish a read-only copy and get a link to share.' }),
         el('div', { class: 'actions' }, [action('Publish', () => call(false), 'main')]),
       ];
     if (status) parts.push(el('p', { class: 'status', role: 'status', text: status }));
@@ -1276,46 +1197,8 @@ const addShare = () => {
   draw();
 };
 
-// An older hub answers 404 and serves no iterate.js, and the board works without it.
-const addIterate = async () => {
-  const res = await fetch('api/iterate').catch(() => null);
-  if (!res?.ok) return;
-  const { createIterate } = await import('./iterate.js');
-  iterate = createIterate({ world, getBoard: () => board, selection: () => sel && target ? { ref: `${sel}/${target}`, field } : null, open: () => side === 'iterate', show: showIterate, fit, tell, copy });
-  await iterate.load();
-};
-
-// A hub started before Tune has no tune.js, and the board works without it.
-const addTuner = async () => {
-  const { createTuner } = await import('./tune.js').catch(() => ({}));
-  if (!createTuner) return;
-  tuner = createTuner({
-    frames,
-    panelOf: (id, round) => panelOf(world, id, round),
-    next: (id) => (option(id)?.rounds.length ?? 0) + 1,
-    close: () => side === 'tune' && closeSide(),
-    save: async ({ id, round }, was, now) => {
-      try {
-        await post('api/tune', { id, round, was, now });
-      } catch (err) {
-        say(`That round did not save. ${err.message}`);
-        return false;
-      }
-      const made = option(id).rounds.findLastIndex((r) => r.tuned && r.from === `${id}/${round}`) + 1;
-      if (made && side === 'tune' && sel === id && target === round) {
-        focus(id, made);
-        tuneView();
-      }
-      tell(`Saved as round ${made}. Round ${round} is in the history.`);
-      return true;
-    },
-  });
-};
-
 addSettings();
 if (!shared) addShare();
-if (!shared) addIterate();
-if (!shared) addTuner();
 if (me && !frozen) startSwitcher();
 
 load();

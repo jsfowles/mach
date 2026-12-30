@@ -195,6 +195,13 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
         attrs[key] = String(val);
         if (key.startsWith('data-')) this.dataset[key.slice(5)] = String(val);
       },
+      toggleAttribute(key, on) {
+        if (on) this.setAttribute(key, '');
+        else {
+          delete attrs[key];
+          if (key.startsWith('data-')) delete this.dataset[key.slice(5)];
+        }
+      },
       append(...kids) { for (const kid of kids) this.insertBefore(typeof kid === 'string' ? element('#text') : kid, null); },
       prepend(...kids) { children.unshift(...kids.map((kid) => { kid.remove(); return kid; })); },
       insertAdjacentHTML() {},
@@ -231,7 +238,15 @@ test('drawing skips hidden history, opens a single link and leaves unchanged fra
   assert.equal(world.querySelector('preview'), current);
   edits.pick(b, { id: '07', round: 7, status: 'kept' });
   draw();
+  const marker = world.querySelector('.round[data-round="7"] .done');
+  assert.equal(marker.hidden, true);
+  edits.built(b, { ref: '07/7' });
   draw();
+  assert.equal(marker.hidden, false);
+  assert.deepEqual(world.all().filter((node) => node.attrs.class === 'done' && !node.hidden), [marker]);
+  edits.built(b, { ref: '07/7', drop: true });
+  draw();
+  assert.equal(marker.hidden, true);
   assert.equal(made, 4);
   assert.equal(world.querySelector('preview'), current);
   assert.equal(world.all().filter((node) => node.tag === 'preview').length, 3);

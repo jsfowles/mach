@@ -1,61 +1,112 @@
-// The home page: every board the shared server holds, grouped by project.
-import { addSettings, byProject, drawThumb, facts, fetchBoards, isFresh, plural, seen } from './boards.js';
+import { addSettings, boardHref, byProject, drawThumb, facts, fetchBoards, plural, rememberProject, syncItems } from './boards.js';
 import { el } from './dom.js';
 
 const shelf = document.getElementById('shelf');
 const count = document.getElementById('count');
+const heading = document.querySelector('.bar h1');
+const shared = location.protocol === 'https:';
+let project = new URLSearchParams(location.search).get('project');
 addSettings();
-const tiles = new Map();
-const needs = 'Needs a pick';
 
-const make = (b) => {
-  const tile = el('li', { class: 'tile' }, [
-    el('div', { class: 'thumb' }),
-    el('div', { class: 'top' }, [el('p', { class: 'state' }), el('p', { class: 'task' })]),
-    el('h3', {}, [el('a', { href: `/b/${b.id}/` })]),
-    el('p', { class: 'about' }),
-    el('p', { class: 'facts' }),
+const emptyShelf = () => {
+  if (shared) return el('p', { class: 'none', text: 'No boards to view yet.' });
+  return el('section', { class: 'start' }, [
+    el('h2', { text: 'Start your first board' }),
+    el('p', { text: 'Open your project in Codex or Claude Code and paste this into the chat.' }),
+    el('blockquote', { text: 'Show me two signup page designs in Mach and send me the link.' }),
   ]);
-  tiles.set(b.id, tile);
-  return tile;
 };
 
-const fill = (tile, b, was) => {
-  drawThumb(tile.querySelector('.thumb'), b);
-  const fresh = isFresh(b, was);
-  tile.classList.toggle('fresh', fresh);
-  const link = tile.querySelector('a');
-  link.textContent = b.title;
-  link.setAttribute('aria-label', fresh ? `${b.title}, changed since you last looked` : b.title);
-  tile.querySelector('.task').textContent = [fresh && 'New', b.tree].filter(Boolean).join(' · ');
-  tile.querySelector('.about').textContent = b.brief;
-  const state = tile.querySelector('.state');
-  state.textContent = b.state ?? '';
-  state.hidden = !b.state;
-  state.classList.toggle('needs', b.state === needs);
-  tile.querySelector('.facts').textContent = facts({ ...b, state: '' });
+const dayOf = (at, today, yesterday) => {
+  if (!at) return 'Undated';
+  const date = new Date(at);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+  });
+};
+
+const stamp = (at, first) => {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return el('time', {
+    datetime: date.toISOString(), title: date.toLocaleString(), class: first && 'newest',
+    text: first ? `Latest · ${time}` : time,
+  });
+};
+
+const tile = (b, first) => {
+  const latest = b.latest;
+  const group = latest?.comparison;
+  const title = el('div', { class: 'byline' }, [el('h3', { text: b.title })]);
+  if (latest?.at) title.append(stamp(latest.at, first));
+  let detail = b.latest === null ? 'No visible mocks' : 'Board unavailable';
+  if (shared) detail = facts(b);
+  else if (group) detail = `Compare ${plural(group.length, 'option')} · ${group.join(' · ')}`;
+  else if (latest) detail = `${latest.name} · ${latest.id} · Round ${latest.n}`;
+
+  const mat = el('div', { class: 'mat', inert: true, 'aria-hidden': true });
+  const cover = shared ? b : latest;
+  if (cover?.cover) {
+    const thumb = el('div', { class: 'thumb' });
+    mat.style.setProperty('--ratio', cover.size[0] / cover.size[1]);
+    drawThumb(thumb, { ...cover, id: b.id });
+    mat.append(thumb);
+  }
+  return el('li', {}, [el('a', { href: boardHref(b), target: window === window.top ? '_self' : '_blank', rel: 'noopener' }, [
+    mat, title, el('p', { text: [detail, b.tree].filter(Boolean).join(' · ') }),
+  ])]);
+};
+
+const section = ([name, boards]) => {
+  const day = el('div', { class: 'day' }, [el('h2', { text: name })]);
+  const at = boards[0].latest?.at;
+  if (at) day.append(el('p', { text: new Date(at).toLocaleDateString('en-US', { weekday: 'long' }) }));
+  return el('section', { class: 'day-group' }, [
+    day, el('ol', { role: 'list' }),
+  ]);
 };
 
 let drawn = '';
 const draw = async () => {
   const list = await fetchBoards();
-  if (!list) return;
-  const groups = byProject(list);
-  const waiting = list.filter((b) => b.state === needs).length;
-  count.textContent = list.length === 0 ? '' : [waiting > 0 && `${waiting} need${waiting === 1 ? 's' : ''} a pick`, `${plural(list.length, 'board')} in ${plural(groups.length, 'project')}`].filter(Boolean).join(' · ');
-  const layout = JSON.stringify(groups.map(([project, boards]) => [project, boards.map((b) => b.id)]));
-  if (layout !== drawn) {
-    drawn = layout;
-    for (const id of tiles.keys()) if (!list.some((b) => b.id === id)) tiles.delete(id);
-    const none = el('p', { class: 'none', text: 'No boards yet. A board shows up here when an agent starts one.' });
-    const parts = groups.flatMap(([project, boards]) => [
-      el('h2', { text: project }),
-      el('ul', { class: 'grid' }, boards.map((b) => tiles.get(b.id) ?? make(b))),
-    ]);
-    shelf.replaceChildren(...(list.length > 0 ? parts : [none]));
+  if (list === undefined) return;
+  if (!list) {
+    count.textContent = 'Reconnecting…';
+    return;
   }
-  const was = seen();
-  for (const b of list) fill(tiles.get(b.id), b, was);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  let boards = list;
+  if (!shared) {
+    if (!project && list.length) {
+      const last = localStorage.getItem('mach-project');
+      project = list.some((b) => b.project === last) ? last : list[0].project;
+    }
+    boards = list.filter((b) => b.project === project);
+  }
+  const summary = boards.length ? plural(boards.length, 'board') : '';
+  if (count.textContent !== summary) count.textContent = summary;
+  const layout = JSON.stringify([today.toDateString(), boards.map((b) => [b.id, b.title, b.tree, shared ? b.changed : b.latest])]);
+  if (drawn === layout) return;
+  drawn = layout;
+  if (!shared && project) {
+    rememberProject(boards[0]?.project);
+    heading.textContent = `${project[0].toUpperCase()}${project.slice(1)} boards`;
+    document.title = `${heading.textContent} · Mach`;
+  }
+  const groups = shared ? byProject(boards) : Map.groupBy(boards, (b) => dayOf(b.latest?.at, today, yesterday));
+  const active = document.activeElement?.pathname;
+  if (!boards.length) return shelf.replaceChildren(emptyShelf());
+  const days = [...groups];
+  syncItems(shelf, days, ([name]) => JSON.stringify([today.toDateString(), name]), section);
+  days.forEach(([, items], i) => {
+    const key = (b) => JSON.stringify([b.id, b.title, b.tree, shared ? b.changed : b.latest, b === boards[0]]);
+    syncItems(shelf.children[i].querySelector('ol'), items, key, (b) => tile(b, b === boards[0]));
+  });
+  if (active && active !== document.activeElement?.pathname) Array.from(shelf.querySelectorAll('a')).find((a) => a.pathname === active)?.focus({ preventScroll: true });
 };
 
 draw();

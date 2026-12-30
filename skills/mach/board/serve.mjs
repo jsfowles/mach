@@ -2,6 +2,7 @@
 // The hub: one local server for every board in one workspace on this machine.
 //   node serve.mjs [board-dir] [--port 4310]
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
@@ -11,7 +12,7 @@ import { boardBuild, shellFiles } from '../manifest.mjs';
 import { act, hold, iterationEdit, readRun } from './iterate.mjs';
 import { tuned } from './knobs.mjs';
 import { allBoards, boardLink, boards, home, hub, place, register, sortBoards, stamp, stampFile, useWorkspace, withLock, workspaceOf, workspacePort } from './registry.mjs';
-import { boardState, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, roundStatus, safeRel, sizesDefault, types, walkthroughsOf } from './shape.mjs';
+import { boardState, canvasView, edits, filePart, flaw, leadRound, optionStatus, preview, remote, resolveRound, reviewFile, roundSizes, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, readBoard } from './store.mjs';
 
 const shell = dirname(fileURLToPath(import.meta.url));
@@ -88,7 +89,7 @@ const body = (req) =>
   });
 
 // mock.mjs sends these through the hub while it runs, so its writes queue
-// behind the reviewer's picks and comments instead of racing them.
+// behind changes from the board instead of racing them.
 const agentEdits = ['status', 'plan', 'flow', 'route', 'add', 'round', 'choose', 'tablet', 'comment', 'note', 'brief', 'system', 'hide', 'report', 'hold', 'built'];
 const edit = (dir) => (board, { op, ...input }, exists) => (agentEdits.includes(op)
   ? iterationEdit(dir, op, input) ?? edits[op](board, input, exists)
@@ -185,8 +186,9 @@ const sync = () => {
     open.get(b.id)?.watcher.close();
     open.set(b.id, watchBoard(b));
   }
+  const ids = new Set(list.map((b) => b.id));
   for (const [id, was] of open) {
-    if (list.some((b) => b.id === id)) continue;
+    if (ids.has(id)) continue;
     was.watcher.close();
     for (const res of was.clients) res.end();
     open.delete(id);
@@ -194,12 +196,31 @@ const sync = () => {
   return list;
 };
 
+// Board edits (including cuts) change the file time without adding a mock.
+const latestMock = (board) => {
+  const visible = canvasView(board).rows.filter((row) => row.shown && !row.option.kind)
+    .flatMap(({ option, rounds }) => rounds.filter((r) => r.shown).map((r) => ({ ...r, option })));
+  const newest = visible.sort((a, b) => (b.round.addedAt ?? 0) - (a.round.addedAt ?? 0))[0];
+  if (!newest) return null;
+  const { option, round, n, sizes } = newest;
+  const group = round.group && visible.filter((r) => r.round.group === round.group);
+  return {
+    cover: round.src,
+    size: Object.values(sizes).reduce((a, b) => b[0] > a[0] ? b : a),
+    at: round.addedAt ?? 0,
+    id: option.id,
+    name: option.name,
+    n,
+    comparison: group?.length > 1 ? group.map((r) => r.option.id).sort() : undefined,
+  };
+};
+
 // What the home page and the switcher show for each board.
-const card = async ({ id, dir }, shared) => {
-  const base = { id, dir, ...place(dir), changed: statSync(join(dir, 'board.json')).mtimeMs };
+const card = async ({ id, dir }, shared, changed) => {
+  const base = { id, dir, ...place(dir), changed };
   try {
     const data = await readBoard(dir);
-    const board = shared ? preview(data) : data;
+    const board = shared ? preview(data, { comments: false }) : data;
     const why = flaw(board);
     if (why) throw new Error(why);
     const options = board.options.filter((o) => !o.hidden && optionStatus(o) !== 'archived');
@@ -209,6 +230,7 @@ const card = async ({ id, dir }, shared) => {
     return {
       ...base,
       title: board.title ?? id,
+      latest: shared ? undefined : latestMock(board),
       state: boardState(board),
       brief: board.brief ?? '',
       cover: front ? front.rounds[lead].src : '',
@@ -228,33 +250,17 @@ const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`];
 
 const fromHere = (req) => hosts().some((h) => req.headers.origin === `http://${h}`);
 
-const change = async (req, res, dir, apply, shared = false) => {
-  const sameOrigin = shared ? req.headers.origin === `https://${req.headers.host}` : fromHere(req);
-  if (!sameOrigin || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
+const change = async (req, res, dir, apply) => {
+  if (!fromHere(req) || req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 403, 'Forbidden');
   let input;
   try {
     input = await body(req);
   } catch {
     return send(res, 400, 'The request did not parse');
   }
-  const { board, why, broken } = await changeBoard(dir, (now, exists) => {
-    if (shared) {
-      if (stamp()?.share !== req.headers.origin) return 'Sharing stopped.';
-      const { id, round, status, direction } = input ?? {};
-      if (apply === edits.walkthrough) {
-        const item = walkthroughsOf(now).get(direction);
-        if (!item) return 'Walkthrough unavailable.';
-        if (!['kept', 'open'].includes(status) || item.status === 'cut') return 'Only Keep is available.';
-        return apply(now, input, exists);
-      }
-      const option = now.options.find((o) => o.id === id && !o.hidden);
-      if (!Number.isInteger(round) || !option?.rounds[round - 1]) return 'Round unavailable.';
-      if (apply === edits.pick && (!['kept', 'open'].includes(status) || roundStatus(option, round - 1) === 'cut')) return 'Only Keep is available.';
-    }
-    return apply(now, input, exists);
-  });
+  const { board, why, broken } = await changeBoard(dir, (now, exists) => apply(now, input, exists));
   if (why) return send(res, broken ? 409 : 400, why);
-  sendJson(res, 200, shared ? preview(board) : board);
+  sendJson(res, 200, board);
 };
 
 // The board's published link, from what the last publish saved.
@@ -359,17 +365,15 @@ const iterateRoute = async (req, res, { id, dir }, path) => {
 const boardRoute = async (req, res, { id, dir }, path, shared) => {
   if (path.startsWith('/api/iterate')) return shared ? send(res, 403, 'Forbidden') : iterateRoute(req, res, { id, dir }, path);
   if (req.method === 'POST') {
-    if (path === '/api/publish') return shared ? send(res, 403, 'Forbidden') : publishBoard(req, res, dir);
-    if (path === '/api/pick') return change(req, res, dir, edits.pick, shared);
-    if (path === '/api/walkthrough') return change(req, res, dir, edits.walkthrough, shared);
-    if (path === '/api/comment') return change(req, res, dir, edits.comment, shared);
-    if (shared) return send(res, 403, 'Forbidden');
+    if (path === '/api/publish') return publishBoard(req, res, dir);
+    if (path === '/api/pick') return change(req, res, dir, edits.pick);
+    if (path === '/api/walkthrough') return change(req, res, dir, edits.walkthrough);
     if (path === '/api/edit') return change(req, res, dir, edit(dir));
     if (path === '/api/tune') return change(req, res, dir, tuneRound(dir));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
   if (shared) {
-    if (path === '/api/board') return sendJson(res, 200, preview(await readBoard(dir)));
+    if (path === '/api/board') return sendJson(res, 200, preview(await readBoard(dir), { comments: false }));
     if (path === '/api/events') return send(res, 204, '');
     if (path === '/api/published') return send(res, 403, 'Forbidden');
     const file = path.match(/^\/(f|still)\/(.*)$/);
@@ -405,13 +409,37 @@ const boardRoute = async (req, res, { id, dir }, path, shared) => {
   send(res, 404, 'Not found');
 };
 
+// Check file metadata before reading. Watch events are debounced and a client
+// can request the index immediately after a save, before the watcher fires.
+const indexCards = async (req, res, shared) => {
+  const version = createHash('sha256').update(shared ? 'shared' : 'local');
+  const cards = [];
+  for (const entry of sync()) {
+    const { id, dir } = entry;
+    const file = statSync(join(dir, 'board.json'), { throwIfNoEntry: false });
+    if (!file) continue;
+    const key = JSON.stringify([id, dir, file.ino, file.size, file.mtimeMs, file.ctimeMs]);
+    version.update(key);
+    const board = open.get(id);
+    if (board.cache?.key !== key) board.cache = { key };
+    const view = shared ? 'shared' : 'local';
+    board.cache[view] ??= card(entry, shared, file.mtimeMs);
+    cards.push(board.cache[view]);
+  }
+  const tag = '"' + version.digest('hex') + '"';
+  res.setHeader('ETag', tag);
+  if (req.headers['if-none-match'] === tag) return send(res, 304);
+  const list = await Promise.all(cards);
+  return sendJson(res, 200, shared ? list.map(({ dir, brief, ...item }) => item) : list);
+};
+
 const route = async (req, res) => {
   const host = req.headers.host;
   const shared = !hosts().includes(host);
   const proto = req.headers['x-forwarded-proto']?.split(',').at(-1).trim();
   if (shared) {
     if (proto !== 'https' || stamp()?.share !== `https://${host}`) return send(res, 403, 'Forbidden');
-    if (!['GET', 'HEAD', 'POST'].includes(req.method)) return send(res, 403, 'Forbidden');
+    if (!['GET', 'HEAD'].includes(req.method)) return send(res, 403, 'Forbidden');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Referrer-Policy', 'same-origin');
   } else if (proto || req.headers['x-forwarded-host'] || req.headers['x-forwarded-for']) {
@@ -440,8 +468,7 @@ const route = async (req, res) => {
   if (path === '/api/boards') {
     if (!shared) res.setHeader('x-hub', token);
     if (req.method === 'HEAD') return send(res, 200, '');
-    const list = await Promise.all(sync().map((entry) => card(entry, shared)));
-    return sendJson(res, 200, shared ? list.map(({ dir, brief, ...item }) => item) : list);
+    return indexCards(req, res, shared);
   }
   if (path === '/favicon.ico') return send(res, 204, '');
   send(res, 404, 'Not found');
@@ -473,7 +500,7 @@ server.listen(port, '127.0.0.1', () => {
   mkdirSync(home, { recursive: true });
   writeFileSync(stampFile, JSON.stringify({ port, token, pid: process.pid, build: boardBuild() }));
   if (mine) console.log(`Board: ${boardLink(port, mine)}`);
-  console.log(allBoards(port));
+  console.log(allBoards(port, dirArg && place(resolve(dirArg)).project));
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

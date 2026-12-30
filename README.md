@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Explore UI ideas at Mach speed.</strong><br>
-  Compare live mockups side by side. Keep the ones you like.
+  Compare live mockups side by side. Ask for changes in chat.
 </p>
 
 <p align="center">
@@ -16,11 +16,6 @@
   <a href="docs/brands.md">Use your brand</a> &nbsp;·&nbsp;
   <a href="skills/mach/reference/share.md">Share a board</a>
 </p>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/listening-room-comment.png">
-  <img src="docs/listening-room-board.png" width="100%" alt="Mach board showing the Listening Room event page on phone, tablet and desktop">
-</picture>
 
 ## Install Mach
 
@@ -34,20 +29,20 @@ Start a new chat and try this prompt.
 
 > Use Mach to start the example board and send me the link.
 
-Each project keeps its boards in its own `.mocks` folder, and a board's menu shows only that project. Git worktrees share the same boards.
+## Try the board
 
-Open the **Board** link in your browser. Click a preview to try it, then press <kbd>Esc</kbd> to return. Choose **Keep** on your favorite and **Comment** to request a change.
+1. Open the **Board** link. Try **Reserve a seat** in either preview. The reservation is simulated.
+2. Press <kbd>Esc</kbd> or tap **Fit** to return to the board.
+3. Use **Cut** to hide a design. Choose **Undo** right away, or open the cut count and choose **Restore** later.
 
-On your first project, pick desktop, mobile or both. Mach remembers. **Keep** brings up the other size for that design. Ask for tablet whenever you need it.
+To revise a design, tell your agent which option you want and what to change.
+
+> Go with 02. Make the start time easier to spot.
+
+Open **+1 earlier** on option 01 to compare its previous round.
 
 <details>
 <summary><strong>Prompts to try next</strong></summary>
-
-**Revise the demo**
-
-> Go with 02 and make the headline shorter. Keep the photo.
-
-Small edits stay in one spot. Open **+N earlier** to see past versions.
 
 **Explore your own project**
 
@@ -58,6 +53,10 @@ Small edits stay in one spot. Open **+N earlier** to see past versions.
 > Use Mach to try two entrance animations for the hero. Let me replay each one.
 
 </details>
+
+When you start your own project, choose desktop, mobile or both. Mach remembers that choice. Ask for tablet whenever you need it.
+
+Each project stores boards in its `.mocks` folder. Git worktrees share those boards. Open the board title to switch between them.
 
 ## What you can ask
 
@@ -73,8 +72,8 @@ Use the command or say it in plain words.
 | `/mach draw` | A diagram of how something works. |
 | `/mach system` | A kept round becomes tokens for you to approve. |
 | `/mach build` | A kept round gets a handoff file, then goes into your project. |
-| `/mach share` | A read-only link, or a live one that takes comments. |
-| `/mach status` | Find a board and read its picks and comments. |
+| `/mach share` | A read-only snapshot or a live view of the board. |
+| `/mach status` | Find a board and see which rounds changed. |
 | `/mach brand` | Choose or create the design skill Mach follows. |
 
 ### Creative directions

@@ -49,9 +49,6 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     }, moving ? 64 : 200);
   };
 
-  // Full pages stretches frames on the canvas, never thumbnails.
-  const fullOf = (rec) => full && !rec.thumb;
-
   // A paused page has its animations stopped and the frames its scripts ask
   // for held, which stops a canvas or shader loop. A script that saved its own
   // copy of requestAnimationFrame keeps running, so a page out of use unloads.
@@ -107,11 +104,12 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
   // loaded keeps its last measured height.
   const stretch = (rec) => {
     rec.box.style.height = `${rec.h}px`;
-    if (!full) return;
-    const doc = rec.ready ? rec.frame.contentDocument : null;
-    const tall = doc ? doc.documentElement.scrollHeight : (rec.tall ?? rec.h);
-    rec.tall = tall;
-    rec.box.style.height = `${Math.min(Math.max(tall, rec.h), tallest)}px`;
+    if (rec.ready && !rec.frame.hasAttribute('popover')) {
+      const height = rec.frame.contentDocument?.documentElement.scrollHeight ?? rec.h;
+      rec.tall = Math.min(height, tallest);
+      rec.box.toggleAttribute('data-overflow', rec.tall > rec.h);
+    }
+    if (full && rec.tall > rec.h) rec.box.style.height = `${rec.tall}px`;
   };
 
   const settle = (doc) => {
@@ -146,9 +144,19 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
         }, 300);
       } else pause(rec);
     }
-    if (fullOf(rec)) {
+    rec.observer?.disconnect();
+    if (!rec.thumb) {
       stretch(rec);
-      grew();
+      if (full) grew();
+      if (doc?.body) {
+        rec.observer = new ResizeObserver(() => {
+          // An expanded page measures itself against its new viewport.
+          if (full && rec.tall > rec.h) return;
+          stretch(rec);
+          if (full && rec.tall > rec.h) grew();
+        });
+        rec.observer.observe(doc.body);
+      }
     }
     rec.box.dataset.page = '';
     if (rec === live && pendingY) {
@@ -180,6 +188,8 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
 
   const pageOff = (rec) => {
     if (!rec.frame) return;
+    rec.observer?.disconnect();
+    rec.observer = null;
     rec.frame.remove();
     Object.assign(rec, { frame: null, ready: false, runs: [], held: null, asleep: true });
     delete rec.box.dataset.page;
@@ -198,6 +208,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
 
   const deactivate = () => {
     live.box.removeEventListener('wheel', scrollPreview);
+    live.frame?.removeAttribute('popover');
     live = null;
     pendingY = 0;
   };
@@ -272,7 +283,6 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
 
   const enter = (rec) => {
     if (live === rec) return;
-    entered(rec.box, { small: rec.box.getBoundingClientRect().width < watchable });
     leave();
     // A tap can switch pages before the next camera sweep.
     for (const other of recs.values()) {
@@ -290,6 +300,7 @@ export const createFrames = ({ pane = null, entered = () => {}, focused = () => 
     play(rec);
     rec.since = performance.now();
     rec.frame.inert = false;
+    entered(rec.box, { frame: rec.frame, small: rec.box.getBoundingClientRect().width < watchable });
     rec.opening = !('page' in rec.box.dataset);
     if (!rec.opening) rec.frame.focus({ preventScroll: true });
   };

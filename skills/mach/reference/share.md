@@ -54,7 +54,7 @@ A host is a Vercel project with a public Blob store and the small function in Ma
 
 ## Share through ngrok
 
-**Anyone with the link can browse all current and future boards in that hub's workspace.** They can try the mockups, read and add comments, and turn Keep on or off. Everyone shares the same picks. Cut, Restore and editing stay local. Boards from other GitHub owners run on other hubs and stay hidden. When more than one hub runs, name a board folder after the URL, such as `share https://example.ngrok.app path/to/board`, and point the tunnel at the port it prints.
+**Anyone with the link can browse all current and future boards in that hub's workspace.** They can try the mockups and see updates. The link is read-only. Saved comments stay private. Cut, Restore and editing stay local. Boards from other GitHub owners run on other hubs and stay hidden. When more than one hub runs, name a board folder after the URL, such as `share https://example.ngrok.app path/to/board`, and point the tunnel at the port it prints.
 
 Point ngrok at the port printed by `list` and keep its original Host header. From this folder, use the exact HTTPS address ngrok gave you, without a board path.
 
@@ -62,6 +62,6 @@ Point ngrok at the port printed by `list` and keep its original Host header. Fro
 node "$M" share https://example.ngrok.app
 ```
 
-Click **Copy link** on a round to share its ngrok link, for example `https://example.ngrok.app/b/pricing/#01/2`. For the whole board, use the review link printed by `serve` or `summary`. Feedback saves to the same board and appears in other tabs within a few seconds. A mock pointing at a separate localhost app needs its own reachable URL.
+Click **Copy link** on a round to share its ngrok link, for example `https://example.ngrok.app/b/pricing/#01/2`. For the whole board, use the review link printed by `serve` or `summary`. Changes on the local board appear in the live view within a few seconds. A mock pointing at a separate localhost app needs its own reachable URL.
 
 Run `node "$M" unshare` to close access immediately. Restarting the hub also clears sharing. These commands leave ngrok itself running.

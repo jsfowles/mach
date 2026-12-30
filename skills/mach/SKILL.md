@@ -19,7 +19,6 @@ If the CLI reports a newer Mach version, pass the notice and update link to the 
 | Onboarding or empty states, including `/mach onboarding` and `/mach empty-state` | [UX reasoning](reference/ux-reasoning.md) with [explore](reference/explore.md) for new work or [iterate](reference/iterate.md) for a saved design |
 | Motion variants | [animate](reference/animate.md) |
 | Keep, choose a winner, revise or redesign | [iterate](reference/iterate.md) |
-| Wait for or answer the board's Iterate button | [iterate](reference/iterate.md#iterate-from-the-board) |
 | Build a kept round in the project, or check the build against it | [iterate](reference/iterate.md#build) |
 | See existing options or rounds side by side | [compare](reference/compare.md) |
 | `/mach review`, focused critique or full design review | [Choose the smallest check](reference/review.md#choose-the-smallest-check) |
@@ -82,6 +81,4 @@ node "$M" finish "$D" 01/1,02/1 --start "$T"
 
 Append `--data` with any other skills actually applied, tools used and measured host usage already available. Omit unknown values. Never estimate or run extra tools for metrics. See [Run details](reference/BOARD.md#run-details) for fields.
 
-Then leave the board waiting for its **Iterate** button. See [Iterate from the board](reference/iterate.md#iterate-from-the-board).
-
-Give the link, folder, options and known gaps. Refer to each option by its frame ID and visible name, such as **35 · At the pin**. Preserve leading zeros. Mach adds the ID on the canvas, so keep it out of saved names. Invite picks or comments and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.
+Give the link, folder, options and known gaps. Refer to each option by its frame ID and visible name, such as **35 · At the pin**. Preserve leading zeros. Mach adds the ID on the canvas, so keep it out of saved names. Invite picks or revisions in chat and stop. For setup problems use `node "$M" doctor`. Never stop a shared hub or expose a board externally without explicit permission.

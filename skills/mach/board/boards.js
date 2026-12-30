@@ -4,19 +4,71 @@ import { el, url } from './dom.js';
 import { createFrames } from './frames.js';
 import { sizesDefault } from './shape.mjs';
 
+let cached;
+let request = 0;
 export const fetchBoards = async (onShare) => {
   try {
-    const res = await fetch('/api/boards');
-    if (!res.ok) return null;
+    const current = ++request;
+    const prior = cached;
+    const headers = prior?.tag ? { 'If-None-Match': prior.tag } : {};
+    const res = await fetch('/api/boards', { headers });
+    if (current !== request) return;
+    if (!res.ok && res.status !== 304) return null;
     onShare?.(res.headers.get('x-mock-share'));
-    return await res.json();
+    if (res.status === 304) return prior.list;
+    const list = await res.json();
+    if (current !== request) return;
+    if (location.protocol !== 'https:') {
+      list.sort((a, b) => (b.latest?.at ?? 0) - (a.latest?.at ?? 0) || a.title.localeCompare(b.title));
+    }
+    cached = { tag: res.headers.get('etag'), list };
+    return list;
   } catch {
     return null;
   }
 };
 
+// A batch opens together. A single new round goes straight to that round.
+export const boardHref = ({ id, latest }) => {
+  const ref = latest?.at && !latest.comparison ? `#${encodeURIComponent(latest.id)}/${latest.n}` : '';
+  return `/b/${id}/${ref}`;
+};
+
+// Keep unchanged frames connected. Removing and reinserting an iframe reloads its page.
+export const syncItems = (parent, items, key, make) => {
+  const old = new Map([...parent.children].map((node) => [node.itemKey, node]));
+  const keys = items.map(key);
+  const keep = new Set(keys);
+  for (const [id, node] of old) if (!keep.has(id)) node.remove();
+  items.forEach((item, i) => {
+    const id = keys[i];
+    const node = old.get(id) ?? make(item, i);
+    node.itemKey = id;
+    const next = parent.children[i] ?? null;
+    if (node === next) return;
+    if (node.isConnected && parent.moveBefore) parent.moveBefore(node, next);
+    else parent.insertBefore(node, next);
+  });
+};
+
+// A background tab counts when it comes forward. Embedded previews never count.
+let currentProject;
+const saveProject = () => {
+  if (currentProject && window === window.top && document.hasFocus() && localStorage.getItem('mach-project') !== currentProject) {
+    localStorage.setItem('mach-project', currentProject);
+  }
+};
+window.addEventListener('focus', saveProject);
+export const rememberProject = (project) => {
+  currentProject = project;
+  saveProject();
+};
+
 export const seen = () => JSON.parse(localStorage.getItem('mock-boards-seen') ?? '{}');
-export const markSeen = (b) => localStorage.setItem('mock-boards-seen', JSON.stringify({ ...seen(), [b.id]: b.changed }));
+export const markSeen = (b) => {
+  const was = seen();
+  if (was[b.id] !== b.changed) localStorage.setItem('mock-boards-seen', JSON.stringify({ ...was, [b.id]: b.changed }));
+};
 export const isFresh = (b, was = seen()) => b.changed > (was[b.id] ?? 0);
 
 export const addSettings = () => {
@@ -85,7 +137,7 @@ const ago = (ms) => {
   return clock.format(-Math.round(mins / 60 / 24), 'day');
 };
 
-export const facts = (b) => [b.state, plural(b.options, 'option'), b.kept > 0 && `${b.kept} kept`, b.comments > 0 && plural(b.comments, 'comment'), ago(b.changed)].filter(Boolean).join(' · ');
+export const facts = (b) => [b.state === 'Built' && b.state, plural(b.options, 'option'), ago(b.latest?.at || b.changed)].filter(Boolean).join(' · ');
 
 // Boards grouped by repo. Repos sort by name and boards keep the server's order.
 export const byProject = (list) => [...new Set(list.map((b) => b.project))].sort().map((project) => [project, list.filter((b) => b.project === project)]);
@@ -100,5 +152,5 @@ export const drawThumb = (thumb, b) => {
   thumb.style.aspectRatio = `${w} / ${h}`;
   if (thumb.dataset.src === src) return;
   thumb.dataset.src = src;
-  thumb.replaceChildren(src ? thumbs.make({ file: b.cover, base, size: b.size, thumb: true }) : el('p', { text: 'No options yet' }));
+  thumb.replaceChildren(src ? thumbs.make({ file: b.cover, base, size: b.size, thumb: true }) : el('p', { text: 'Waiting for the first preview' }));
 };

@@ -9,7 +9,7 @@ order: 1
 
 1. [Get Mach running](/docs/getting-started/) in Codex or Claude Code and open the example board.
 2. Ask for options in your own project. Name the task, the area to change, and one thing to keep.
-3. Open the board. Try each option, keep the one you want, and leave a comment for the next round.
+3. Try the previews. Use **Cut** to hide a design, then tell your agent which option to revise.
 
 > Use Mach to explore three layouts for the event page hero. Keep our navigation and show each option on desktop and mobile.
 

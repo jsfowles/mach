@@ -12,7 +12,7 @@ import { allBoards, base, boardLink, boards, checkUpdate, hub, local, logFile, o
 import { codexThread, dropCodex, iterationEdit, readRun, saveCodex } from './iterate.mjs';
 import { knobsIn } from './knobs.mjs';
 import { shellFiles } from '../manifest.mjs';
-import { boardState, canvasView, cellsOf, comingOptions, edits, filePart, flaw, flowProblem, idPattern, latestRound, leadRound, optionStatus, orderedRounds, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, routeOf, safeRel, sizesDefault, types } from './shape.mjs';
+import { boardState, canvasView, cellsOf, comingOptions, edits, filePart, flaw, flowProblem, idPattern, latestRound, leadRound, optionStatus, orderedRounds, pageUrl, preview, problems, sinceKeep, remote, resolveRound, reviewFile, roundSizes, roundStatus, routeOf, safeRel, sizesDefault, types } from './shape.mjs';
 import { changeBoard, hasFile, readBoard, writeBoard } from './store.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,7 +47,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
                                 Prints its folder and the next drawing's number. See reference/draw.md
   serve <dir> [--port N]        put the board on its workspace's server, print its link and the home link
   list [project]                every board, by workspace, with its link and folder. Name a project for only its boards
-  share <https://host> [dir]    let anyone with the link comment and toggle Keep on the boards in dir's workspace until restart
+  share <https://host> [dir]    give read-only access to every board in this workspace until restart
   unshare [dir]                 turn off tunnel access for dir's workspace without stopping local boards
   forget <dir>                  take the board off its server's list; its files stay
   stop                          stop every board server
@@ -58,7 +58,8 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
   system <dir> FILE             record the board's existing design tokens file
   audit <dir> 01/2              measure a round's colours, sizes, gaps and timings into system/audit.md
   handoff <dir> 01/2 --scope "what to build" [--rules FILE]   write handoff.md for the agent that builds a kept round
-  built <dir> 01/2 [--url URL]  mark a kept round as built and show the real page beside it. --drop undoes it
+  built <dir> 01/2 [--url URL] [--checkout DIR]  link a kept round to its live page. --drop undoes it
+  parity <dir> 01/2 [--ready SELECTOR]  compare the saved mock and linked build at each size during polish
   sheet <dir> --tokens FILE [--from 01/2] [--logo FILE] [--note T]   add a system page for FILE as the System row's next round
   flow <dir> [file.json]        reserve named frames or list outstanding positions
     [--after STEP | --beside FRAME]   insert a step or add directions to one step
@@ -81,11 +82,7 @@ const usage = `Usage: node mock.mjs <command> <board-dir> [args]
     [--drop N]                  take one off the list
   keep|cut|open <dir> 01/2      record a pick. With just 01, keep marks the latest round,
                                 cut and open mark every round
-  hide|show <dir> <id>          take an option off the canvas, or put it back
-  wait <dir>                    wait for the reviewer to press Iterate, then print what to change.
-                                Claude Code: run it in the background. Codex: it saves this chat and returns
-    [--now]                     pick up a request that is already waiting
-  say <dir> "text" [--on 01/2] [--failed]   show one short note on the board while iterating`;
+  hide|show <dir> <id>          take an option off the canvas, or put it back`;
 
 const fail = (text, code = 1) => {
   console.error(text);
@@ -131,7 +128,7 @@ const parse = () => {
     report: ['start', 'data'], init: ['title', 'view', 'tablet'], demo: ['port'], serve: ['port'], summary: ['only', 'refs', 'local', 'decisions'],
     add: ['name', 'axis', 'src', 'note', 'from', 'group'], sheet: ['tokens', 'from', 'note', 'logo'], round: ['src', 'note', 'from', 'group', 'expect', 'request'],
     flow: ['after', 'beside'], route: ['except'], locate: ['direction', 'state'], field: ['refs', 'request'], undo: ['refs'],
-    handoff: ['scope', 'rules', 'route'], built: ['url', 'drop'], plan: ['drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
+    handoff: ['scope', 'rules', 'route'], built: ['url', 'drop', 'checkout'], parity: ['ready'], plan: ['drop'], wait: ['now'], say: ['on', 'failed'], quote: ['round'], hold: ['drop'], keep: ['round'], cut: ['round'], open: ['round'],
   };
   const options = Object.fromEntries((Object.hasOwn(flags, command) ? flags[command] : []).map((key) => [key, { type: ['preflight', 'local', 'no-brand', 'tablet', 'decisions', 'default', 'sign-in', 'now', 'failed', 'route'].includes(key) || (['built', 'plan'].includes(command) && key === 'drop') ? 'boolean' : 'string' }]));
   try {
@@ -323,8 +320,8 @@ const serve = () => withLock(stampFile, async () => {
   const id = await register(root);
   const live = await hub();
   await checkHub(live);
-  if (live?.share) console.log(`Review link: ${live.share}/b/${id}/ (Comment and Keep on all boards)`);
-  if (live) return console.log(`Board: ${boardLink(live.port, id)} (already running)\n${allBoards(live.port)}`);
+  if (live?.share) console.log(`Review link: ${live.share}/b/${id}/ (read-only, all boards)`);
+  if (live) return console.log(`Board: ${boardLink(live.port, id)} (already running)\n${allBoards(live.port, place(root).project)}`);
   const log = openSync(logFile, 'a');
   const extra = opts.port ? ['--port', opts.port] : [];
   const child = spawn(process.execPath, [join(here, 'serve.mjs'), ...extra], { detached: true, stdio: ['ignore', log, log], env: { ...process.env, MACH_WORKSPACE: workspace } });
@@ -332,7 +329,7 @@ const serve = () => withLock(stampFile, async () => {
   for (let i = 0; i < 50; i += 1) {
     await new Promise((done) => setTimeout(done, 100));
     const up = await hub();
-    if (up) return console.log(`Board: ${boardLink(up.port, id)}\n${allBoards(up.port)}`);
+    if (up) return console.log(`Board: ${boardLink(up.port, id)}\n${allBoards(up.port, place(root).project)}`);
   }
   throw new Error(`The server did not start. See ${logFile}.`);
 });
@@ -418,8 +415,8 @@ const list = async () => {
     if (!listed.length) continue;
     const live = await hub();
     console.log(`\n${name === local ? 'Local boards, outside GitHub repos' : `Workspace ${name}`}`);
-    console.log(live ? allBoards(live.port) : 'Its board server is not running (mock.mjs serve <dir>).');
-    if (live?.share) console.log(`Shared for review: ${live.share}/ (Comment and Keep)`);
+    console.log(live ? allBoards(live.port, project) : 'Its board server is not running (mock.mjs serve <dir>).');
+    if (live?.share) console.log(`Shared for review: ${live.share}/ (read-only)`);
     for (const b of listed) {
       const board = project ? await readBoard(b.dir).catch(() => null) : null;
       const state = board && !flaw(board) ? boardState(board) : '';
@@ -439,7 +436,7 @@ const share = async () => {
     const { boardBuild } = await import('../manifest.mjs');
     const port = await setShare(url?.origin, url && boardBuild());
     const which = workspace === local ? 'local boards' : `${workspace} boards`;
-    console.log(url ? `Anyone at ${url.origin}/ can comment and toggle Keep on all ${which} through port ${port}. Point the tunnel at that port. Use Copy link on a round. Run unshare to stop.` : `Sharing off for ${which}. Boards are still running.`);
+    console.log(url ? `Anyone at ${url.origin}/ can view all ${which} in read-only mode through port ${port}. Point the tunnel at that port. Use Copy link on a round. Run unshare to stop.` : `Sharing off for ${which}. Boards are still running.`);
   } catch (err) {
     fail(err.message);
   }
@@ -1145,17 +1142,25 @@ const handoff = async () => {
     '',
     '## Check',
     '',
-    'Before the first report, put the real page beside the mock:',
+    'Link the running page to the kept round.',
     '',
     '```sh',
     `node ${JSON.stringify(fileURLToPath(import.meta.url))} built ${JSON.stringify(root)} ${ref} --url http://localhost:3000/the-page`,
     '```',
     '',
-    'The board then shows both at each mocked size, and marks this board Built. Compare each of these, fix what differs, and list what still does:',
+    'Run built from the implementation checkout. Verify the reported branch and route. If the listener cannot be identified, check ownership separately.',
+    '',
+    'At polish, compare the saved mock with the linked page at every mocked size. Use matching data and state. For async content add --ready with a selector visible in both pages.',
+    '',
+    '```sh',
+    `node ${JSON.stringify(fileURLToPath(import.meta.url))} parity ${JSON.stringify(root)} ${ref}`,
+    '```',
+    '',
+    'Inspect the highlighted differences and name any that remain. Check interactions and motion separately. If capture is unavailable, report the gap and compare manually.',
     '',
     ...[...parts.map((p) => `${p}: layout, spacing, type, color and states`), ...(option.holds ?? []).map((held) => `Must stay: ${held}`), ...(parts.length ? [] : ['Every part of the page: layout, spacing, type, color and states']), 'Every piece of copy', `Each size: ${sizes}`, 'Motion: trigger, timing and ending'].map((line) => `- [ ] ${line}`),
     '',
-    'Then give the person the board link and ask if it matches.',
+    'Send the board link. Report which sizes and interactions you checked, what differed and what remains unverified.',
     '',
     '## Measured values',
     '',
@@ -1165,19 +1170,46 @@ const handoff = async () => {
   console.log(`Handoff: ${join(root, 'handoff.md')}\n${parts.length} marked part${parts.length === 1 ? '' : 's'}, ${history.length} round${history.length === 1 ? '' : 's'} of decisions.`);
 };
 
-// A page can refuse to sit in a frame, or be off. Say so now, as the board only shows a blank.
+// Browsers can hide framing restrictions from the board. Surface them here.
 const built = async () => {
   const ref = need(rest[0], 'a kept round such as 01/2');
-  await change('built', { ref, url: opts.url, drop: opts.drop });
+  if (opts.checkout && (!opts.url || opts.drop)) fail('--checkout needs a live --url.');
+  let source;
+  if (!opts.drop && opts.url && remote(opts.url) && URL.canParse(opts.url)) {
+    const { identify } = await import('./parity.mjs');
+    source = identify(opts.url, opts.checkout, git);
+  }
+  await change('built', { ref, url: opts.url, drop: opts.drop, source });
   if (opts.drop || !opts.url) return;
   const id = listed()?.id;
   const live = await hub();
-  if (live && id) console.log(`Side by side: ${boardLink(live.port, id)}#${ref}`);
+  if (live && id) console.log(`Board: ${boardLink(live.port, id)}#${ref}`);
   const res = await fetch(opts.url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-  if (!res) return console.log(`${opts.url} did not answer, so its frame stays blank until it runs.`);
+  if (!res) return console.log(`${opts.url} did not answer. The board can fall back to the saved mock.`);
   await res.body?.cancel();
   if (!res.ok) console.log(`${opts.url} answered ${res.status}.`);
+  if (res.redirected) console.log(`Preview redirected to ${res.url}. Verify the route before comparing.`);
   if (res.headers.has('x-frame-options') || /frame-ancestors/.test(res.headers.get('content-security-policy') ?? '')) console.log('That page limits which sites can frame it, so the board may show a blank. Use the dev server, or compare it in its own tab.');
+};
+
+const parity = async () => {
+  const ref = need(rest[0], 'a kept round such as 01/2');
+  const board = await readBoard(root);
+  const found = resolveRound(board, ref);
+  if (!found || roundStatus(found.option, found.index) !== 'kept') fail(`Choose a kept round. Got ${ref}.`);
+  const { option, index, round } = found;
+  const url = round.built?.url;
+  if (!url || !remote(url)) fail(`Link the running page with built ${JSON.stringify(root)} ${ref} --url URL first.`);
+  const live = await hub();
+  const id = listed()?.id;
+  if (!live || !id) fail(`Serve this board first with mach serve ${JSON.stringify(root)}.`);
+  const mock = pageUrl(round.src, boardLink(live.port, id));
+  const { identify, comparePages } = await import('./parity.mjs');
+  const source = identify(url, undefined, git);
+  const linked = round.built.source;
+  if (linked?.checkout && source.checkout !== linked.checkout) fail(`Run parity from the linked checkout at ${linked.checkout}.`);
+  if (linked?.branch && source.branch !== linked.branch) fail(`Expected branch ${linked.branch}. Check the branch and relink the build if it changed.`);
+  await comparePages({ ref, mock, url, sizes: roundSizes(board, option, index), ready: opts.ready, source });
 };
 
 // Copy the system page template for one tokens file and register it as the
@@ -1435,6 +1467,7 @@ const commands = {
   audit: auditRound,
   handoff,
   built,
+  parity,
   sheet,
   flow,
   compare,
@@ -1498,4 +1531,4 @@ if (['add', 'round'].includes(command)) {
   const run = readRun(root);
   if (run?.state === 'cancelled' && run.refs.some(({ ref }) => ref === opts.from)) console.log('The reviewer cancelled this run. Stop here unless they asked for this in chat.');
 }
-if (!['start', 'doctor', 'demo', 'init', 'sketch', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit', 'handoff', 'flow', 'compare', 'route', 'locate', 'compose', 'fields', 'field', 'undo', 'wait'].includes(command)) console.log('Saved.');
+if (!['start', 'doctor', 'demo', 'init', 'sketch', 'serve', 'list', 'share', 'unshare', 'forget', 'stop', 'summary', 'check', 'offline', 'export', 'target', 'publish', 'unpublish', 'published', 'audit', 'handoff', 'parity', 'flow', 'compare', 'route', 'locate', 'compose', 'fields', 'field', 'undo', 'wait'].includes(command)) console.log('Saved.');

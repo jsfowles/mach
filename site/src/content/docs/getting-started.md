@@ -16,7 +16,17 @@ Start a new chat in that project and ask for the demo.
 
 > Use Mach to start the example board and send me the link.
 
-Mach includes its own design guides. Local boards run in your browser, and you can open the link Mach gives you.
+## Try the example
+
+Open the **Board** link. The Listening Room example shows two layouts for the same event.
+
+1. Open a preview and try **Reserve a seat**. The reservation is simulated.
+2. Press <kbd>Esc</kbd> or tap **Fit** to return. Open **+1 earlier** on option 01 to see how the time changed.
+3. Use **Cut** to hide a design. Try **Undo** right away, or open the cut count and choose **Restore** later.
+
+Ask for a revision in the same chat.
+
+> Go with 02. Make the start time easier to spot.
 
 ## Try it in your project
 
@@ -24,9 +34,7 @@ Name the page, what you want to decide, and what Mach should preserve.
 
 > Use Mach to show two ways to simplify the signup page. Keep our existing navigation and sign-in options. Use desktop and mobile.
 
-Ask for a change by naming the option and the detail you want to revise.
-
-> Go with 02. Shorten the headline and keep the photo.
+Select the **Mach logo** to see the newest mock from each board, including boards from other worktrees of the same repo. The **Latest** label marks the most recent visible mock.
 
 Open the [command reference](/docs/commands/) for more examples.
 

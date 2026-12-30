@@ -772,8 +772,8 @@ export const edits = {
     return null;
   },
 
-  // The real page made from a kept round. The canvas shows it beside the mock.
-  built: (board, { ref, url, drop }) => {
+  // The live route and its checkout stay local. The saved mock remains the reference.
+  built: (board, { ref, url, drop, source }) => {
     const at = resolveRound(board, ref);
     if (!at) return `No round ${ref}`;
     if (drop) {
@@ -782,7 +782,7 @@ export const edits = {
     }
     if (roundStatus(at.option, at.index) !== 'kept') return `${ref} is not kept. Use keep or choose first.`;
     if (url !== undefined && !webUrl(url)) return 'Use the full address of the real page, such as http://localhost:3000/pricing';
-    at.round.built = { at: new Date().toISOString(), ...(url ? { url } : {}) };
+    at.round.built = { at: new Date().toISOString(), ...(url && { url }), ...(url && source && { source }) };
     return null;
   },
 

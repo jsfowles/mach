@@ -4,7 +4,7 @@
 // another workspace's boards.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -239,14 +239,29 @@ export const workspacePort = () => withLock(portsFile, () => {
 
 export const unregister = (dir) => withLock(listFile, () => save(read(listFile).filter((b) => b.dir !== dir)));
 
+// A linked checkout can have a different folder name from its main repo.
+const linkedProjects = new Map();
+const linkedProject = (at) => {
+  if (!linkedProjects.has(at)) {
+    const { stdout } = spawnSync('git', ['-C', at, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+    const common = stdout?.trim();
+    linkedProjects.set(at, common && basename(common) === '.git' ? basename(dirname(common)) : basename(at));
+  }
+  return linkedProjects.get(at);
+};
+
 // The project a board belongs to, and the worktree folder when its repo sits in one.
 // Without a repo, the folder that holds .mocks is the project.
 export const place = (dir) => {
   for (let at = dir; at !== dirname(at); at = dirname(at)) {
-    if (!existsSync(join(at, '.git'))) continue;
+    const git = join(at, '.git');
+    if (!existsSync(git)) continue;
     const parent = dirname(at);
     const inWorktree = basename(dirname(parent)) === 'worktrees';
-    return { project: basename(at), tree: inWorktree ? basename(parent) : '' };
+    const linked = statSync(git).isFile();
+    const project = linked ? linkedProject(at) : basename(at);
+    const tree = inWorktree ? basename(parent) : linked && project !== basename(at) ? basename(at) : '';
+    return { project, tree };
   }
   const parent = dirname(dir);
   return { project: basename(basename(parent) === '.mocks' ? dirname(parent) : parent), tree: '' };
@@ -277,7 +292,9 @@ export const setShare = (url, build) => withLock(stampFile, async () => {
 });
 
 export const origin = (port) => `http://127.0.0.1:${port}`;
-export const allBoards = (port) => `All ${workspace === local ? '' : `${workspace} `}boards: ${origin(port)}/`;
+export const allBoards = (port, project) => project
+  ? `Project boards: ${origin(port)}/?project=${encodeURIComponent(project)}`
+  : `Boards: ${origin(port)}/`;
 export const boardLink = (port, id) => `${origin(port)}/b/${id}/`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await refresh().catch(() => {});

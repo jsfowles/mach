@@ -2,7 +2,7 @@
 
 A board is a folder with a manifest and a local page. Its links are local by default. Only open trusted mocks and assets.
 
-For requested ngrok sharing, follow [Share through ngrok](share.md#share-through-ngrok). Confirm the person wants anyone with the link to see all current and future boards, read and add comments, and toggle Keep. `node "$M" share https://example.ngrok.app` allows that exact HTTPS origin. Use the review link from `serve` or `summary`. **Copy link** includes the round. `unshare` closes access without stopping local boards.
+For requested ngrok sharing, follow [Share through ngrok](share.md#share-through-ngrok). Confirm that anyone with the link may view all current and future boards in the workspace. The link is read-only. `node "$M" share https://example.ngrok.app` allows that exact HTTPS origin. Use the review link from `serve` or `summary`. **Copy link** includes the round. `unshare` closes access without stopping local boards.
 
 ## First use and recovery
 
@@ -60,11 +60,11 @@ An optional [flow](flow.md) maps steps and directions to persistent option IDs. 
 - `note`: the reviewer’s words about the whole option, in quotes, or a fault you know about. Add to it to keep earlier comments.
 - `holds`: up to six short lines naming what the reviewer liked, which every later round must keep. `hold` writes them, and an option added `--from` another starts with its holds. The board shows them under the option as **Must stay**. `summary`, `start` and the handoff show them too.
 - `rounds`: oldest first. `src` is a file in the board folder, or a full `http://localhost…` URL for a variant on a dev server. A file can carry a query string. A round's `note` says what changed in it. Keep it to one short line: the board shows it above the round's frames and trims what does not fit.
-- `status`: on a round, `open`, `kept` or `cut`. The board writes it when the reviewer presses Keep or Cut on that round. An option counts as kept when any of its rounds is kept, and as cut when every round is cut. An older board holds one `status` on the option instead: kept means its latest round and cut means every round. The first pick moves it onto the rounds.
+- `status`: on a round, `open`, `kept` or `cut`. The board saves Cut and Restore. The agent records a pick in chat. An option counts as kept when any of its rounds is kept, and as cut when every round is cut. An older board holds one `status` on the option instead: kept means its latest round and cut means every round. The first pick moves it onto the rounds.
 - `draft`: true on a planned option that has landed but is not finished. The board shows **First pass, not finished yet** beside its idea. `add` sets it and `finish` clears it. The option then shows its total time and rounds, such as **4:12 total, 3 rounds**.
 - `took`: milliseconds a planned option spent on the board's clock. The option's total adds an equal share of the rest of its run, such as setup and filling in. It leaves out time before `start` and rounds with no `finish`. Shared boards show no times.
-- `asked`: what the reviewer typed beside Start in Iterate. It saves on each round that run makes, stays local, and shows in `summary`, `start` and the handoff.
-- `said`: words about one round, as a list of quotes. Name the speaker when someone else supplied the feedback. Comments the reviewer adds on the board land here. The round's Comment button shows how many there are and opens them.
+- `asked`: a request saved by an older board. It stays local and appears in `summary`, `start` and the handoff.
+- `said`: words about one round, as a list of quotes. Name the speaker when someone else supplied the feedback. Save feedback from chat with `quote`. Shared links omit these quotes.
 - `hidden`: true takes the option off the canvas. It stays in the file.
 - `kind`: `"system"` marks the System row, which `sheet` makes. It sits above the options, and `source` names the round its tokens came from. See [system](system.md).
 - `plan`: the options named by `plan` and not added yet. The board shows a skeleton for each, with a clock on the one being made. `add` takes its option off, and `finish` clears the rest. After ten quiet minutes they read **Not finished**.
@@ -88,11 +88,10 @@ node "$M" hide <dir> 09        # also show
 node "$M" audit <dir> 01/2                       # writes system/audit.md
 node "$M" sheet <dir> --tokens system/tokens-r1.css --from 01/2
 node "$M" handoff <dir> 01/2 --scope "One screen: /pricing"   # writes handoff.md
-node "$M" built <dir> 01/2 --url http://localhost:3000/pricing   # the real page beside the kept round
+node "$M" built <dir> 01/2 --url http://localhost:3000/pricing   # show the live page for this round
+node "$M" parity <dir> 01/2   # compare it with the saved mock at polish
 node "$M" summary <dir> [--only 01,05 | --refs 01/2,05/1]
 node "$M" check <dir>
-node "$M" wait <dir> [--now]                     # wait for Iterate on the board
-node "$M" say <dir> "Shorter headline" --on 01/2 # a live note while iterating
 node "$M" list [project]
 node "$M" forget <dir>
 ```
@@ -101,12 +100,13 @@ node "$M" forget <dir>
 - `init` makes the folder, `system/` and a `board.json` with the title, the default sizes and no options.
 - `view desktop`, `view mobile` or `view both` saves a starting view in `$MOCK_HOME/view.json` (default `~/.mocks/view.json`). Use `--view` for a single new board. `tablet <dir>` adds tablet on request.
 - Use `--group "$T"` on each alternative in a batch. `choose <dir> 01/2` archives just its siblings. See [iterate](iterate.md) for revisions, comparisons and new directions.
-- `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `All boards: http://127.0.0.1:4310/`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310, and its home link prints as `All boards:`; other workspaces print their name, such as `All mangomint boards: http://127.0.0.1:4311/`. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
+- `serve` puts the board on the shared server and prints two links, such as `Board: http://127.0.0.1:4310/b/hair-salon-hero/` and `Project boards: http://127.0.0.1:4310/?project=hair-salon`. It starts the server when none is running. Each workspace has its own server, list and port, so links stay the same across chats and one client's boards never appear beside another's. A board's workspace is the GitHub owner of its repo's `origin` remote. A `.mach/workspace` file in the board folder or any folder above it names the workspace instead, such as `mangomint`. Boards outside GitHub repos stay in the local workspace on port 4310. The Mach logo opens the project index across worktrees. The root URL opens the last project viewed, or the one with the newest visible mock on a first visit. If the sandbox blocks local listening, follow its permission rules. The server's list and log live in `~/.mocks/`.
 - `plan`, `add`, `round`, `quote`, `note`, `hold`, `brief`, `system`, `report`, `keep`, `cut`, `open`, `hide` and `show` change `board.json`. Edits share a file lock with reviewer clicks. When a running hub has a different version with the same lock, the installed CLI writes timed edits directly. Write local files before registering them. Each revision of an option needs a distinct local source. Keep shared styles and scripts unchanged unless all their rounds should change. `quote` with just an option goes to its latest round.
 - `summary` prints the link, brief, system path if set and every option with its rounds and quotes. Use `--only 01,05` to limit the options. Reading the summary leaves the board list unchanged.
 - `handoff` writes `handoff.md` for the agent that builds a kept round: the source file, scope, decisions, marked parts, tokens or measured values, and what to settle before the first edit. It needs `--scope` and a kept round. `--rules FILE` replaces the default code rules. The file stays local. See [Build](iterate.md#build).
-- `built` marks a kept round as built. With `--url` the board shows the real page beside the mock at each size. `--drop` undoes it. Only the local board shows it. A page that refuses to be framed stays blank, and the command says so.
-- `wait` waits for the reviewer to press **Iterate** and prints the request. `say` posts a short note to the board while you work. See [Iterate from the board](iterate.md#iterate-from-the-board). The request and notes live in `.iterate.json`, which is never shared or published.
+- `built` labels a kept round **Implemented** on the local board. With `--url` the local board and **Open page** use the running page at each size. If the local server goes offline, the board labels the saved mock and shows it until the server returns. `--drop` restores the mock. Shared boards always use the mock. The command warns about framing restrictions. A working link alone does not verify a match.
+- `built --checkout DIR` names the implementation checkout when running from another directory. Mach checks the Git root of the local listener when available and reports when ownership is unverified. The checkout, branch and revision stay local.
+- `parity` uses existing Playwright and Chromium from the implementation project. Serve the board first. Use `--ready SELECTOR` to wait for the same content in both pages. Inspect the viewport images, highlighted differences and `report.json` in the printed temporary folder. A pixel count alone cannot establish a match.
 - `check` lists every problem in `board.json`. It requires a brief and verifies local files exist.
 - `list` prints every board, grouped by workspace, with its link and folder. `list .` prints only this project's boards, with their titles, from every worktree.
 - `forget` takes a board off the server's list and leaves its files. `stop` stops every workspace's server, so run it only when the user asks.
@@ -146,7 +146,9 @@ The CLI saves the report once in `board.json` under `runs` and sets each named r
 
 ## Many boards
 
-The home link lists every board in its workspace, grouped by project, each with a picture of its leading option. A board's title is a button that opens a menu of the boards in the same project, the latest change first, with a link back to home. The project is the repo's folder name, worktrees included. Without a repo it is the folder that holds `.mocks`. A dot and the word New mark a board that changed since the reviewer last opened it. Each board also says **Needs a pick**, **Picked** once a round is kept, **Picked, then changed** when a kept round was edited and the edit is not kept yet, or **Built** once `built` runs. A board of drawings says none of these. A board joins the list on `serve` or an edit while the hub is running, and leaves when its folder is deleted or `forget` runs. If the folder comes back, so does the board.
+The Mach logo opens the current project's index across worktrees. The index and title menu show the newest visible mock first, with the same thumbnail and link. A single revision opens at its round. A batch opens together. Cutting an option does not make the board newer.
+
+Without a project in the URL, Mach opens the last project viewed or the one with the newest mock on a first visit. A board joins the list on `serve` or an edit while the hub is running. Deleting its folder or running `forget` takes it off the list.
 
 To move a board into its project, `forget` it, move its folder to `<project>/.mocks/<task>`, then `serve` it there. It keeps its link. If another chat still uses the old path, leave a symlink there. Mach follows it.
 
@@ -158,16 +160,11 @@ Explain the core controls on first use and the rest when needed.
 - Zoom in to see motion. The nearest visible preview at least 240px wide plays until you focus another. Other local previews pause. Folded frames unload, and recent offscreen pages can stay loaded for up to ten seconds.
 - Click a frame to focus it. The board selects its round and zooms in if needed. Once the frame says **Active**, scroll or use the controls inside it. Esc, or a click outside, returns to the board.
 - **Must stay** under an option's name lists what the reviewer liked, saved with `hold`.
-- Each option is a row. Each visible round has a panel with the starting view or views. Keep adds the second size on desktop-first and mobile-first boards.
-- **Keep** and **Cut** sit on every round and save to `board.json`. Pressing Keep again returns the round to open.
-- A cut round leaves the canvas at once. Press **Undo** within a few seconds to restore its previous pick. The bar counts kept, open and cut rounds. Pressing the cut count shows the cut rounds again, each with **Restore**. An option whose rounds are all cut leaves the canvas too.
+- **Cut** hides a design locally. Choose **Undo** right away or open the cut count and choose **Restore** later. Shared boards are read-only.
+- For a revision, name the option and round in the same chat and describe the change.
 - **+N earlier** opens that option’s history. Over 12 active rounds, earlier ungrouped open rounds fold too. Exact links open one historical round alongside current choices. Fit returns to current choices.
-- **Comment** on a round opens a box for feedback on that round. Switching rounds keeps drafts separate while the page stays open. Submitted comments save to the round’s `said`. When feedback is complete, press **Iterate**, or ask for “next round” in chat.
-- **Iterate** opens a panel with the kept rounds, their comments and a box for a note. **Start** sends exactly that to the chat that made the board. A live note then shows on the round being changed, and the button shows how many are ready. Press it for every note, or to cancel. Cancel takes effect when the agent next checks in. If no agent is listening, the request stays saved. Only the local board has this button.
-- **Tune** shows on a round whose page lists values to change, once that page has loaded. It opens sliders beside the design, which plays again with each change. **Save** makes the next round and leaves the original in the history. Closing the panel keeps unsaved values while the page stays open. Only the local board has this button. See [Let the reviewer tune it](animate.md#let-the-reviewer-tune-it).
 - **Full pages** in the bar stretches every frame to its page's whole height, so a long page shows without opening it. The board remembers it. A page from a dev server on another origin keeps its set height.
-- A round's frames set its width. Zoomed out, its header shows only **Round N** and **Keep** / **Cut**. **Comment**, **Open page** and **Copy link** come back as the reviewer zooms in. **Open page** and **Copy link** show on the round the reviewer points at or picks.
-- **Open page ↗** on a round opens that round's file alone in a new tab.
+- **Open page** opens the displayed preview in a new tab. A linked build replaces the saved mock locally while the dev server is available.
 - **Copy link** on a round zooms to it and copies its address, which ends in `#<id>/<round>`, such as `#05/2`. Opening that address lands on that round. Give the reviewer such a link when you point them at one round.
 - **Copy link** beside a row's name zooms to that row and copies its address, which ends in `#<id>`, such as `#05`. Opening that address lands on the row's current rounds. It works on shared boards too.
 - Copied links also carry the spot as `?at=05/2`, so it survives a shared host's sign-in, which drops the `#` part.

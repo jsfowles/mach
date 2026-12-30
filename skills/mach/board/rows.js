@@ -4,19 +4,15 @@ import { el, here, url } from './dom.js';
 import { cellsOf, inView, orderedIds } from './shape.mjs';
 
 // `frames` makes the box that shows the round's page.
-const buildFrame = (o, { key, size, dims, src }, i, frames) => {
-  const real = key !== size;
-  const label = `${o.id} ${o.name}, ${size}, round ${i + 1}${real ? ', built page' : ''}`;
-  const name = el('figcaption', {}, [
-    el('b', { text: `${size.charAt(0).toUpperCase()}${size.slice(1)}${real ? ' · Built' : ''}` }),
-    el('strong', { class: 'hint', text: 'Active' }),
-    el('span', { class: 'hint', text: 'Esc to leave' }),
-  ]);
+const buildFrame = (o, size, dims, src, i, frames, fallback) => {
+  const label = `${o.id} ${o.name}, ${size}, round ${i + 1}`;
+  const device = size.charAt(0).toUpperCase() + size.slice(1);
+  const name = el('figcaption', { text: fallback ? `${device} · Mock (preview unavailable)` : device });
   return el(
     'figure',
     {
       class: 'frame',
-      'data-size': key,
+      'data-size': size,
       'data-src': src,
       'data-dims': dims.join('x'),
       'data-round': i + 1,
@@ -27,24 +23,17 @@ const buildFrame = (o, { key, size, dims, src }, i, frames) => {
   );
 };
 
-// Each size of a round, with the real page beside the mock once it is built.
-const viewsOf = (round, sizes) => Object.entries(sizes).flatMap(([size, dims]) => [
-  { key: size, size, dims, src: round.src },
-  ...(round.built?.url ? [{ key: `${size}-built`, size, dims, src: round.built.url }] : []),
-]);
+const setCut = (button, status, label) => {
+  const restore = status === 'cut';
+  button.dataset.act = restore ? 'open' : 'cut';
+  button.textContent = restore ? 'Restore' : 'Cut';
+  button.title = restore ? 'Show on the board again' : 'Hide from the board. You can restore it later.';
+  button.setAttribute('aria-label', `${button.textContent} ${label}`);
+};
 
-// A round is one panel: its label and buttons, what changed, and its frames.
-// `fill` puts the words and states on it.
+// A round is one panel with its label, actions and frames.
 const buildRound = (o, round, i) => {
-  const act = (cls, name, text) => el('button', { class: cls, type: 'button', 'data-act': name, text });
-  const talk = act('talk', 'talk');
-  talk.setAttribute('aria-pressed', 'false');
-  // Shown once the page has loaded and lists values to change.
-  const tune = act('tune', 'tune', 'Tune');
-  tune.hidden = true;
-  tune.title = 'Change how this round moves';
-  tune.setAttribute('aria-pressed', 'false');
-  const page = el('a', { class: 'open', href: url(round.src), target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page' });
+  const page = el('a', { class: 'open', target: '_blank', rel: 'noopener', 'aria-label': `Open round ${i + 1} alone in a new tab`, title: 'Open this round alone in a new tab', text: 'Open page' });
   // Drawn, because phones turn the ↗ character into an emoji.
   page.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>');
   // A revision sits in the place of the round it replaced, so name that round too.
@@ -52,13 +41,10 @@ const buildRound = (o, round, i) => {
   return el('article', { class: 'round', 'data-round': i + 1, 'data-src': round.src, 'data-from': round.from, 'aria-label': `${o.id} ${o.name}, round ${i + 1}${was ? `, revises round ${was}` : ''}` }, [
     el('header', { class: 'head' }, [
       el('strong', {}, ['Round ', ...(was ? [el('span', { class: 'was', text: `${was} → ` })] : []), String(i + 1)]),
-      el('span', { class: 'done', text: 'Built' }),
+      el('span', { class: 'done', text: 'Implemented' }),
       page,
       el('a', { class: 'link', 'data-act': 'link', title: 'Copy a link to this round on the board', text: 'Copy link' }),
-      talk,
-      tune,
-      el('div', { class: 'seg' }, [act('keep', 'kept'), act('cut', 'cut', 'Cut')]),
-      act('back', 'open', 'Restore'),
+      el('button', { class: 'cut', type: 'button' }),
     ]),
     el('p', { class: 'why' }),
     el('div', { class: 'frames' }),
@@ -86,17 +72,11 @@ export const rowOf = (world, id) => world.querySelector(`:scope > [data-id="${CS
 export const panelOf = (world, id, round) => rowOf(world, id)?.querySelector(`.round[data-round="${round}"]`);
 
 // Selection changes leave the other rounds and their previews alone.
-export const selectPanel = (world, id, round, talking) => {
+export const selectPanel = (world, id, round) => {
   const previous = world.querySelector('.round.sel');
   const next = id && panelOf(world, id, round);
-  if (previous && previous !== next) {
-    previous.classList.remove('sel');
-    previous.querySelector('.talk').setAttribute('aria-pressed', 'false');
-  }
-  if (next) {
-    next.classList.add('sel');
-    next.querySelector('.talk').setAttribute('aria-pressed', String(talking));
-  }
+  if (previous && previous !== next) previous.classList.remove('sel');
+  if (next) next.classList.add('sel');
 };
 
 // Which option and round a click or tap inside a row belongs to.
@@ -116,7 +96,7 @@ const spot = (reviewOrigin, at) => `${reviewOrigin ?? ''}${here}?at=${at}#${at}`
 // buttons share one header. The System row keeps a row of its own.
 const tileOf = ({ option: o, shown, rounds }) => {
   const on = rounds.filter((r) => r.shown);
-  return shown && on.length === 1 && o.kind !== 'system' ? viewsOf(on[0].round, on[0].sizes) : null;
+  return shown && on.length === 1 && o.kind !== 'system' ? Object.values(on[0].sizes) : null;
 };
 
 const elapsed = (ms) => {
@@ -163,16 +143,12 @@ const fill = (row, item, reviewOrigin) => {
   for (const { round, n, status, shown: on } of rounds) {
     if (!on) continue;
     const panel = row.querySelector(`.round[data-round="${n}"]`);
-    const quotes = round.said ?? [];
     panel.dataset.status = status;
-    panel.querySelector('.done').hidden = !round.built || status !== 'kept';
+    panel.querySelector('.done').hidden = !round.built;
     panel.querySelector('.link').href = spot(reviewOrigin, `${encodeURIComponent(o.id)}/${n}`);
-    const talk = panel.querySelector('.talk');
-    talk.textContent = quotes.length ? `Comment ${quotes.length}` : 'Comment';
-    talk.title = quotes.map((words) => `“${words}”`).join('\n');
-    const keep = panel.querySelector('.keep');
-    keep.textContent = status === 'kept' ? '✓ Kept' : 'Keep';
-    keep.setAttribute('aria-pressed', String(status === 'kept'));
+    const button = panel.querySelector('.cut');
+    button.hidden = Boolean(round.archived);
+    if (!button.hidden) setCut(button, status, `${o.id} ${o.name}, round ${n}`);
     put(panel.querySelector('.why'), round.note ?? '');
   }
   lead(row, item, stateOf(o, spent));
@@ -180,7 +156,7 @@ const fill = (row, item, reviewOrigin) => {
 
 // Leave unchanged panels mounted so appending a round keeps the reviewer's
 // scroll, focus and input in the previous round.
-const syncRounds = (row, { option: o, rounds }, frames) => {
+const syncRounds = (row, { option: o, rounds }, frames, unavailable) => {
   const panels = row.querySelector('.rounds');
   const visible = new Map(rounds.filter((r) => r.shown).map((r) => [r.n, r]));
   for (const panel of [...panels.children]) {
@@ -195,18 +171,22 @@ const syncRounds = (row, { option: o, rounds }, frames) => {
       panels.insertBefore(panel, panels.children[at] ?? null);
     }
     at++;
-    // Keep and tablet can insert a viewport between two existing frames.
+    const live = round.built?.url;
+    const fallback = unavailable.has(live);
+    const src = live && !fallback ? live : round.src;
+    panel.querySelector('.open').href = url(src);
     const strip = panel.querySelector('.frames');
-    const views = viewsOf(round, sizes);
+    const changed = ('fallback' in strip.dataset) !== fallback;
     for (const frame of [...strip.children]) {
-      const view = views.find(({ key }) => key === frame.dataset.size);
-      if (view?.dims.join('x') !== frame.dataset.dims || view.src !== frame.dataset.src) frame.remove();
+      const dims = sizes[frame.dataset.size];
+      if (changed || dims?.join('x') !== frame.dataset.dims || src !== frame.dataset.src) frame.remove();
     }
-    views.forEach((view, j) => {
+    Object.entries(sizes).forEach(([size, dims], j) => {
       const next = strip.children[j];
-      if (next?.dataset.size !== view.key) strip.insertBefore(buildFrame(o, view, n - 1, frames), next ?? null);
+      if (next?.dataset.size !== size) strip.insertBefore(buildFrame(o, size, dims, src, n - 1, frames, fallback), next ?? null);
     });
-    while (strip.childElementCount > views.length) strip.lastElementChild.remove();
+    if (fallback) strip.dataset.fallback = '';
+    else delete strip.dataset.fallback;
   }
 };
 
@@ -263,7 +243,7 @@ export const drawComing = (world, coming, { at, sizes }) => {
 
 // How many tiles the board has and how wide the widest one is, in page pixels.
 const measure = (world, view, coming, sizes) => {
-  const tiles = [...view.rows.map(tileOf).filter(Boolean).map((views) => views.map(({ dims }) => dims[0])), ...coming.map(() => Object.values(sizes).map(([w]) => w))];
+  const tiles = [...view.rows.map(tileOf).filter(Boolean).map((views) => views.map(([w]) => w)), ...coming.map(() => Object.values(sizes).map(([w]) => w))];
   const sum = (widths) => widths.reduce((all, w) => all + w, 0);
   const widest = tiles.reduce((most, widths) => (sum(widths) > sum(most) ? widths : most), []);
   const wide = sum(widest);
@@ -271,7 +251,7 @@ const measure = (world, view, coming, sizes) => {
   return { count: tiles.length, wide };
 };
 
-export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes = {} } = {}) => {
+export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes = {}, unavailable = new Set() } = {}) => {
   const old = new Map([...world.children].filter((row) => row.dataset.id && !isComing(row)).map((row) => [row.dataset.id, row]));
   for (const item of view.rows) {
     const o = item.option;
@@ -283,7 +263,7 @@ export const drawRows = (world, view, reviewOrigin, frames, { coming = [], sizes
       row = fresh;
     }
     old.delete(o.id);
-    syncRounds(row, item, frames);
+    syncRounds(row, item, frames, unavailable);
     fill(row, item, reviewOrigin);
   }
   for (const stale of old.values()) stale.remove();
@@ -379,13 +359,11 @@ const drawHeading = ({ section, screens, multiple, label, hideLabel, row, altern
   if (!screens) {
     if (!walkthrough) return hideLabel ? null : el('p', { 'data-flow-heading': 'direction', style, text: label });
     const status = walkthrough.status ?? 'open';
-    const button = (act, name, text) => el('button', {
-      type: 'button', class: act, 'data-act': name, 'aria-pressed': String(status === name),
-      'aria-label': `${text} ${label} walkthrough`, text,
-    });
+    const button = el('button', { class: 'cut', type: 'button' });
+    setCut(button, status, `${label} walkthrough`);
     return el('div', { 'data-flow-heading': 'direction', 'data-walkthrough': walkthrough.id, 'data-status': status, style }, [
       ...(hideLabel ? [] : [el('span', { text: label })]),
-      el('div', { class: 'seg' }, [button('keep', 'kept', status === 'kept' ? '✓ Kept' : 'Keep'), button('cut', 'cut', 'Cut')]),
+      button,
     ]);
   }
   return el('div', { 'data-flow-heading': 'screens', 'data-continuation': continuation ? '' : null, style }, [
@@ -454,7 +432,6 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
   const { mode, width } = projection;
   const focus = document.activeElement;
   const focusDirection = focus?.closest('[data-walkthrough]')?.dataset.walkthrough;
-  const focusAct = focus?.dataset.act;
   for (const node of world.querySelectorAll(':scope > [data-flow-heading]')) node.remove();
   const nodes = new Map([...world.children].map((node) => [node.dataset.id, node]));
   const cells = cellsOf(board.flow);
@@ -561,7 +538,7 @@ export const placeRows = (world, board, coming, projection, walkthroughs, showCu
     }), firstConcept);
     if (matrix) world.insertBefore(drawSectionBounds({ row: conceptHeader, end: extra, columns: cols }), firstConcept);
   }
-  if (focusDirection && focusAct) world.querySelector(`[data-walkthrough="${CSS.escape(focusDirection)}"] [data-act="${CSS.escape(focusAct)}"]`)
+  if (focusDirection) world.querySelector(`[data-walkthrough="${CSS.escape(focusDirection)}"] .cut`)
     ?.focus({ preventScroll: true });
   world.toggleAttribute('data-matrix', Boolean(matrix));
   world.toggleAttribute('data-layout-overview', Boolean(matrix && overview));

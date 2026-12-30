@@ -21,7 +21,6 @@
   --line: light-dark(#d8d4cb, #2e2e2e);
   --rule: color-mix(in srgb, light-dark(#aca498, #606060) var(--dots, 50%), var(--canvas));
   --fill: light-dark(#eeece6, #1e1e1e);
-  --keep: var(--accent);
   --mono: "Geist Mono", ui-monospace, monospace;
   accent-color: var(--accent);
   scrollbar-color: var(--muted) transparent;
@@ -192,6 +191,17 @@ button {
     flex: 1 1 0;
     max-width: none;
   }
+}
+
+#boards {
+  display: flex;
+  padding: 8px;
+  margin: -8px;
+  color: inherit;
+}
+
+#boards:any-link:hover {
+  color: var(--accent);
 }
 
 .brand {
@@ -463,8 +473,7 @@ button {
 }
 
 #switch.fresh::after,
-.menu .fresh .name::after,
-.tile.fresh h3::after {
+.menu .fresh .name::after {
   content: "";
   flex: none;
   display: inline-block;
@@ -587,6 +596,20 @@ button {
   gap: 2px;
 }
 
+.zoom .hint,
+#zoom-fit span:last-child {
+  display: none;
+}
+
+@media (width > 960px) and (pointer: fine) {
+  body:has(.view[data-level="live"]) .zoom .hint {
+    display: inline;
+    margin-right: 10px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+}
+
 .zoom output {
   font-size: 11px;
   min-width: 46px;
@@ -596,7 +619,8 @@ button {
 }
 
 .zoom button,
-.side button {
+.side button,
+.empty button {
   height: 32px;
   padding: 0 12px;
   border: 1px solid var(--line);
@@ -607,7 +631,8 @@ button {
 }
 
 .zoom button:hover,
-.side button:hover {
+.side button:hover,
+.empty button:hover {
   background: color-mix(in oklch, var(--ink) 7%, var(--surface));
 }
 
@@ -632,38 +657,25 @@ svg {
 .tally {
   font-size: 11px;
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-}
-
-.tally b {
-  color: var(--keep);
-  font-weight: 600;
-}
-
-.tally button {
   height: 26px;
-  margin: 0 -8px;
   padding: 0 8px;
   border: 0;
   background: none;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--accent);
   cursor: pointer;
-}
-
-.tally #kept-jump {
-  color: var(--keep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.tally button:hover,
-.tally button[aria-pressed="true"] {
+.tally:hover,
+.tally[aria-expanded="true"] {
   background: color-mix(in oklch, var(--ink) 8%, var(--surface));
   color: var(--ink);
+}
+
+body:not(:has(.row:not([hidden]) .view[data-overflow])) #full {
+  display: none;
 }
 
 #full,
@@ -692,7 +704,7 @@ svg {
 }
 
 #share.live:not(:has(+ :popover-open)) {
-  color: var(--keep);
+  color: var(--accent);
 }
 
 #share.stale::before {
@@ -703,7 +715,7 @@ svg {
   margin-right: 7px;
   vertical-align: 1px;
   border-radius: 50%;
-  background: var(--keep);
+  background: var(--accent);
 }
 
 #report:disabled {
@@ -733,10 +745,36 @@ svg {
   }
 
   @media (width > 760px) {
-    .tally:has(#cut-toggle) + #report {
+    .tally:not([hidden]) + #report {
       margin-left: 2px;
     }
   }
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#intro {
+  margin: 0;
+  padding: 9px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+}
+
+#intro strong {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .stage {
@@ -891,11 +929,6 @@ svg {
   background: var(--surface);
 }
 
-.round[data-status="kept"] {
-  border-color: var(--keep);
-  box-shadow: 0 0 0 var(--u, 1px) var(--keep);
-}
-
 .round[data-status="cut"] {
   border-style: dashed;
   background: none;
@@ -914,13 +947,11 @@ svg {
   overflow: hidden;
   white-space: nowrap;
   cursor: default;
-  /* The frames set a round's width, never its labels. As the room shrinks, the
-     header keeps Round N and the pick and drops the rest until the reviewer zooms in. */
+  /* The frames set the width. The header adapts to the room they leave. */
   container-type: inline-size;
 }
 
-/* Drop order: page and link, then the round it revises, then Comment. Below
-   that the pick moves to its own line, and only a tiny round loses it. */
+/* Drop links and revision details before the round label and Cut. */
 @container (width < 34.5em) {
   .head :is(.open, .link) {
     display: none;
@@ -928,18 +959,8 @@ svg {
 }
 
 @container (width < 23em) {
-  .head :is(.was, .done) {
+  .head .was {
     display: none;
-  }
-}
-
-@container (width < 21em) {
-  .world:not([data-shared]) .row:not([data-walkthrough-step]) .head .talk {
-    display: none;
-  }
-
-  .world:not([data-shared]) .head .seg {
-    margin-left: auto;
   }
 }
 
@@ -953,8 +974,8 @@ svg {
   }
 }
 
-@container (width < 8em) {
-  .head :is(.seg, .back) {
+@container (width < 5em) {
+  .head .cut {
     display: none;
   }
 }
@@ -999,61 +1020,32 @@ svg {
   color: var(--ink);
 }
 
-.head .talk,
-.head .back {
-  height: 2em;
-  margin-left: auto;
-  padding: 0 0.6em;
-  border: 0;
-  background: none;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.head .talk:hover,
-.head .back:hover,
-.head .talk[aria-pressed="true"] {
-  background: color-mix(in oklch, var(--ink) 8%, transparent);
-  color: var(--ink);
-}
-
-.seg {
-  display: flex;
+.cut {
   flex: none;
-  overflow: hidden;
-  border: var(--u, 1px) solid var(--line);
-  background: var(--surface);
-}
-
-.seg button {
+  min-width: 4.6em;
   height: 2em;
   padding: 0 0.8em;
-  border: 0;
-  background: none;
+  border: var(--u, 1px) solid var(--line);
+  background: var(--surface);
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ink);
   cursor: pointer;
 }
 
-.seg button + button {
-  border-left: var(--u, 1px) solid var(--line);
+.head .cut {
+  margin-left: auto;
 }
 
-.seg button:hover {
-  background: color-mix(in oklch, var(--ink) 7%, var(--surface));
-  color: var(--ink);
+.cut:hover {
+  background: var(--fill);
 }
 
-.seg .keep[aria-pressed="true"] {
-  background: var(--keep);
-  color: var(--surface);
+[data-status="cut"] .cut {
+  color: var(--accent);
 }
 
-[data-frozen] :is(.seg, .say, .talk[title=""]),
-.world[data-shared] .head :is(.cut, .back),
-.round[data-status="cut"] :is(.seg, .talk),
-.round:not([data-status="cut"]) .back {
+.world[data-shared] .cut,
+[data-walkthrough-step] .head .cut {
   display: none;
 }
 
@@ -1079,29 +1071,16 @@ svg {
   margin: 0;
 }
 
-/* A narrow preview drops whole hints instead of clipping their text. */
 .frame figcaption {
   width: 0;
   min-width: 100%;
-  height: 1lh;
   overflow: hidden;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6em;
+  text-overflow: ellipsis;
   margin-bottom: 0.35em;
   font-size: 0.85em;
+  font-weight: 700;
   color: var(--muted);
   white-space: nowrap;
-}
-
-.frame .hint {
-  display: none;
-  color: var(--accent);
-}
-
-.frame:has(.view[data-level="live"]) span.hint,
-.frame:has(.view[data-level="live"][data-page]) strong.hint {
-  display: inline;
 }
 
 .view {
@@ -1141,11 +1120,6 @@ svg {
 }
 
 @media (hover: hover) {
-  .stage:not(.moving, .panning) .frame:has(.veil:hover) figcaption::after {
-    content: 'Click to focus';
-    color: var(--accent);
-  }
-
   .view:has(.veil:hover) {
     outline: calc(2 * var(--u)) solid var(--accent);
   }
@@ -1179,21 +1153,21 @@ svg {
 .solo .opt {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0 0.7em;
+  gap: 0.28em 0.7em;
   margin-bottom: 0.65em;
 }
 
 /* The margin keeps a long name clear of the buttons. */
 .solo .opt h2 {
   height: 1.3em;
-  margin-right: 11.8em;
+  margin-right: 4.5em;
   overflow: hidden;
   line-height: 1.3;
   text-overflow: ellipsis;
 }
 
-.solo:has(.tune:not([hidden])) .opt h2 {
-  margin-right: 15em;
+.solo[data-coming] .opt h2 {
+  margin-right: 8em;
 }
 
 .solo .opt .id {
@@ -1243,13 +1217,12 @@ svg {
   pointer-events: auto;
 }
 
-.solo .head .talk {
+.solo .head .cut {
   margin-left: 0;
 }
 
-/* What a revision changed, or what the agent is doing to it, takes the idea's
-   line. The margins cancel out, so nothing moves. */
-.solo :is(.why, .live) {
+/* A revision note takes the idea’s place without moving the preview. */
+.solo .why {
   position: relative;
   height: 1.4em;
   margin: -2.05em 0 0.65em;
@@ -1260,7 +1233,7 @@ svg {
   display: none;
 }
 
-.solo:has(.more:not([hidden])) :is(.why, .live) {
+.solo:has(.more:not([hidden])) .why {
   padding-right: 6.5em;
 }
 
@@ -1269,7 +1242,7 @@ svg {
 }
 
 /* Let tiles with a separate controls row stack these lines normally. */
-.solo :where(.holds:not([hidden])) + .rounds :is(.why, .live) {
+.solo :where(.holds:not([hidden])) + .rounds .why {
   margin: -3.65em 0 2.25em;
 }
 
@@ -1277,66 +1250,65 @@ svg {
   margin-top: 0;
 }
 
-.solo .round:is(.sel, [data-status="kept"]) .view {
+.solo .round.sel .view {
   outline: calc(2 * var(--u, 1px)) solid var(--accent);
 }
 
-/* The size's name shows only beside another size. The hint sits over the idea. */
-.solo .frame:only-child {
-  position: relative;
-}
-
-.solo .frame:only-child figcaption {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  width: auto;
-  min-width: 0;
-  margin-bottom: 0.75em;
-  background: var(--canvas);
-  pointer-events: none;
-}
-
-.solo .frame:only-child .hint,
-.solo .frame:only-child figcaption::after {
-  padding-left: 0.8em;
-}
-
-.solo .frame:only-child figcaption b {
+/* A single preview already has the option name above it. */
+.solo :where(.frames:not([data-fallback])) .frame:only-child figcaption {
   display: none;
 }
 
+.world:not([data-flow]) .solo:has(.done:not([hidden])) .opt h2 {
+  grid-area: 1 / 2 / 2 / -1;
+}
+
+@container (18em <= width < 60em) {
+  .solo:has(.done:not([hidden])) .opt h2 {
+    margin-right: 10em;
+  }
+}
+
 @container (width >= 60em) {
-  .solo .opt h2,
-  .solo:has(.tune:not([hidden])) .opt h2 {
-    margin-right: 22em;
+  .solo .opt h2 {
+    margin-right: 11em;
+  }
+
+  .solo:has(.done:not([hidden])) .opt h2 {
+    margin-right: 16em;
   }
 }
 
 @container (width < 60em) {
-  .solo .head :is(.open, .done) {
+  .solo .head .open {
     display: none;
   }
-}
 
-@container (width < 21em) {
-  .solo .opt h2,
-  .solo:has(.tune:not([hidden])) .opt h2 {
-    margin-right: 7em;
-  }
-
-  .world[data-shared] .solo .opt h2 {
-    margin-right: 8.5em;
+  .world[data-shared] .solo .opt h2,
+  .solo[data-walkthrough-step] .opt h2 {
+    margin-right: 0;
   }
 }
 
-@container (width < 13em) {
+@container (width < 31em) {
+  .solo .opt h2 {
+    font-size: 1.35em;
+  }
+}
+
+@container (width < 18em) {
   .world .solo .opt h2 {
     margin-right: 0;
   }
 
   .world .solo .head {
-    display: none;
+    position: static;
+    justify-content: flex-start;
+    margin-bottom: 0.5em;
+  }
+
+  .world .solo .why {
+    margin: 0 0 0.65em;
   }
 }
 
@@ -1384,7 +1356,7 @@ svg {
   margin-bottom: 0.3em;
 }
 
-.world[data-comparison] .solo :is(.why, .live, .holds) {
+.world[data-comparison] .solo :is(.why, .holds) {
   margin: 0 0 0.45em;
 }
 
@@ -1413,20 +1385,12 @@ svg {
     text-align: right;
   }
 
-  .world[data-flow] .solo .head .talk {
-    margin-right: auto;
-  }
-
-  [data-frozen] .world[data-flow] .solo .head:not(:has(.talk:not([title=""]))) {
-    display: none;
-  }
-
   .world[data-flow] .solo .head {
     min-height: 0;
     margin-bottom: 0.3em;
   }
 
-  .world[data-flow] .solo :is(.why, .live, .holds) {
+  .world[data-flow] .solo :is(.why, .holds) {
     margin: 0 0 0.45em;
   }
 }
@@ -1504,21 +1468,11 @@ svg {
   z-index: 1;
 }
 
-[data-walkthrough] .seg {
+[data-walkthrough] .cut {
+  display: block;
   width: max-content;
   margin-top: 0.55em;
   font-family: system-ui, sans-serif;
-}
-
-[data-walkthrough] .cut[aria-pressed="true"] {
-  color: var(--ink);
-  background: color-mix(in oklch, var(--ink) 12%, var(--surface));
-}
-
-[data-walkthrough-step] .head :is(.seg, .back),
-.world[data-shared] [data-walkthrough] .cut,
-.world[data-shared] [data-walkthrough][data-status="cut"] .seg {
-  display: none;
 }
 
 [data-flow-heading="concepts"] {
@@ -1621,12 +1575,13 @@ svg {
   margin-bottom: 0.3em;
 }
 
-.world [data-matrix-cell].solo :is(.why, .live, .holds) {
+.world [data-matrix-cell].solo :is(.why, .holds) {
   margin: 0 0 0.45em;
 }
 
 @container (width < 60em) {
-  [data-frozen] :is(.world[data-comparison] .solo, [data-matrix-cell].solo) .head:not(:has(.talk:not([title=""]))) {
+  .world[data-shared] .solo .head,
+  .world .solo[data-walkthrough-step] .head {
     display: none;
   }
 }
@@ -1673,20 +1628,15 @@ svg {
 }
 
 [data-preview-first] .frame:only-child figcaption {
-  position: static;
-  margin-bottom: 0.35em;
+  display: block;
 }
 
-[data-preview-first] .frame:only-child figcaption b {
-  display: inline;
-}
-
-.world .row[data-preview-first] .head {
+.world .row[data-preview-first]:not([data-walkthrough-step]) .head {
   grid-area: 2 / 1;
   position: static;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0 0.4em;
   min-height: 2em;
   margin: 0.3em 0 0;
@@ -1696,36 +1646,11 @@ svg {
   grid-column: 1 / -1;
 }
 
-.world:not([data-shared]) .row[data-preview-first] .head .talk {
-  display: block;
-  margin: 0;
-  padding-inline-start: 0;
-}
-
-[data-preview-first] .head .seg button {
-  padding-inline: 0.45em;
-}
-
-@container (width < 12em) {
-  [data-preview-first]:not([data-walkthrough-step]) .head .talk {
-    flex-basis: 100%;
-    text-align: start;
-  }
-}
-
 [data-preview-first] > .more {
   grid-area: 3 / 2;
   margin-top: 0.3em;
   border: 0;
   background: none;
-}
-
-[data-preview-first] .round .live {
-  grid-area: 3 / 1 / 4 / -1;
-  position: static;
-  height: auto;
-  margin: 0.25em 0 0;
-  padding: 0;
 }
 
 /* Shown until the agent finishes the batch. */
@@ -1751,7 +1676,7 @@ svg {
   color: var(--ink);
 }
 
-/* Where Keep and Cut will be. */
+/* The build status uses the space reserved for Cut. */
 .doing {
   position: absolute;
   top: 0;
@@ -1850,16 +1775,6 @@ svg {
   flex: 1;
   font-size: 13px;
   font-weight: 600;
-}
-
-.side .none {
-  margin: 0;
-  color: var(--muted);
-}
-
-#comments .round-detail {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 #behind {
@@ -1996,63 +1911,6 @@ svg {
   color: var(--ink);
 }
 
-.say {
-  display: grid;
-  gap: 6px;
-}
-
-.say label {
-  font-weight: 600;
-}
-
-.say select,
-.say textarea {
-  width: 100%;
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  background: var(--canvas);
-  border: 1px solid var(--line);
-}
-
-.say select {
-  height: 28px;
-  padding: 0 6px;
-}
-
-.say textarea {
-  field-sizing: content;
-  min-block-size: 3lh;
-  max-block-size: 10lh;
-  padding: 6px 8px;
-  resize: vertical;
-}
-
-.send {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.send .hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.quotes {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 8px;
-}
-
-.quotes li {
-  padding-left: 8px;
-  border-left: 2px solid var(--line);
-}
-
 .notice,
 .empty {
   margin: 0;
@@ -2061,7 +1919,9 @@ svg {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 60px;
+  bottom: 24px;
+  width: max-content;
+  max-width: calc(100% - 24px);
   translate: -50% 0;
   display: flex;
   align-items: center;
@@ -2098,7 +1958,27 @@ svg {
   inset: 0;
   display: grid;
   place-items: center;
+  place-content: center;
+  gap: 12px;
+  text-align: center;
   color: var(--muted);
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .tally,
+  .toast button,
+  .empty button {
+    min-height: 44px;
+  }
+
+  .cut {
+    min-height: calc(44 * var(--u, 1px));
+  }
+
+  .world:not([data-flow], [data-shared]) .solo .opt {
+    grid-template-rows: minmax(calc(44 * var(--u, 1px)), auto) auto;
+    align-items: center;
+  }
 }
 
 /* Under this width the title, counts and settings share the first line and the
@@ -2120,7 +2000,7 @@ svg {
     content: none;
   }
 
-  .bar > :is(.iterate, #report, #share, #full, .zoom) {
+  .bar > :is(#report, #share, #full, .zoom) {
     order: 2;
   }
 
@@ -2148,12 +2028,19 @@ svg {
 }
 
 @media (max-width: 600px) {
+  body:has(.view[data-level="live"]) #zoom-fit span:first-child {
+    display: none;
+  }
+
+  body:has(.view[data-level="live"]) #zoom-fit span:last-child {
+    display: inline;
+  }
+
   .bar:has(#journey:not([hidden]))::before {
     content: "";
   }
 
   .tally {
-    gap: 4px;
     font-size: 10px;
   }
 
@@ -2168,7 +2055,30 @@ svg {
   }
 }
 
-/* On a phone, pinching and tapping a frame zoom, and Fit goes back. */
+/* The same iframe stays mounted so the preview keeps its scroll and input. */
+.view iframe:popover-open {
+  position: fixed;
+  inset: var(--bar, 62px) 0 0;
+  margin: 0;
+  padding: 0;
+  height: calc(100% - var(--bar, 62px));
+  visibility: visible;
+}
+
+body:has(.view iframe:popover-open) {
+  .bar::before,
+  .bar > :not(.bar-text, .zoom),
+  .zoom > :not(#zoom-fit) {
+    display: none;
+  }
+
+  .world,
+  #intro {
+    visibility: hidden;
+  }
+}
+
+/* Pinch to zoom where the buttons would crowd the bar. */
 @media (max-width: 430px) and (pointer: coarse) {
   .zoom button:has(svg) {
     display: none;

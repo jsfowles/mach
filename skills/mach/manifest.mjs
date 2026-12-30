@@ -25,7 +25,7 @@ export const files = [
     'mach.svg', 'mark.svg', 'icon.svg', 'geist.woff2', 'geist-mono.woff2', 'geist-OFL.txt',
     'board.css', 'board.js', 'boards.js', 'camera.js', 'dom.js', 'frames.js', 'home.css', 'home.html',
     'home.js', 'index.html', 'iterate.css', 'iterate.js', 'iterate.mjs', 'knobs.mjs', 'mock.mjs', 'parts.mjs', 'registry.mjs', 'rows.js', 'serve.mjs',
-    'shape.mjs', 'store.mjs', 'audit.mjs', 'system.html', 'tune.css', 'tune.js',
+    'shape.mjs', 'store.mjs', 'audit.mjs', 'parity.mjs', 'system.html', 'tune.css', 'tune.js',
   ].map((file) => `board/${file}`),
 ];
 

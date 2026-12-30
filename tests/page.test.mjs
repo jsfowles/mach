@@ -36,7 +36,7 @@ const race = async (w) => {
   let bad = 0;
   for (let round = 0; round < 20; round += 1) {
     const want = ['01', '05', '09'].map((id, i) => ({ id, status: ['kept', 'cut', 'open'][(round + i) % 3] }));
-    const res = await Promise.all([...want.map((pick) => post('/api/pick', pick)), post('/api/comment', { id: '05', round: 1, text: `c${round}` })]);
+    const res = await Promise.all([...want.map((pick) => post('/api/pick', pick)), post('/api/edit', { op: 'comment', id: '05', round: 1, text: `c${round}` })]);
     bad += res.filter((r) => r.status !== 200).length;
     const board = await (await fetch(`${base}/api/board`)).json();
     for (const pick of want) if (board.options.find((o) => o.id === pick.id).rounds.at(-1).status !== pick.status) lost += 1;
@@ -158,7 +158,60 @@ test('a second installation recognizes the same hub and warns when versions diff
   assert.ok(board.runs[0].allMs >= 0);
 }));
 
-test('a tunnel allows only comments and Keep on visible rounds at the approved HTTPS origin', inWorld(async (w) => {
+test('the board has no comment endpoint and cut rounds can be restored', inWorld(async (w) => {
+  const post = (op, data) => fetch(`${w.hub}/b/navigation/api/${op}`, {
+    method: 'POST', headers: { origin: w.hub, 'content-type': 'application/json' }, body: JSON.stringify(data),
+  });
+  const ref = { id: '01', round: 1 };
+  assert.equal((await post('comment', { ...ref, text: 'Feedback' })).status, 405);
+  for (const status of ['cut', 'open']) {
+    const response = await post('pick', { ...ref, status });
+    assert.equal(response.status, 200);
+    const view = canvasView(await response.json());
+    assert.equal(view.rows[0].rounds[0].shown, status === 'open');
+  }
+}));
+
+test('the project index links to the newest visible round across worktrees', inWorld(async (w) => {
+  const board = salon();
+  board.options[0].rounds[0].addedAt = 10;
+  board.options[0].rounds[0].status = 'kept';
+  board.options[1].rounds[0].addedAt = 20;
+  Object.assign(board.options[1].rounds[1], { addedAt: 30, archived: true });
+  Object.assign(board.options[2].rounds[0], { addedAt: 40, status: 'cut' });
+  w.save(w.nav, board);
+  const cards = await (await fetch(w.hub + '/api/boards')).json();
+  const site = cards.filter((b) => b.project === 'site');
+  assert.deepEqual(site.map((b) => b.tree).sort(), ['nav-task', 'wheel-task']);
+  const { latest } = site.find((b) => b.id === 'navigation');
+  assert.equal(latest.cover, '05.html');
+  assert.equal(latest.at, 20);
+  assert.equal(latest.n, 1);
+  assert.ok(w.cli('list', join(w.nav, '..', '..')).includes(w.hub + '/?project=site'));
+}));
+
+test('the project index reuses unchanged cards and refreshes after a save', inWorld(async (w) => {
+  const endpoint = w.hub + '/api/boards';
+  const first = await fetch(endpoint);
+  const headers = { 'if-none-match': first.headers.get('etag') };
+  const before = await first.json();
+  assert.ok(headers['if-none-match']);
+  const same = await fetch(endpoint, { headers });
+  assert.equal(same.status, 304);
+  assert.equal(await same.text(), '');
+
+  const board = await w.read(w.nav);
+  board.title = 'New navigation';
+  w.save(w.nav, board);
+  const update = await fetch(endpoint, { headers });
+  assert.equal(update.status, 200);
+  assert.notEqual(update.headers.get('etag'), headers['if-none-match']);
+  const after = await update.json();
+  assert.equal(after.find((b) => b.id === 'navigation').title, board.title);
+  assert.deepEqual(after.find((b) => b.id === 'wheel'), before.find((b) => b.id === 'wheel'));
+}));
+
+test('a live review link is read-only and omits comments', inWorld(async (w) => {
   const host = 'mock.ngrok.app';
   const origin = 'https://' + host;
   const get = (path, headers = {}, method = 'GET', body) => new Promise((resolve, reject) => {
@@ -188,13 +241,18 @@ test('a tunnel allows only comments and Keep on visible rounds at the approved H
   assert.equal((await get('/', { host: new URL(w.hub).host })).code, 403);
   assert.equal((await get('/', { 'x-forwarded-proto': 'https, http' })).code, 403);
   for (const url of ['/', path, '/_shell/board.js', path + 'f/01.html']) assert.equal((await get(url)).code, 200);
-  const cards = await get('/api/boards');
+  const local = await fetch(w.hub + '/api/boards');
+  await local.json();
+  const cards = await get('/api/boards', { 'if-none-match': local.headers.get('etag') });
+  assert.equal(cards.code, 200);
+  assert.notEqual(cards.headers.etag, local.headers.get('etag'));
   assert.equal(JSON.parse(cards.data).length, 3);
   const nav = JSON.parse(cards.data).find((card) => card.id === 'navigation');
   assert.equal(nav.cover, '05.html');
   assert.equal(nav.kept, 1);
-  assert.equal(nav.comments, 1);
+  assert.equal(nav.comments, 0);
   assert.equal(nav.brief, undefined);
+  assert.equal(nav.latest, undefined);
   assert.equal(cards.headers['x-hub'], undefined);
   assert.ok(!cards.data.includes(w.root));
   const board = await get(path + 'api/board');
@@ -202,7 +260,7 @@ test('a tunnel allows only comments and Keep on visible rounds at the approved H
   assert.equal(review.options.length, 2);
   assert.equal(review.runs, undefined);
   assert.equal(review.options[0].rounds[0].run, undefined);
-  assert.deepEqual(review.options[0].rounds[0].said, ['First impression']);
+  assert.equal(review.options[0].rounds[0].said, undefined);
   assert.equal(review.options[1].rounds[0].status, 'kept');
   assert.equal((await get(path + 'api/published')).code, 403);
   for (const file of ['f/board.json', 'f/outside/01.html', 'still/board.json']) assert.equal((await get(path + file)).code, 404);
@@ -213,29 +271,16 @@ test('a tunnel allows only comments and Keep on visible rounds at the approved H
     assert.equal((await post('comment', comment, headers)).code, 403);
   }
   assert.equal((await post('edit', { op: 'hide', id: '01' })).code, 403);
-  for (const input of [{ ...pick, status: 'cut' }, { ...pick, id: '09' }, { ...pick, round: null }, { ...pick, id: '05', round: 2 }, { ...pick, id: '05', round: 2, status: 'open' }]) {
-    assert.equal((await post('pick', input)).code, 400);
+  for (const status of ['kept', 'cut', 'open']) {
+    assert.equal((await post('pick', { ...pick, status })).code, 403);
+    assert.equal((await post('walkthrough', { direction: 'one', status })).code, 403);
   }
-  for (const input of [{ ...comment, id: '09' }, { ...comment, text: 'x'.repeat(2001) }, { ...comment, round: 1.5 }, { ...comment, text: ' ' }]) {
-    assert.equal((await post('comment', input)).code, 400);
-  }
+  assert.equal((await post('comment', comment)).code, 403);
+  assert.equal(board.code, 200);
+  assert.equal(review.brief, undefined);
+  assert.equal(review.log, undefined);
+  assert.ok(!board.data.includes('Local note'));
   assert.deepEqual(await w.read(w.nav), original);
-  const saves = await Promise.all([post('comment', comment), post('pick', pick)]);
-  for (const result of [board, ...saves]) {
-    assert.equal(result.code, 200);
-    const saved = JSON.parse(result.data);
-    assert.equal(saved.options.length, 2);
-    assert.equal(saved.brief, undefined);
-    assert.equal(saved.log, undefined);
-    assert.ok(!result.data.includes('Local note'));
-  }
-  const saved = await w.read(w.nav);
-  assert.deepEqual(saved.options[1].rounds[0].said, [comment.text]);
-  assert.ok(w.cli('summary', w.nav).includes(`said: ${JSON.stringify(comment.text)}`));
-  assert.equal(saved.options[0].rounds[0].status, 'kept');
-  assert.equal(saved.options[1].rounds[1].status, 'cut');
-  assert.equal((await post('pick', { ...pick, status: 'open' })).code, 200);
-  assert.equal((await w.read(w.nav)).options[0].rounds[0].status, 'open');
   w.cli('unshare');
   assert.equal((await get(path)).code, 403);
   assert.equal((await post('comment', comment)).code, 403);
@@ -264,9 +309,9 @@ test('system and feedback save together, and only files can be used as sources',
   const css = 'system/tokens.css';
   mkdirSync(join(w.nav, 'system'));
   writeFileSync(join(w.nav, css), 'body { color: navy }');
-  const comment = { id: '01', round: 1, text: 'Keep the type' };
+  const comment = { op: 'comment', id: '01', round: 1, text: 'Keep the type' };
   const [response] = await Promise.all([
-    fetch(w.hub + '/b/navigation/api/comment', {
+    fetch(w.hub + '/b/navigation/api/edit', {
       method: 'POST', headers: { origin: w.hub, 'content-type': 'application/json' }, body: JSON.stringify(comment),
     }),
     w.run('system', w.nav, css),
